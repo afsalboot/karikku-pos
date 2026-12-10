@@ -43,40 +43,17 @@ export function validSession(day) {
         cents(day.cashRefunds ?? 0),
   );
 }
+// Validated filter values for closed-session history; the server turns them into SQL.
 export function historyFilter(params) {
-  const filter = { status: "CLOSED" };
-  const from = params.get("from"),
-    to = params.get("to");
+  const from = params.get("from") || undefined,
+    to = params.get("to") || undefined;
   for (const date of [from, to])
     if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date))
       throw new Error("Choose a valid date range");
   if (from && to && from > to)
     throw new Error("Start date must be before end date");
-  if (from || to)
-    filter.businessDate = {
-      ...(from ? { $gte: from } : {}),
-      ...(to ? { $lte: to } : {}),
-    };
   const status = params.get("balance");
-  if (status === "balanced") filter.difference = 0;
-  if (status === "short") filter.difference = { $lt: 0 };
-  if (status === "over") filter.difference = { $gt: 0 };
-  if (["balanced", "short", "over"].includes(status)) filter.expectedCash = { $gte: 0 };
-  if (status === "review") filter.expectedCash = { $lt: 0 };
-  const search = params.get("search")?.trim().slice(0, 100);
-  if (search) {
-    const regex = {
-      $regex: search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-      $options: "i",
-    };
-    filter.$or = [
-      "openedBy.name",
-      "closedBy.name",
-      "closingNote",
-      "differenceReason",
-      "differenceDescription",
-      "sessionCode",
-    ].map((key) => ({ [key]: regex }));
-  }
-  return filter;
+  const balance = ["balanced", "short", "over", "review"].includes(status) ? status : undefined;
+  const search = params.get("search")?.trim().slice(0, 100) || undefined;
+  return { from, to, balance, search };
 }

@@ -1,14 +1,21 @@
-import Product from "../models/Product.js";
-import Category from "../models/Category.js";
-import ExpenseCategory from "../models/ExpenseCategory.js";
+import { sql, contains, newId, defined } from "../lib/db.js";
 import { admin, fail, requireUser } from "../lib/auth.js";
-import { body, ok, pagination, escapeRegex } from "../lib/http.js";
+import { body, ok, pagination } from "../lib/http.js";
 import { id, categorySchema, productSchema, productBulkSchema } from "../lib/validation.js";
 import { getSettings, transaction } from "./settings.js";
+import { timed } from "../lib/request-timing.js";
+
+// Product listings embed their category as { _id, name, active }, as before.
+const populated = (row) => {
+  const { category, ...product } = row;
+  return { ...product, categoryId: category || null };
+};
+const withOptionIds = (options) =>
+  options.map((option) => ({ _id: option._id || newId(), name: option.name, price: option.price }));
 
 export async function categories(request, recordId, expense = false) {
   const user = await requireUser();
-  const Model = expense ? ExpenseCategory : Category;
+  const table = sql(expense ? "pos.expense_categories" : "pos.categories");
   if (recordId) id.parse(recordId);
   if (
     expense &&
@@ -18,34 +25,29 @@ export async function categories(request, recordId, expense = false) {
     fail(403, "Expense access is disabled");
   if (request.method === "GET") {
     if (recordId) {
-      const category = await Model.findById(recordId).lean();
+      const [category] = await sql`select * from ${table} where _id = ${recordId}`;
       if (!category || (user.role !== "ADMIN" && !category.active))
         fail(404, "Category not found");
       return ok(category);
     }
     return ok(
-      await Model.find(user.role === "ADMIN" ? {} : { active: true })
-        .sort({ name: 1 })
-        .limit(500)
-        .lean(),
+      await sql`select * from ${table}
+        ${user.role === "ADMIN" ? sql`` : sql`where active`}
+        order by name limit 500`,
     );
   }
   if (!expense || request.method !== "POST") admin(user);
   const input = categorySchema.parse(await body(request));
   const value = { ...input, normalizedName: input.name.toLowerCase() };
-  const result = await transaction(async (session) => {
+  const result = await transaction(async (tx) => {
     if (recordId) {
-      const result = await Model.findByIdAndUpdate(recordId, value, {
-        session,
-        returnDocument: "after",
-        runValidators: true,
-      }).lean();
+      const [result] = await tx`update ${table} set ${tx(defined(value))} where _id = ${recordId} returning *`;
       if (!result) fail(404, "Category not found");
       return result;
     }
-    if ((await Model.countDocuments({}).session(session)) >= 500)
-      fail(400, "Category limit reached (500)");
-    return (await Model.create([value], { session }))[0].toObject();
+    const [{ count }] = await tx`select count(*) as count from ${table}`;
+    if (count >= 500) fail(400, "Category limit reached (500)");
+    return (await tx`insert into ${table} ${tx(defined(value))} returning *`)[0];
   });
   return ok(
     result,
@@ -53,23 +55,26 @@ export async function categories(request, recordId, expense = false) {
     recordId ? 200 : 201,
   );
 }
+
 export async function products(request, recordId) {
   const user = await requireUser();
   if (recordId === "bulk") {
     admin(user);
     if (request.method !== "PATCH") fail(405, "Method not allowed");
     const input = productBulkSchema.parse(await body(request));
-    const result = await transaction(async session => {
-      const query = { _id: { $in: input.ids } };
-      if (await Product.countDocuments(query).session(session) !== input.ids.length)
+    const result = await transaction(async (tx) => {
+      const [{ count }] = await tx`select count(*) as count from pos.products where _id = any(${input.ids}::text[])`;
+      if (count !== input.ids.length)
         fail(409, "Some selected products no longer exist. Refresh and select again.");
       if (input.action === "delete") {
-        const result = await Product.deleteMany(query, { session });
-        return { count: result.deletedCount };
+        const deleted = await tx`delete from pos.products where _id = any(${input.ids}::text[])`;
+        return { count: deleted.count };
       }
-      if (input.changes.categoryId && !await Category.exists({ _id: input.changes.categoryId, active: true }).session(session))
-        fail(400, "Choose an active category");
-      await Product.updateMany(query, { $set: input.changes }, { session, runValidators: true });
+      if (input.changes.categoryId) {
+        const [category] = await tx`select 1 from pos.categories where _id = ${input.changes.categoryId} and active`;
+        if (!category) fail(400, "Choose an active category");
+      }
+      await tx`update pos.products set ${tx(defined(input.changes))} where _id = any(${input.ids}::text[])`;
       return { count: input.ids.length };
     });
     return ok(result, `Products ${input.action === "delete" ? "deleted" : "updated"}`);
@@ -77,66 +82,52 @@ export async function products(request, recordId) {
   if (recordId) id.parse(recordId);
   if (request.method === "GET") {
     if (recordId) {
-      const product = await Product.findById(recordId)
-        .populate("categoryId", "name active")
-        .lean();
+      const [product] = await sql`
+        select p.*, json_build_object('_id', c._id, 'name', c.name, 'active', c.active) as category
+        from pos.products p left join pos.categories c on c._id = p.category_id
+        where p._id = ${recordId}`;
       if (!product || (user.role !== "ADMIN" && !product.active))
         fail(404, "Product not found");
-      return ok(product);
+      return ok(populated(product));
     }
     const url = new URL(request.url);
-    const { page, limit, skip } = pagination(url);
-    const query = {};
-    if (url.searchParams.get("q")) {
-      const match = {
-        $regex: escapeRegex(url.searchParams.get("q")),
-        $options: "i",
-      };
-      const matchingCategories = await Category.find({ name: match })
-        .select("_id")
-        .lean();
-      query.$or = [
-        { name: match },
-        { "variants.name": match },
-        { categoryId: { $in: matchingCategories.map((c) => c._id) } },
-      ];
-    }
-    if (user.role !== "ADMIN" || url.searchParams.get("active") === "true")
-      query.active = true;
-    else if (url.searchParams.get("active") === "false") query.active = false;
-    if (url.searchParams.get("special") === "true") query.special = true;
-    if (url.searchParams.get("category"))
-      query.categoryId = id.parse(url.searchParams.get("category"));
-    if (url.searchParams.get("available") === "true")
-      query.available = { $ne: false };
-    else if (url.searchParams.get("available") === "false")
-      query.available = false;
+    const posCatalog = url.searchParams.get("view") === "pos";
+    const { page, limit, skip } = pagination(url, posCatalog ? 500 : 100);
+    const q = url.searchParams.get("q");
+    const activeParam = url.searchParams.get("active");
+    const availableParam = url.searchParams.get("available");
+    const category = url.searchParams.get("category") ? id.parse(url.searchParams.get("category")) : null;
+    const where = sql`where true
+      ${q ? sql`and (
+        p.name ilike ${contains(q)}
+        or exists (select 1 from jsonb_array_elements(p.variants) v where v->>'name' ilike ${contains(q)})
+        or p.category_id in (select _id from pos.categories where name ilike ${contains(q)})
+      )` : sql``}
+      ${user.role !== "ADMIN" || activeParam === "true" ? sql`and p.active` : activeParam === "false" ? sql`and not p.active` : sql``}
+      ${url.searchParams.get("special") === "true" ? sql`and p.special` : sql``}
+      ${category ? sql`and p.category_id = ${category}` : sql``}
+      ${availableParam === "true" ? sql`and p.available` : availableParam === "false" ? sql`and not p.available` : sql``}`;
     const includeSummary =
       user.role === "ADMIN" && url.searchParams.get("summary") === "true";
-    const [items, total, counts, categoryCount] = await Promise.all([
-      Product.find(query)
-        .populate("categoryId", "name active")
-        .sort({ name: 1, _id: 1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      Product.countDocuments(query),
+    const [items, [{ total }], counts] = await Promise.all([
+      timed("products_page", () => sql`
+        select ${posCatalog
+          ? sql`p._id, p.name, p.category_id, p.base_price, p.image_url, p.active, p.available, p.special, p.variants_enabled, p.addons_enabled, p.variants, p.addons`
+          : sql`p.*`},
+          json_build_object('_id', c._id, 'name', c.name, 'active', c.active) as category
+        from pos.products p left join pos.categories c on c._id = p.category_id
+        ${where}
+        order by p.name, p._id offset ${skip} limit ${limit}`),
+      timed("products_count", () => sql`select count(*) as total from pos.products p ${where}`),
       includeSummary
-        ? Product.aggregate([
-            {
-              $group: {
-                _id: null,
-                total: { $sum: 1 },
-                active: { $sum: { $cond: ["$active", 1, 0] } },
-              },
-            },
-          ])
+        ? sql`select count(*) as total, count(*) filter (where active) as active,
+                (select count(*) from pos.categories) as categories
+              from pos.products`
         : null,
-      includeSummary ? Category.countDocuments({}) : null,
     ]);
-    const count = counts?.[0] || { total: 0, active: 0 };
+    const count = counts?.[0] || { total: 0, active: 0, categories: 0 };
     return ok({
-      items,
+      items: items.map(populated),
       total,
       page,
       pages: Math.ceil(total / limit),
@@ -146,7 +137,7 @@ export async function products(request, recordId) {
               total: count.total,
               active: count.active,
               inactive: count.total - count.active,
-              categories: categoryCount,
+              categories: count.categories,
             },
           }
         : {}),
@@ -159,14 +150,9 @@ export async function products(request, recordId) {
     Object.keys(raw).length === 1 &&
     (typeof raw.active === "boolean" || typeof raw.available === "boolean")
   ) {
-    const result = await transaction((session) =>
-      Product.findByIdAndUpdate(
-        recordId,
-        typeof raw.active === "boolean"
-          ? { active: raw.active }
-          : { available: raw.available },
-        { session, returnDocument: "after" },
-      ).lean(),
+    const change = typeof raw.active === "boolean" ? { active: raw.active } : { available: raw.available };
+    const result = await transaction(async (tx) =>
+      (await tx`update pos.products set ${tx(defined(change))} where _id = ${recordId} returning *`)[0],
     );
     if (!result) fail(404, "Product not found");
     return ok(
@@ -177,28 +163,20 @@ export async function products(request, recordId) {
     );
   }
   const input = productSchema.parse(raw);
-  const result = await transaction(async (session) => {
-    if (
-      !(await Category.exists({ _id: input.categoryId, active: true }).session(
-        session,
-      ))
-    )
-      fail(400, "Choose an active category");
+  const result = await transaction(async (tx) => {
+    const [category] = await tx`select 1 from pos.categories where _id = ${input.categoryId} and active`;
+    if (!category) fail(400, "Choose an active category");
     const value = {
       ...input,
-      variants: input.variantsEnabled ? input.variants : [],
-      addons: input.addonsEnabled ? input.addons : [],
+      variants: input.variantsEnabled ? withOptionIds(input.variants) : [],
+      addons: input.addonsEnabled ? withOptionIds(input.addons) : [],
     };
     if (recordId) {
-      const p = await Product.findByIdAndUpdate(recordId, value, {
-        session,
-        returnDocument: "after",
-        runValidators: true,
-      }).lean();
+      const [p] = await tx`update pos.products set ${tx(defined(value))} where _id = ${recordId} returning *`;
       if (!p) fail(404, "Product not found");
       return p;
     }
-    return (await Product.create([value], { session }))[0].toObject();
+    return (await tx`insert into pos.products ${tx(defined(value))} returning *`)[0];
   });
   return ok(
     result,

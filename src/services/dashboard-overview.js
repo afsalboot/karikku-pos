@@ -1,33 +1,27 @@
-import DaySession from "../models/DaySession.js";
-import Sale from "../models/Sale.js";
-import Expense from "../models/Expense.js";
+import { sql } from "../lib/db.js";
 import { cashSummary } from "./day-sessions.js";
-import { paymentGroups } from "../lib/payments.js";
+import { paymentTotals } from "../lib/sale-payments-sql.js";
 
 // Operational totals follow the actual session, not the dashboard date filter.
 export async function dashboardClosing() {
-  const current = await DaySession.findOne({ status: "OPEN" }).lean();
+  const [current] = await sql`select * from pos.day_sessions where status = 'OPEN'`;
   if (!current) {
-    return DaySession.findOne({ status: "CLOSED" })
-      .sort({ closedAt: -1 })
-      .lean();
+    const [previous] = await sql`
+      select * from pos.day_sessions where status = 'CLOSED'
+      order by closed_at desc nulls last limit 1`;
+    return previous || null;
   }
-  const [cash, payments, expenses] = await Promise.all([
+  const [cash, payments, [expenses]] = await Promise.all([
     cashSummary(current),
-    Sale.aggregate([
-      { $match: { daySessionId: current._id, status: "COMPLETED" } },
-      ...paymentGroups,
-    ]),
-    Expense.aggregate([
-      { $match: { daySessionId: current._id, deletedAt: null } },
-      { $group: { _id: null, total: { $sum: "$amount" } } },
-    ]),
+    paymentTotals(sql, sql`where s.day_session_id = ${current._id} and s.status = 'COMPLETED'`),
+    sql`select coalesce(sum(amount), 0) as total from pos.expenses
+        where day_session_id = ${current._id} and deleted_at is null`,
   ]);
   return {
     ...current,
     ...cash,
     payments,
     totalSales: payments.reduce((sum, item) => sum + item.total, 0),
-    expenses: expenses[0]?.total || 0,
+    expenses: expenses?.total || 0,
   };
 }

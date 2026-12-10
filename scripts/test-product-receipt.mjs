@@ -1,13 +1,10 @@
-import { MongoMemoryReplSet } from "mongodb-memory-server";
-import mongoose from "mongoose";
+import { startTestDatabase, insertRows } from "./test-db.mjs";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
-import User from "../src/models/User.js";
-import Setting from "../src/models/Setting.js";
 const base = "http://localhost:3102";
 let repl, server, browser, cookie;
 async function call(path, method = "GET", body) {
@@ -15,12 +12,12 @@ async function call(path, method = "GET", body) {
   return { status: response.status, response, ...await response.json() };
 }
 try {
-  repl = await MongoMemoryReplSet.create({ binary: { downloadDir: ".cache/mongodb" }, replSet: { count: 1 } });
-  const uri = repl.getUri("product_receipt_test");
-  await mongoose.connect(uri);
+  repl = await startTestDatabase();
+  const { sql } = repl;
+  const uri = repl.url;
   const password = randomUUID();
-  await User.create({ name: "Test Admin", username: "focusedadmin", passwordHash: await bcrypt.hash(password, 10), role: "ADMIN", active: true });
-  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--port", "3102"], { windowsHide: true, stdio: "ignore", env: { ...process.env, MONGODB_URI: uri, MONGODB_DB_NAME: "product_receipt_test", JWT_SECRET: randomUUID().repeat(2), NODE_ENV: "production" } });
+  await insertRows(sql, "users", { name: "Test Admin", username: "focusedadmin", passwordHash: await bcrypt.hash(password, 10), role: "ADMIN", active: true });
+  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--port", "3102"], { windowsHide: true, stdio: "ignore", env: { ...process.env, DATABASE_URL: uri, JWT_SECRET: randomUUID().repeat(2), NODE_ENV: "production" } });
   for (let i = 0; i < 60; i++) {
     try { if ((await fetch(`${base}/login`)).ok) break; } catch {}
     await new Promise(resolve => setTimeout(resolve, 500));
@@ -34,7 +31,7 @@ try {
   const b = (await call("/products", "POST", { ...input, name: "Regular Lime", special: false })).data;
   assert.equal(a.special, true);
   assert.equal((await call("/products?special=true")).data.total, 1);
-  await Setting.updateOne({ _id: "shop" }, { $set: { paymentMethods: ["Cash", "UPI"], "loyalty.enabled": false, "checkout.autoPrint": false } });
+  await sql`update pos.settings set data = jsonb_set(jsonb_set(data || '{"paymentMethods":["Cash","UPI"]}'::jsonb, '{loyalty,enabled}', 'false'), '{checkout,autoPrint}', 'false') where _id = 'shop'`;
   assert.equal((await call("/day-sessions", "POST", { action: "open", openingCash: 0 })).status, 200);
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -122,7 +119,8 @@ try {
   await page.getByRole("button", { name: "Print Bill", exact: true }).click();
   await page.waitForFunction(() => window.__printedReceipt?.pageRule?.includes("@page"));
   const printed = await page.evaluate(() => window.__printedReceipt);
-  assert.match(printed.pageRule, /size: 80mm \d+mm/);
+  assert.match(printed.pageRule, /@page\s*\{ size: auto; margin: 0;/);
+  assert.doesNotMatch(printed.pageRule, /@page\s*\{ size: (?:80|58)mm \d+mm/);
   assert.doesNotMatch(printed.pageRule, /80mm auto/);
   await page.emulateMedia({ media: "print" });
   assert.equal(await page.locator(".receipt").first().evaluate(el => getComputedStyle(el).color), "rgb(0, 0, 0)");
@@ -130,10 +128,70 @@ try {
   await printPage.goto(`${base}/login`);
   await printPage.setContent(printed.html);
   await printPage.emulateMedia({ media: "print" });
-  const pdf = await printPage.pdf({ path: "test-results/receipt-redesign.pdf", preferCSSPageSize: true, printBackground: true });
+  const contrast = await printPage.locator('.receipt').first().evaluate(async el => {
+    const logo = el.querySelector('.receipt-brand img');
+    await logo.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = logo.naturalWidth;
+    canvas.height = logo.naturalHeight;
+    const context = canvas.getContext('2d');
+    context.drawImage(logo, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let black = 0, grey = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] === 0) black++;
+      if (![0, 255].includes(pixels[i]) || pixels[i] !== pixels[i + 1] || pixels[i] !== pixels[i + 2] || pixels[i + 3] !== 255) grey++;
+    }
+    const columns = getComputedStyle(el.querySelector('.receipt-columns'));
+    const total = getComputedStyle(el.querySelector('.receipt-total.grand'));
+    const receipt = getComputedStyle(el);
+    return { black, grey, cashierLine: columns.borderTopWidth, cashierStyle: columns.borderTopStyle, cashierColor: columns.borderTopColor, totalLine: total.borderBottomWidth, top: parseFloat(receipt.paddingTop), bottom: parseFloat(receipt.paddingBottom) };
+  });
+  assert.ok(contrast.black > 10000, 'Printed logo retains visible black artwork');
+  assert.equal(contrast.grey, 0, 'Thermal logo contains only opaque pure black/white pixels');
+  assert.equal(contrast.cashierLine, '2px');
+  assert.equal(contrast.cashierStyle, 'solid');
+  assert.equal(contrast.cashierColor, 'rgb(0, 0, 0)');
+  assert.equal(contrast.totalLine, '3px');
+  assert.equal(contrast.top, 0, 'No added blank feed above the logo');
+  assert.equal(contrast.bottom, 0, 'Footer feed is an explicit marked spacer rather than trimmable padding');
+  const printMetrics = await printPage.locator('.receipt').first().evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const logo = el.querySelector('.receipt-brand img');
+    return { width: box.width * 25.4 / 96, height: Math.ceil(el.scrollHeight * 25.4 / 96) + 2, top: box.top, logo: logo?.src.startsWith('data:image/png'), logoHeight: logo?.getBoundingClientRect().height, overflow: [...el.querySelectorAll('*')].some(child => child.getBoundingClientRect().right > box.right + 1) };
+  });
+  assert.ok(Math.abs(printMetrics.width - 72) < 0.1, 'Content stays within the 72mm printable area');
+  assert.equal(printMetrics.top, 0, 'Receipt starts at the top of the selected paper');
+  assert.equal(printMetrics.logo, true, 'Print logo is embedded without external image dependencies');
+  assert.ok(printMetrics.logoHeight > 20 && printMetrics.logoHeight < 110);
+  assert.equal(printMetrics.overflow, false, 'Amounts stay inside the printable area');
+  await printPage.locator('.receipt').first().screenshot({ path: 'test-results/receipt-print-safe.png' });
+  // Emulate POS80's selected fixed sheet. The application must start at its top,
+  // and place real ink after the desired gap so blank-tail trimming retains it.
+  const pdf = await printPage.pdf({ path: "test-results/receipt-redesign.pdf", width: '80mm', height: '210mm', preferCSSPageSize: true, printBackground: true });
   const mediaBoxes = [...pdf.toString("latin1").matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/g)];
   assert.equal(mediaBoxes.length, 1, "Receipt fits on one thermal page");
   assert.ok(Math.abs(Number(mediaBoxes[0][1]) * 25.4 / 72 - 80) < 0.5, "PDF page itself is 80mm wide");
+  assert.ok(Math.abs(Number(mediaBoxes[0][2]) * 25.4 / 72 - 210) < 0.5, 'No short custom page replaces the selected printer sheet');
+  const footerGap = await printPage.locator('.receipt').first().evaluate(el => {
+    const space = el.querySelector('.receipt-cut-space');
+    const mark = space.querySelector('.receipt-end-mark');
+    const footerLine = space.previousElementSibling;
+    return {
+      distance: (mark.getBoundingClientRect().top - footerLine.getBoundingClientRect().bottom) * 25.4 / 96,
+      height: space.getBoundingClientRect().height * 25.4 / 96,
+      markWidth: mark.getBoundingClientRect().width * 25.4 / 96,
+      ink: getComputedStyle(mark).borderBottomColor,
+      thickness: parseFloat(getComputedStyle(mark).borderBottomWidth) * 25.4 / 96,
+      logoTop: el.querySelector('.receipt-brand').getBoundingClientRect().top,
+    };
+  });
+  assert.ok(footerGap.distance >= 9.5, 'Cut mark preserves about 10mm below the final footer line');
+  assert.ok(Math.abs(footerGap.height - 10) < 0.1);
+  assert.ok(Math.abs(footerGap.markWidth - 4) < 0.1);
+  assert.equal(footerGap.ink, 'rgb(0, 0, 0)');
+  assert.ok(footerGap.thickness > 0, 'Trailing space is protected by actual printed ink');
+  assert.equal(footerGap.logoTop, 0, 'Logo begins at the selected sheet top');
   console.log(`Thermal PDF: ${(Number(mediaBoxes[0][1]) * 25.4 / 72).toFixed(1)}mm wide, ${(Number(mediaBoxes[0][2]) * 25.4 / 72).toFixed(1)}mm high`);
   const sales = (await call("/sales")).data.items;
   assert.equal(sales.length, 1);
@@ -191,10 +249,10 @@ try {
   await page.locator(".receipt").first().waitFor();
   await page.evaluate(() => { window.__printedReceipt = null; });
   await page.getByRole("button", { name: "Print Bill", exact: true }).click();
-  await page.waitForFunction(() => window.__printedReceipt?.pageRule?.includes("size: 58mm"));
+  await page.waitForFunction(() => window.__printedReceipt?.pageRule?.includes("width: 58mm"));
   const narrowPrinted = await page.evaluate(() => window.__printedReceipt);
   await printPage.setContent(narrowPrinted.html);
-  const narrowPdf = await printPage.pdf({ path: "test-results/receipt-58mm.pdf", preferCSSPageSize: true, printBackground: true });
+  const narrowPdf = await printPage.pdf({ path: "test-results/receipt-58mm.pdf", width: '58mm', height: '210mm', preferCSSPageSize: true, printBackground: true });
   const narrowBoxes = [...narrowPdf.toString("latin1").matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/g)];
   assert.equal(narrowBoxes.length, 1);
   assert.ok(Math.abs(Number(narrowBoxes[0][1]) * 25.4 / 72 - 58) < 0.5);
@@ -225,7 +283,7 @@ try {
   assert.deepEqual(browserErrors, []);
   await visualContext.close();
   assert.equal((await call("/auth/me")).status, 200);
-  await User.updateOne({ username: "focusedadmin" }, { $inc: { tokenVersion: 1 } });
+  await sql`update pos.users set token_version = token_version + 1 where username = 'focusedadmin'`;
   assert.equal((await call("/auth/me")).status, 401, "A new request immediately sees revoked authentication");
   const revokedPage = await fetch(`${base}/pos`, { headers: { Cookie: cookie }, redirect: "manual" });
   assert.equal(revokedPage.status, 307, "Server-rendered page rejects revoked authentication");
@@ -236,6 +294,5 @@ try {
 } finally {
   await browser?.close();
   server?.kill();
-  await mongoose.disconnect();
   await repl?.stop();
 }

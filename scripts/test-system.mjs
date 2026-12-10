@@ -1,5 +1,4 @@
-import { MongoMemoryReplSet } from "mongodb-memory-server";
-import mongoose from "mongoose";
+import { startTestDatabase } from "./test-db.mjs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -7,12 +6,11 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
-import User from "../src/models/User.js";
 import { businessDate } from "../src/lib/dates.js";
 
 const base = "http://localhost:3101";
 const password = randomBytes(6).toString("hex");
-let repl, server, browser;
+let testDb, server, browser;
 let output = "";
 let assertions = 0;
 const check = (condition, message) => {
@@ -33,27 +31,22 @@ async function call(path, method = "GET", data, cookie = "") {
   return { response, status: response.status, ...json };
 }
 try {
-  console.log("Starting disposable MongoDB replica set for isolated tests…");
-  repl = await MongoMemoryReplSet.create({
-    binary: { downloadDir: join(process.cwd(), ".cache", "mongodb") },
-    replSet: { count: 1 },
-  });
-  const uri = repl.getUri("karikku_test");
-  await mongoose.connect(uri);
-  await User.init();
+  console.log("Starting disposable PostgreSQL cluster for isolated tests…");
+  testDb = await startTestDatabase();
+  const { sql } = testDb;
+  const uri = testDb.url;
   await promisify(execFile)(process.execPath, ["scripts/seed-admin.mjs"], {
     cwd: process.cwd(),
     env: {
       ...process.env,
-      MONGODB_URI: uri,
-      MONGODB_DB_NAME: "karikku_test",
+      DATABASE_URL: uri,
       SEED_ADMIN_USERNAME: "testadmin",
       SEED_ADMIN_PASSWORD: password,
     },
     windowsHide: true,
   });
   check(
-    await User.exists({ username: "testadmin", role: "ADMIN", active: true }),
+    (await sql`select 1 from pos.users where username = 'testadmin' and role = 'ADMIN' and active`).length === 1,
     "Documented bootstrap script creates the administrator",
   );
   server = spawn(
@@ -63,8 +56,7 @@ try {
       cwd: process.cwd(),
       env: {
         ...process.env,
-        MONGODB_URI: uri,
-        MONGODB_DB_NAME: "karikku_test",
+        DATABASE_URL: uri,
         JWT_SECRET: randomBytes(48).toString("hex"),
         NODE_ENV: "production",
       },
@@ -235,16 +227,11 @@ try {
       .status === 400,
     "Availability rejects non-boolean values",
   );
-  await mongoose.connection
-    .collection("products")
-    .updateOne(
-      { _id: new mongoose.Types.ObjectId(p._id) },
-      { $unset: { available: "" } },
-    );
+  await sql`update pos.products set available = default where _id = ${p._id}`;
   check(
     (await call("/products?available=true", "GET", undefined, cookie)).data
       .total === 1,
-    "Legacy records without availability remain available",
+    "Products default to available",
   );
   await call(`/products/${p._id}`, "PATCH", { available: true }, cookie);
   check(
@@ -934,7 +921,7 @@ try {
   );
   check(
     savedImage.data.items[0].imageUrl === imageUrl,
-    "Product image URL persists in MongoDB",
+    "Product image URL persists in the database",
   );
   await page
     .getByRole("button", { name: "Actions for Browser Juice", exact: true })
@@ -1721,11 +1708,12 @@ try {
   for (const [label, heading] of [
     ["Sales", "Sales History"],
     ["Expenses", "Expenses"],
-    ["Reports", "Reports"],
-    ["Day Closing", "Day Opening & Closing"],
+    ["Reports", "Reports & Analytics"],
+    ["Day Closing", "Day Closing"],
     ["Users", "Users"],
     ["Settings", "Settings"],
   ]) {
+    if (label === "Day Closing") await page.getByLabel("Profile options", { exact: true }).click();
     await page.getByRole("link", { name: label, exact: true }).click();
     await page
       .getByRole("heading", { name: heading, exact: true, level: 1 })
@@ -1733,9 +1721,9 @@ try {
     check(true, `${label} page loads`);
   }
   await page.getByRole("link", { name: "Expenses", exact: true }).click();
-  await page.getByRole("heading", { name: "Expense Breakdown" }).waitFor();
+  await page.getByRole("heading", { name: "Expense Records" }).waitFor();
   check(
-    await page.getByText("Test cash outgoing", { exact: true }).isVisible(),
+    await page.getByRole("button", { name: "Test cash outgoing", exact: true }).isVisible(),
     "Expenses page renders the upgraded table with existing records",
   );
   await page.getByRole("button", { name: "Custom", exact: true }).click();
@@ -1966,7 +1954,7 @@ try {
   if (output)
     console.error(
       "Server log:",
-      output.replace(/mongodb(?:\+srv)?:\/\/[^\s]+/g, "[database URI]"),
+      output.replace(/postgres(?:ql)?:\/\/[^\s]+/g, "[database URI]"),
     );
   process.exitCode = 1;
 } finally {
@@ -1975,6 +1963,5 @@ try {
     server.kill();
     await new Promise((r) => setTimeout(r, 500));
   }
-  await mongoose.disconnect();
-  await repl?.stop();
+  await testDb?.stop();
 }

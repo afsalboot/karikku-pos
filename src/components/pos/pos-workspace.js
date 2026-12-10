@@ -10,7 +10,6 @@ import DuplicateSaleModal from "./duplicate-sale-modal";
 import { toast } from "sonner";
 import { CartProvider, useCart } from "@/context/CartContext";
 import { useAuth } from "@/components/layout/app-shell";
-import { useDebounce } from "@/hooks/useData";
 import { useOfflineProducts } from "@/hooks/useOfflineProducts";
 import { api, formatCurrency } from "@/lib/client";
 import { calculateTotals, cents, money } from "@/lib/calculations";
@@ -32,7 +31,6 @@ function Pos({ duplicateId }) {
   const [printSale, setPrintSale] = useState(null);
   const cart = useCart();
   const [query, setQuery] = useState("");
-  const debouncedQuery = useDebounce(query, 300);
   const [category, setCategory] = useState("");
   const [page, setPage] = useState(1);
   const [configure, setConfigure] = useState(null);
@@ -47,7 +45,7 @@ function Pos({ duplicateId }) {
   const requestId = useRef(null);
   const lock = useRef(false);
   const products = useOfflineProducts({
-    query: debouncedQuery,
+    query,
     category,
     page,
     limit: 40,

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { liveQuery } from "dexie";
 import { offlineDb } from "@/lib/offline/db";
 import { syncCatalog } from "@/lib/offline/cache-manager";
+import { catalogSnapshot, catalogPage } from "@/lib/catalog-search";
 
 export function useOfflineProducts({
   query = "",
@@ -12,7 +13,7 @@ export function useOfflineProducts({
   limit = 40,
 }) {
   const [state, setState] = useState({
-    items: [],
+    products: [],
     categories: [],
     total: 0,
     ready: false,
@@ -23,43 +24,12 @@ export function useOfflineProducts({
       offlineDb.products.toArray(),
       offlineDb.categories.toArray(),
     ]);
-    const normalizedQuery = query.trim().toLowerCase();
-    const matching = products
-      .filter((product) => product.active && product.categoryActive)
-      .filter(
-        (product) =>
-          !category ||
-          (category === "special"
-            ? product.special
-            : product.categoryId === category),
-      )
-      .filter(
-        (product) =>
-          !normalizedQuery ||
-          `${product.name} ${product.categoryName}`
-            .toLowerCase()
-            .includes(normalizedQuery),
-      )
-      .sort((a, b) => a.name.localeCompare(b.name));
-    const categoryMap = new Map(categories.map((item) => [item.mongoId, item]));
     return {
-      items: matching
-        .slice((page - 1) * limit, page * limit)
-        .map((product) => ({
-          ...product,
-          _id: product.mongoId,
-          categoryId: categoryMap.get(product.categoryId) || {
-            _id: product.categoryId,
-            name: product.categoryName,
-            active: product.categoryActive,
-          },
-        })),
-      categories: categories.map((item) => ({ ...item, _id: item.mongoId })),
-      total: matching.length,
+      ...catalogSnapshot(products, categories),
       ready: true,
       error: "",
     };
-  }, [category, limit, page, query]);
+  }, []);
 
   useEffect(() => {
     const subscription = liveQuery(load).subscribe({
@@ -108,14 +78,7 @@ export function useOfflineProducts({
 
   return useMemo(
     () => ({
-      data: state.ready
-        ? {
-            items: state.items,
-            total: state.total,
-            page,
-            pages: Math.ceil(state.total / limit),
-          }
-        : null,
+      data: state.ready ? catalogPage(state, { query, category, page, limit }) : null,
       categories: {
         data: state.ready ? state.categories : null,
         error: state.error,
@@ -126,6 +89,6 @@ export function useOfflineProducts({
       loading: !state.ready,
       refresh,
     }),
-    [state, page, limit, refresh],
+    [state, query, category, page, limit, refresh],
   );
 }

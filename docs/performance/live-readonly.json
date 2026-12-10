@@ -1,0 +1,431 @@
+{
+  "scope": "Live database, read-only; no authenticated HTTP or financial writes",
+  "collections": {
+    "products": {
+      "count": 17,
+      "indexes": [
+        {
+          "name": "_id_",
+          "key": {
+            "_id": 1
+          },
+          "unique": false
+        },
+        {
+          "name": "name_1",
+          "key": {
+            "name": 1
+          },
+          "unique": false
+        },
+        {
+          "name": "active_1_categoryId_1_name_1",
+          "key": {
+            "active": 1,
+            "categoryId": 1,
+            "name": 1
+          },
+          "unique": false
+        }
+      ]
+    },
+    "categories": {
+      "count": 3,
+      "indexes": [
+        {
+          "name": "_id_",
+          "key": {
+            "_id": 1
+          },
+          "unique": false
+        },
+        {
+          "name": "normalizedName_1",
+          "key": {
+            "normalizedName": 1
+          },
+          "unique": true
+        }
+      ]
+    },
+    "sales": {
+      "count": 5,
+      "indexes": [
+        {
+          "name": "_id_",
+          "key": {
+            "_id": 1
+          },
+          "unique": false
+        },
+        {
+          "name": "invoiceNumber_1",
+          "key": {
+            "invoiceNumber": 1
+          },
+          "unique": true
+        },
+        {
+          "name": "requestId_1",
+          "key": {
+            "requestId": 1
+          },
+          "unique": true
+        },
+        {
+          "name": "createdAt_-1",
+          "key": {
+            "createdAt": -1
+          },
+          "unique": false
+        },
+        {
+          "name": "createdAt_-1__id_-1",
+          "key": {
+            "createdAt": -1,
+            "_id": -1
+          },
+          "unique": false
+        },
+        {
+          "name": "paymentMethod_1_createdAt_-1",
+          "key": {
+            "paymentMethod": 1,
+            "createdAt": -1
+          },
+          "unique": false
+        },
+        {
+          "name": "daySessionId_1_status_1",
+          "key": {
+            "daySessionId": 1,
+            "status": 1
+          },
+          "unique": false
+        },
+        {
+          "name": "statusChangedSessionId_1",
+          "key": {
+            "statusChangedSessionId": 1
+          },
+          "unique": false
+        },
+        {
+          "name": "customer.customerId_1_status_1_createdAt_-1",
+          "key": {
+            "customer.customerId": 1,
+            "status": 1,
+            "createdAt": -1
+          },
+          "unique": false
+        }
+      ]
+    },
+    "expenses": {
+      "count": 2,
+      "indexes": [
+        {
+          "name": "_id_",
+          "key": {
+            "_id": 1
+          },
+          "unique": false
+        },
+        {
+          "name": "expenseDate_1",
+          "key": {
+            "expenseDate": 1
+          },
+          "unique": false
+        },
+        {
+          "name": "daySessionId_1_deletedAt_1",
+          "key": {
+            "daySessionId": 1,
+            "deletedAt": 1
+          },
+          "unique": false
+        }
+      ]
+    },
+    "customers": {
+      "count": 5,
+      "indexes": [
+        {
+          "name": "_id_",
+          "key": {
+            "_id": 1
+          },
+          "unique": false
+        },
+        {
+          "name": "phone_1",
+          "key": {
+            "phone": 1
+          },
+          "unique": true
+        }
+      ]
+    },
+    "daysessions": {
+      "count": 11,
+      "indexes": [
+        {
+          "name": "_id_",
+          "key": {
+            "_id": 1
+          },
+          "unique": false
+        },
+        {
+          "name": "status_1",
+          "key": {
+            "status": 1
+          },
+          "unique": true
+        },
+        {
+          "name": "openedAt_-1",
+          "key": {
+            "openedAt": -1
+          },
+          "unique": false
+        },
+        {
+          "name": "businessDate_1_sessionNumber_1",
+          "key": {
+            "businessDate": 1,
+            "sessionNumber": 1
+          },
+          "unique": false
+        }
+      ]
+    },
+    "cashmovements": {
+      "count": 0,
+      "indexes": [
+        {
+          "name": "_id_",
+          "key": {
+            "_id": 1
+          },
+          "unique": false
+        },
+        {
+          "name": "requestId_1",
+          "key": {
+            "requestId": 1
+          },
+          "unique": true
+        },
+        {
+          "name": "daySessionId_1_createdAt_1",
+          "key": {
+            "daySessionId": 1,
+            "createdAt": 1
+          },
+          "unique": false
+        }
+      ]
+    },
+    "settings": {
+      "count": 1,
+      "indexes": [
+        {
+          "name": "_id_",
+          "key": {
+            "_id": 1
+          },
+          "unique": false
+        }
+      ]
+    },
+    "users": {
+      "count": 1,
+      "indexes": [
+        {
+          "name": "_id_",
+          "key": {
+            "_id": 1
+          },
+          "unique": false
+        },
+        {
+          "name": "username_1",
+          "key": {
+            "username": 1
+          },
+          "unique": true
+        }
+      ]
+    }
+  },
+  "queries": [
+    {
+      "label": "products_active_name",
+      "ms": [
+        60.71839999999975,
+        59.73339999999962,
+        59.97880000000032
+      ],
+      "executionTimeMillis": 0,
+      "totalDocsExamined": 17,
+      "totalKeysExamined": 17,
+      "nReturned": 17,
+      "plan": {
+        "isCached": false,
+        "stage": "SORT",
+        "sortPattern": {
+          "name": 1,
+          "_id": 1
+        },
+        "memLimit": 33554432,
+        "limitAmount": 40,
+        "type": "simple",
+        "inputStage": {
+          "stage": "FETCH",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "active": 1,
+              "categoryId": 1,
+              "name": 1
+            },
+            "indexName": "active_1_categoryId_1_name_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "active": [],
+              "categoryId": [],
+              "name": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "active": [
+                "[true, true]"
+              ],
+              "categoryId": [
+                "[MinKey, MaxKey]"
+              ],
+              "name": [
+                "[MinKey, MaxKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "label": "products_category_name",
+      "ms": [
+        55.96529999999984,
+        56.01700000000028,
+        57.51899999999978
+      ],
+      "executionTimeMillis": 0,
+      "totalDocsExamined": 5,
+      "totalKeysExamined": 5,
+      "nReturned": 5,
+      "plan": {
+        "isCached": false,
+        "stage": "SORT",
+        "sortPattern": {
+          "name": 1,
+          "_id": 1
+        },
+        "memLimit": 33554432,
+        "limitAmount": 40,
+        "type": "simple",
+        "inputStage": {
+          "stage": "FETCH",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "active": 1,
+              "categoryId": 1,
+              "name": 1
+            },
+            "indexName": "active_1_categoryId_1_name_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "active": [],
+              "categoryId": [],
+              "name": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "active": [
+                "[true, true]"
+              ],
+              "categoryId": [
+                "[ObjectId('6aa45beaedc63c6d3f707cb7'), ObjectId('6aa45beaedc63c6d3f707cb7')]"
+              ],
+              "name": [
+                "[MinKey, MaxKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "label": "sales_recent",
+      "ms": [
+        60.56690000000026,
+        57.307900000000245,
+        57.66160000000036
+      ],
+      "executionTimeMillis": 0,
+      "totalDocsExamined": 5,
+      "totalKeysExamined": 5,
+      "nReturned": 5,
+      "plan": {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 40,
+        "inputStage": {
+          "stage": "FETCH",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "createdAt": -1,
+              "_id": -1
+            },
+            "indexName": "createdAt_-1__id_-1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "createdAt": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "createdAt": [
+                "(new Date(1792002600000), new Date(1790793000000)]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "connectionMs": 627.103,
+  "settingsReadMs": [
+    55.99719999999979,
+    57.32490000000007,
+    54.80049999999983
+  ]
+}

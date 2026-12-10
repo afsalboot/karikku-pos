@@ -1,5 +1,4 @@
-import { MongoMemoryReplSet } from "mongodb-memory-server";
-import mongoose from "mongoose";
+import { startTestDatabase, insertRows } from "./test-db.mjs";
 import bcrypt from "bcryptjs";
 import { randomUUID, randomBytes } from "node:crypto";
 import { spawn, execFile } from "node:child_process";
@@ -9,7 +8,6 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
-import User from "../src/models/User.js";
 import { decryptBackup, resetCollections, backupCollections } from "../src/lib/backup-archive.js";
 const base = "http://localhost:3107";
 let repl, server, browser, cookie, output = "", checks = 0;
@@ -19,12 +17,12 @@ async function call(path, method = "GET", data, useCookie = cookie) {
   return { response, status: response.status, ...await response.json() };
 }
 try {
-  repl = await MongoMemoryReplSet.create({ binary: { downloadDir: ".cache/mongodb" }, replSet: { count: 1 } });
-  const uri = repl.getUri("backup_test"), password = "TestAdmin123", backupPassword = randomUUID();
-  await mongoose.connect(uri);
+  repl = await startTestDatabase();
+  const { sql } = repl;
+  const uri = repl.url, password = "TestAdmin123", backupPassword = randomUUID();
   const hash = await bcrypt.hash(password, 10);
-  await User.create([{ name: "Backup Admin", username: "backupadmin", role: "ADMIN", passwordHash: hash }, { name: "Cashier", username: "cashier", role: "CASHIER", passwordHash: hash }]);
-  server = spawn(process.execPath, ["--import", pathToFileURL(resolve("scripts/mock-google-backup.mjs")).href, "node_modules/next/dist/bin/next", "start", "--port", "3107"], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, MONGODB_URI: uri, MONGODB_DB_NAME: "backup_test", JWT_SECRET: randomUUID().repeat(2), GOOGLE_DRIVE_CLIENT_ID: "test-client", GOOGLE_DRIVE_CLIENT_SECRET: "test-secret", GOOGLE_DRIVE_REDIRECT_URI: `${base}/api/backups/google-callback`, BACKUP_TOKEN_KEY: randomBytes(32).toString("hex") } });
+  const [adminUser] = await insertRows(sql, "users", [{ name: "Backup Admin", username: "backupadmin", role: "ADMIN", passwordHash: hash }, { name: "Cashier", username: "cashier", role: "CASHIER", passwordHash: hash }]);
+  server = spawn(process.execPath, ["--import", pathToFileURL(resolve("scripts/mock-google-backup.mjs")).href, "node_modules/next/dist/bin/next", "start", "--port", "3107"], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, DATABASE_URL: uri, JWT_SECRET: randomUUID().repeat(2), GOOGLE_DRIVE_CLIENT_ID: "test-client", GOOGLE_DRIVE_CLIENT_SECRET: "test-secret", GOOGLE_DRIVE_REDIRECT_URI: `${base}/api/backups/google-callback`, BACKUP_TOKEN_KEY: randomBytes(32).toString("hex") } });
   server.stdout.on("data", chunk => { output = (output + chunk).slice(-6000); }); server.stderr.on("data", chunk => { output = (output + chunk).slice(-6000); });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(`${base}/login`)).ok) break; } catch {} await new Promise(r => setTimeout(r, 500)); }
   check((await call("/backups", "GET", undefined, "")).status === 401, "Anonymous backup access denied");
@@ -36,9 +34,16 @@ try {
   check((await call("/backups/reset", "POST", {}, cashierCookie)).status === 403, "Cashier reset denied");
   const category = (await call("/categories", "POST", { name: "Juice", active: true })).data;
   const product = (await call("/products", "POST", { name: "Lime", categoryId: category._id, basePrice: 50, active: true, variantsEnabled: false, addonsEnabled: false, variants: [], addons: [] })).data;
-  await call("/day-sessions", "POST", { action: "open", openingCash: 100 });
-  // Records are inserted only into this disposable database to verify every reset collection.
-  for (const name of resetCollections.filter(n => n !== "daysessions")) await mongoose.connection.collection(name).insertOne({ fixture: name, invoiceNumber: randomUUID(), requestId: randomUUID(), phone: randomUUID(), createdAt: new Date() });
+  const day = (await call("/day-sessions", "POST", { action: "open", openingCash: 100 })).data;
+  // Records are inserted only into this disposable database to verify every reset table.
+  const by = { userId: adminUser._id, name: adminUser.name };
+  const [fixtureCustomer] = await insertRows(sql, "customers", { name: "Fixture", phone: "9000000001" });
+  const [fixtureExpenseCategory] = await insertRows(sql, "expense_categories", { name: "Fixture", normalizedName: "fixture" });
+  await insertRows(sql, "expenses", { categoryId: fixtureExpenseCategory._id, amount: 1, expenseDate: new Date(), createdBy: by, daySessionId: day._id });
+  await insertRows(sql, "cash_movements", { daySessionId: day._id, requestId: randomUUID(), type: "IN", category: "Float Added", amount: 1, createdBy: by });
+  const [fixtureSale] = await insertRows(sql, "sales", { invoiceNumber: randomUUID(), requestId: randomUUID(), daySessionId: day._id, subtotal: 1, total: 1, paymentMethod: "Cash", payments: [{ method: "Cash", amount: 1 }], cashier: by, customerId: fixtureCustomer._id });
+  await insertRows(sql, "loyalty_transactions", { customerId: fixtureCustomer._id, saleId: fixtureSale._id, transactionType: "EARN", programType: "WALLET", description: "Fixture" });
+  const countRows = async name => (await sql`select count(*) as count from ${sql(`pos.${name}`)}`)[0].count;
   const before = await call("/backups");
   check(Object.values(before.data.counts).every(n => n === 1), "Preview counts all operational records");
   check((await call("/backups/create", "POST", { password: "short", destination: "local" })).status === 400, "Weak backup password rejected");
@@ -47,9 +52,9 @@ try {
   const archive = Buffer.from(backup.data.content, "base64");
   const restored = decryptBackup(archive, backupPassword);
   check(backupCollections.every(name => Array.isArray(restored.collections[name])), "Backup contains all supported collections");
-  check(restored.collections.products[0]._id instanceof mongoose.Types.ObjectId, "Backup preserves BSON object IDs");
-  check(restored.collections.products[0].createdAt instanceof Date, "Backup preserves dates");
-  check(restored.collections.users.every(u => u.passwordHash), "Encrypted archive contains restorable login accounts");
+  check(/^[a-f0-9]{24}$/.test(restored.collections.products[0]._id), "Backup preserves record IDs");
+  check(Number.isFinite(Date.parse(restored.collections.products[0].created_at)), "Backup preserves dates");
+  check(restored.collections.users.every(u => u.password_hash), "Encrypted archive contains restorable login accounts");
   assert.throws(() => decryptBackup(archive, "incorrect-password")); checks++;
   const tampered = Buffer.from(archive); tampered[tampered.length - 1] ^= 1;
   assert.throws(() => decryptBackup(tampered, backupPassword)); checks++;
@@ -76,7 +81,7 @@ try {
   const callback = await context.request.get(`${base}/api/backups/google-callback?state=${authUrl.searchParams.get("state")}&code=test-code`);
   check(callback.ok(), "Mock Google callback connects account");
   check((await call("/backups")).data.google.connected, "Google connection persisted");
-  const privateConfig = await mongoose.connection.collection("backupstates").findOne({ _id: "shop" });
+  const [privateConfig] = await sql`select * from pos.backup_state where _id = 'shop'`;
   check(privateConfig.googleToken && !privateConfig.googleToken.includes("test-refresh"), "Refresh token encrypted at rest");
   const both = await call("/backups/create", "POST", { password: backupPassword, destination: "both" });
   check(both.status === 200 && both.data.drive.fileId === "test-backup-file" && both.data.content, "Both destinations receive encrypted archive using mock Drive");
@@ -101,22 +106,23 @@ try {
   await page.getByRole("button", { name: "Confirm Reset", exact: true }).click();
   await page.waitForURL("**/login");
   check((await call("/backups")).status === 401 && (await call("/sales", "GET", undefined, cashierCookie)).status === 401, "Reset invalidates all active sessions");
-  for (const name of resetCollections) check(await mongoose.connection.collection(name).countDocuments() === 0, name + " cleared");
-  check(await mongoose.connection.collection("products").countDocuments() === 1, "Products retained");
-  check(await mongoose.connection.collection("categories").countDocuments() === 2, "Categories retained");
-  check(await User.countDocuments() === 2, "Login accounts retained");
+  for (const name of resetCollections) check(await countRows(name) === 0, name + " cleared");
+  check(await countRows("products") === 1, "Products retained");
+  check(await countRows("categories") === 2, "Categories retained");
+  check(await countRows("users") === 2, "Login accounts retained");
   const relogin = await call("/auth/login", "POST", { username: "backupadmin", password });
   check(relogin.status === 200, "Same administrator credentials work after reset");
   cookie = relogin.response.headers.get("set-cookie").split(";")[0];
   check((await call("/backups/reset", "POST", resetInput)).status === 403, "Old backup proof cannot be replayed after reset");
   check((await call("/day-sessions")).data.current === null, "Fresh workspace has no open drawer session");
   check((await call("/backups")).data.lastReset.counts.sales === 1, "Reset audit retained");
-  const restoreEnv = { ...process.env, BACKUP_PASSWORD: backupPassword, MONGODB_URI: uri, MONGODB_DB_NAME: "restored_backup_test" };
+  const restoreTarget = await repl.createDatabase("restored_backup_test");
+  const restoreEnv = { ...process.env, BACKUP_PASSWORD: backupPassword, RESTORE_DATABASE_URL: restoreTarget.url };
   const restoredRun = await promisify(execFile)(process.execPath, ["scripts/restore-backup.mjs", filePath, "--apply"], { env: restoreEnv, windowsHide: true });
   check(restoredRun.stdout.includes("Restore completed"), "Archive restores into an empty isolated database");
-  check(await mongoose.connection.useDb("restored_backup_test").collection("sales").countDocuments() === 1, "Restore recovers deleted sales");
+  check((await restoreTarget.sql`select count(*) as count from pos.sales`)[0].count === 1, "Restore recovers deleted sales");
   await assert.rejects(promisify(execFile)(process.execPath, ["scripts/restore-backup.mjs", filePath, "--apply"], { env: restoreEnv, windowsHide: true })); checks++;
   check(errors.length === 0, "No browser runtime errors: " + errors.join(", "));
   console.log(`PASS: ${checks} backup/reset checks; Google calls mocked, local archive and isolated restore verified.`);
 } catch (error) { console.error(error.stack); console.error(output); process.exitCode = 1; }
-finally { await browser?.close(); server?.kill(); await mongoose.disconnect(); await repl?.stop(); }
+finally { await browser?.close(); server?.kill(); await repl?.stop(); }

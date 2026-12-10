@@ -1,6 +1,6 @@
 "use client";
 
-import { api } from "@/lib/client";
+import { api, mutationVersion } from "@/lib/client";
 import { offlineDb } from "./db";
 
 const CATALOG_REFRESH_MS = 60_000;
@@ -21,7 +21,9 @@ const categoryRecord = (category) => ({
   syncedAt: new Date().toISOString(),
 });
 
-async function syncCatalogInternal({ force = false } = {}) {
+const catalogChanged = () => Object.assign(new Error("Catalog changed while refreshing. Try again."), { name: "CatalogChanged" });
+
+async function syncCatalogInternal({ force = false, version } = {}) {
   if (typeof navigator === "undefined" || !navigator.onLine) return false;
   const metadata = await offlineDb.syncMetadata.get("catalog");
   if (!force && metadata?.lastSyncedAt && Date.now() - Date.parse(metadata.lastSyncedAt) < CATALOG_REFRESH_MS)
@@ -29,11 +31,16 @@ async function syncCatalogInternal({ force = false } = {}) {
 
   const [categories, first] = await Promise.all([
     api("/categories"),
-    api("/products?active=true&limit=100&page=1"),
+    api("/products?view=pos&active=true&limit=500&page=1"),
   ]);
   const pages = [first];
-  for (let page = 2; page <= first.pages; page += 1)
-    pages.push(await api(`/products?active=true&limit=100&page=${page}`));
+  // Bounded four-request batches replace the measured serial page waterfall.
+  for (let page = 2; page <= first.pages; page += 4) {
+    const batch = Array.from({ length: Math.min(4, first.pages - page + 1) }, (_, i) =>
+      api(`/products?view=pos&active=true&limit=500&page=${page + i}`));
+    pages.push(...await Promise.all(batch));
+  }
+  if (version !== mutationVersion()) throw catalogChanged();
 
   const products = pages.flatMap((result) => result.items).map(productRecord);
   const productIds = new Set(products.map((product) => product.mongoId));
@@ -47,20 +54,29 @@ async function syncCatalogInternal({ force = false } = {}) {
       ...cachedCategories.filter((category) => category.active && !categoryIds.has(category.mongoId)).map((category) => offlineDb.categories.update(category.mongoId, { active: false })),
     ]);
     await offlineDb.syncMetadata.put({ entityType: "catalog", lastSyncedAt: new Date().toISOString() });
+    if (version !== mutationVersion()) throw catalogChanged();
   });
   return true;
 }
 
 export function syncCatalog(options = {}) {
-  if (!options.force && activeCatalogSync) return activeCatalogSync;
-  const task = syncCatalogInternal(options);
-  if (!options.force) {
-    activeCatalogSync = task.finally(() => {
-      activeCatalogSync = null;
-    });
-    return activeCatalogSync;
-  }
-  return task;
+  const version = mutationVersion();
+  // Force bypasses the TTL, not an already-current network snapshot.
+  if (activeCatalogSync?.version === version) return activeCatalogSync.promise;
+  const sync = { version, promise: null };
+  sync.promise = (async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await syncCatalogInternal({ ...options, force: options.force || attempt > 0, version: mutationVersion() });
+      } catch (error) {
+        if (error.name !== "CatalogChanged" || attempt === 2) throw error;
+      }
+    }
+  })().finally(() => {
+    if (activeCatalogSync === sync) activeCatalogSync = null;
+  });
+  activeCatalogSync = sync;
+  return sync.promise;
 }
 
 export async function syncSettings() {

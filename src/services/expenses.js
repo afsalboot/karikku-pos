@@ -1,9 +1,6 @@
-import Expense from "../models/Expense.js";
-import { Types } from "mongoose";
-import ExpenseCategory from "../models/ExpenseCategory.js";
-import DaySession from "../models/DaySession.js";
+import { sql, contains, defined } from "../lib/db.js";
 import { requireUser, admin, fail } from "../lib/auth.js";
-import { body, ok, pagination, escapeRegex } from "../lib/http.js";
+import { body, ok, pagination } from "../lib/http.js";
 import { expenseSchema, id, payment } from "../lib/validation.js";
 import { dateBounds } from "../lib/dates.js";
 import { getSettings, transaction } from "./settings.js";
@@ -18,76 +15,42 @@ export async function expenses(request, recordId) {
   if (request.method === "GET") {
     const url = new URL(request.url);
     const { page, limit, skip } = pagination(url);
-    const query = {
-      deletedAt: null,
-      expenseDate: dateBounds(
-        url.searchParams.get("from"),
-        url.searchParams.get("to"),
-      ),
-    };
-    if (url.searchParams.get("q")) {
-      const match = {
-        $regex: escapeRegex(url.searchParams.get("q")),
-        $options: "i",
-      };
-      query.$or = [{ description: match }, { categoryName: match }];
-    }
-    if (url.searchParams.get("category"))
-      query.categoryId = new Types.ObjectId(
-        id.parse(url.searchParams.get("category")),
-      );
-    if (url.searchParams.get("payment"))
-      query.paymentMethod = payment.parse(url.searchParams.get("payment"));
-    if (url.searchParams.get("createdBy"))
-      query["createdBy.userId"] = new Types.ObjectId(
-        id.parse(url.searchParams.get("createdBy")),
-      );
-    if (user.role !== "ADMIN") query["createdBy.userId"] = user._id;
-    const creatorQuery = { ...query };
-    delete creatorQuery["createdBy.userId"];
-    const [items, total, totals, categories, creators] = await Promise.all([
-      Expense.find(query)
-        .sort({ expenseDate: -1, _id: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      Expense.countDocuments(query),
-      Expense.aggregate([
-        { $match: query },
-        { $group: { _id: null, amount: { $sum: "$amount" } } },
-      ]),
-      Expense.aggregate([
-        { $match: query },
-        {
-          $group: {
-            _id: "$categoryName",
-            amount: { $sum: "$amount" },
-            transactions: { $sum: 1 },
-          },
-        },
-        { $sort: { amount: -1, _id: 1 } },
-      ]),
-      Expense.aggregate([
-        { $match: creatorQuery },
-        {
-          $group: {
-            _id: "$createdBy.userId",
-            name: { $first: "$createdBy.name" },
-          },
-        },
-        { $sort: { name: 1 } },
-      ]),
+    const dates = dateBounds(url.searchParams.get("from"), url.searchParams.get("to"));
+    const q = url.searchParams.get("q");
+    const category = url.searchParams.get("category") ? id.parse(url.searchParams.get("category")) : null;
+    const method = url.searchParams.get("payment") ? payment.parse(url.searchParams.get("payment")) : null;
+    const createdBy =
+      user.role !== "ADMIN"
+        ? String(user._id)
+        : url.searchParams.get("createdBy")
+          ? id.parse(url.searchParams.get("createdBy"))
+          : null;
+    // The creator list ignores the creator filter itself.
+    const base = sql`where deleted_at is null
+      and expense_date >= ${dates.$gte} and expense_date < ${dates.$lt}
+      ${q ? sql`and (description ilike ${contains(q)} or category_name ilike ${contains(q)})` : sql``}
+      ${category ? sql`and category_id = ${category}` : sql``}
+      ${method ? sql`and payment_method = ${method}` : sql``}`;
+    const where = sql`${base} ${createdBy ? sql`and created_by->>'userId' = ${createdBy}` : sql``}`;
+    const [items, [{ total, amount }], categories, creators] = await Promise.all([
+      sql`select * from pos.expenses ${where} order by expense_date desc, _id desc offset ${skip} limit ${limit}`,
+      sql`select count(*) as total, coalesce(sum(amount), 0) as amount from pos.expenses ${where}`,
+      sql`select category_name as _id, sum(amount) as amount, count(*) as transactions
+          from pos.expenses ${where} group by category_name order by amount desc, category_name asc`,
+      sql`select distinct on (created_by->>'userId') created_by->>'userId' as _id, created_by->>'name' as name
+          from pos.expenses ${base} order by created_by->>'userId', created_at`,
     ]);
+    creators.sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
     return ok({
       items,
       total,
       page,
       pages: Math.ceil(total / limit),
-      amount: totals[0]?.amount || 0,
+      amount,
       summary: {
-        amount: totals[0]?.amount || 0,
+        amount,
         transactions: total,
-        average: total ? (totals[0]?.amount || 0) / total : 0,
+        average: total ? amount / total : 0,
         topCategory: categories[0] || null,
       },
       categories,
@@ -99,54 +62,44 @@ export async function expenses(request, recordId) {
     request.method === "DELETE"
       ? null
       : expenseSchema.parse(await body(request));
-  const result = await transaction(async (session, settings) => {
+  const result = await transaction(async (tx, settings) => {
     if (user.role !== "ADMIN" && !settings.allowCashierExpenses)
       fail(403, "Expense creation is disabled");
-    const existing = recordId
-      ? await Expense.findOne({ _id: recordId, deletedAt: null }).session(
-          session,
-        )
-      : null;
+    const [existing] = recordId
+      ? await tx`select * from pos.expenses where _id = ${recordId} and deleted_at is null for update`
+      : [];
     if (recordId && !existing) fail(404, "Expense not found");
-    const day = existing
-      ? await DaySession.findById(existing.daySessionId).session(session)
-      : await DaySession.findOne({ status: "OPEN" }).session(session);
+    const [day] = existing
+      ? await tx`select * from pos.day_sessions where _id = ${existing.daySessionId}`
+      : await tx`select * from pos.day_sessions where status = 'OPEN'`;
     if (day?.status !== "OPEN")
       fail(409, "Expenses can only be changed in an open business day");
     if (request.method === "DELETE") {
-      existing.deletedAt = new Date();
-      existing.deletedBy = user._id;
-      await existing.save({ session });
+      await tx`update pos.expenses set deleted_at = now(), deleted_by = ${String(user._id)} where _id = ${existing._id}`;
       return null;
     }
     if (input.expenseDate !== day.businessDate)
       fail(400, "Expense date must match the open business day");
     if (!expensePaymentMethods.includes(input.paymentMethod))
       fail(400, "Choose a valid expense payment method");
-    const category = await ExpenseCategory.findOne({
-      _id: input.categoryId,
-      active: true,
-    })
-      .session(session)
-      .lean();
+    const [category] = await tx`
+      select * from pos.expense_categories where _id = ${input.categoryId} and active`;
     if (!category) fail(400, "Choose an active expense category");
-    const value = {
+    const value = defined({
       ...input,
       categoryName: category.name,
       expenseDate: new Date(`${input.expenseDate}T12:00:00+05:30`),
       daySessionId: day._id,
-    };
+    });
     if (existing) {
-      Object.assign(existing, value);
-      await existing.save({ session });
-      return existing.toObject();
+      const [saved] = await tx`update pos.expenses set ${tx(value)} where _id = ${existing._id} returning *`;
+      return saved;
     }
-    return (
-      await Expense.create(
-        [{ ...value, createdBy: { userId: user._id, name: user.name } }],
-        { session },
-      )
-    )[0].toObject();
+    const [created] = await tx`insert into pos.expenses ${tx({
+      ...value,
+      createdBy: { userId: String(user._id), name: user.name },
+    })} returning *`;
+    return created;
   });
   return ok(
     result,

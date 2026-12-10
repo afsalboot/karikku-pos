@@ -1,8 +1,8 @@
 import { cookies } from "next/headers";
 import { cache } from "react";
-import { connectDB } from "./mongodb.js";
+import { sql } from "./db.js";
 import { COOKIE, verifyToken } from "./jwt.js";
-import User from "../models/User.js";
+import { timed } from "./request-timing.js";
 export function fail(status, message) {
   throw Object.assign(new Error(message), { status });
 }
@@ -17,8 +17,9 @@ export const currentUser = cache(async function currentUser() {
     return null;
   }
   if (!/^[a-f0-9]{24}$/i.test(payload.sub || "")) return null;
-  await connectDB();
-  const user = await User.findById(payload.sub).lean();
+  const [user] = await timed("auth_read", () => sql`
+    select _id, name, username, role, active, token_version, created_at, updated_at
+    from pos.users where _id = ${payload.sub}`);
   return user?.active && user.tokenVersion === payload.version ? user : null;
 });
 export async function requireUser() {

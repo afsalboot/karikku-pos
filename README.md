@@ -1,10 +1,28 @@
 # Karikku Juice Shop POS
 
-Next.js App Router application in JavaScript/JSX with MongoDB, Mongoose, JWT cookies, Zod, Recharts, Sonner, and react-to-print. Products are managed through an **Add Product modal** with inline category creation. No inventory, purchases, suppliers, or stock deduction are implemented.
+Next.js App Router application in JavaScript/JSX with Supabase Postgres (via the `postgres` driver), JWT cookies, Zod, Recharts, Sonner, and react-to-print. Products are managed through an **Add Product modal** with inline category creation. No inventory, purchases, suppliers, or stock deduction are implemented.
 
 ## Run locally
 
-Use Node.js 22 or later and a MongoDB replica set (MongoDB Atlas works). Transactions are required; a standalone MongoDB server is not supported.
+Use Node.js 22 or later and a Supabase project (any PostgreSQL 15+ server also works). The schema lives in `supabase/migrations/`, inside a private `pos` schema that is not exposed through the Supabase Data API; the Next.js server is the only database client.
+
+### Database setup (new Supabase project)
+
+1. Apply the migrations in `supabase/migrations/` in filename order (Supabase SQL editor, `supabase db push`, or the Supabase MCP `apply_migration`).
+2. Create a least-privilege login role for the app, using a long random password:
+
+   ```sql
+   create role karikku_app with login password 'REPLACE_WITH_RANDOM_PASSWORD' noinherit;
+   alter role karikku_app set search_path = pos;
+   revoke all on schema pos from public, anon, authenticated;
+   grant usage on schema pos to karikku_app;
+   grant select, insert, update, delete on all tables in schema pos to karikku_app;
+   grant execute on all functions in schema pos to karikku_app;
+   alter default privileges in schema pos grant select, insert, update, delete on tables to karikku_app;
+   alter default privileges in schema pos grant execute on functions to karikku_app;
+   ```
+
+3. Connect through the Supabase **transaction pooler** (port 6543): `postgresql://karikku_app.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres`.
 
 ```powershell
 npm install
@@ -13,8 +31,7 @@ Copy-Item .env.example .env.local
 
 Edit `.env.local` privately:
 
-- `MONGODB_URI`: your MongoDB replica-set connection string and database name.
-- `MONGODB_DB_NAME`: use `karikku_pos` to isolate this app from other applications on the same cluster. This overrides the database name in the URI. Restart the development server after changing it.
+- `DATABASE_URL`: the pooler connection string for the `karikku_app` role (see above). Restart the development server after changing it.
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`: server-side credentials for product image uploads. JPEG, PNG and WebP files up to 5 MB are supported. Images upload on product save; the square picker previews the selection immediately. Removing an image clears its product link without deleting the original Cloudinary asset.
 - `JWT_SECRET`: a cryptographically random secret of at least 32 characters. Generate and store it securely; never commit it.
 - `SEED_ADMIN_USERNAME`: initial administrator username (defaults to `admin`).
@@ -62,12 +79,12 @@ Serve production over HTTPS so secure authentication cookies work. Configure the
 - Cancelled/refunded sales remain in history and are excluded from completed-sales reports for the original sale date. Reports are sales-status summaries, not a general accounting ledger.
 - Reporting dates use Asia/Kolkata. Maximum report range is 366 days. Product/category reports show up to 500 groups, with product/category revenue before bill discount and tax; payment/cashier totals include both.
 - Cashiers can access sales history and printing. Products, users, settings administration, and reports are admin-only; cashier discounts, expenses, and day closing require their settings flags.
-- Financial records are saved in MongoDB. Incomplete carts stay in memory. The earlier browser-only product prototype is not automatically imported; its existing browser data is not deleted.
+- Financial records are saved in Supabase Postgres. Incomplete carts stay in memory. The earlier browser-only product prototype is not automatically imported; its existing browser data is not deleted.
 
 ## Code map
 
-- `src/models`: the eight requested business models. The singleton Setting also stores the invoice sequence and transaction revision; no stock models exist.
-- `src/lib`: MongoDB connection, authentication/JWT, validation, money/date calculations, API response handling, and client requests.
+- `supabase/migrations`: the Postgres schema (tables, constraints, indexes). The singleton `pos.settings` row stores business settings as JSON plus the invoice sequence and transaction revision; no stock tables exist.
+- `src/lib`: database client (`db.js`), authentication/JWT, validation, money/date calculations, API response handling, and client requests.
 - `src/services`: catalog, checkout, expenses, reports, sessions, users, settings, authentication.
 - `src/app/api/[...path]/route.js`: explicitly allowlisted REST resources/methods under `/api`; every resource performs its own permission checks.
 - `src/app/(dashboard)`: protected server layout and page-level role checks.
@@ -108,17 +125,17 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The end-to-end runner starts its own disposable MongoDB replica set and production Next.js server on port 3101. It creates only isolated test accounts/data, generates temporary credentials in memory, and stops the test processes afterward. It never uses your configured shop database. Initial execution can download MongoDB and Chromium binaries.
+The end-to-end runner starts its own disposable PostgreSQL cluster (`embedded-postgres`, see `scripts/test-db.mjs`) with the migrations applied, and a production Next.js server on port 3101. It creates only isolated test accounts/data, generates temporary credentials in memory, and stops the test processes afterward. It never uses your configured shop database. Initial execution can download Chromium binaries.
 
-Current checks cover 21 unit cases and 173 API/database/browser assertions, including administrator bootstrap, authorization, inline category/product creation, product summaries/search/availability/drawer/duplicate forms, sold-out checkout protection, variant/add-on checkout, server totals, idempotent retries, invoice sequencing, receipt snapshots, refunds, reporting, dashboard periods/hourly reconciliation/recent sales/session summaries/responsive layout, closed-session protection, session revocation, and concurrent checkout/day closing. Screenshots are generated in `test-results/` (gitignored).
+Current checks cover 49 unit cases and 195 API/database/browser assertions, including administrator bootstrap, authorization, inline category/product creation, product summaries/search/availability/drawer/duplicate forms, sold-out checkout protection, variant/add-on checkout, server totals, idempotent retries, invoice sequencing, receipt snapshots, refunds, reporting, dashboard periods/hourly reconciliation/recent sales/session summaries/responsive layout, closed-session protection, session revocation, and concurrent checkout/day closing. Screenshots are generated in `test-results/` (gitignored).
 
 The browser test verifies creation of the print document. Physical thermal printing, a live shop database, deployment HTTPS/proxy settings, operational backup restoration, and real payment-provider reversals still require verification in the target environment.
 
 ## References
 
-The app uses current App Router protected layouts and route handlers. Transactions follow [Mongoose transaction guidance](https://mongoosejs.com/docs/transactions.html). Next.js 16 renamed the middleware convention to [Proxy](https://nextjs.org/docs/app/api-reference/file-conventions/proxy); authorization here is enforced in server pages and API services rather than relying on navigation middleware.
+The app uses current App Router protected layouts and route handlers. Write transactions use [postgres.js `sql.begin`](https://github.com/porsager/postgres#transactions) and serialize on the `pos.settings` row lock. Next.js 16 renamed the middleware convention to [Proxy](https://nextjs.org/docs/app/api-reference/file-conventions/proxy); authorization here is enforced in server pages and API services rather than relying on navigation middleware.
 
-Product availability is independent of active status. Existing products without an `available` field remain available; no data migration is required. Sold-out products stay visible but disabled in New Sale, and checkout validates availability on the server. The Product model refreshes the availability field in cached schemas during hot reload while retaining strict validation.
+Product availability is independent of active status. New products default to available. Sold-out products stay visible but disabled in New Sale, and checkout validates availability on the server.
 
 Checkout supports Cash, UPI (displayed as GPay / UPI), Card and split allocations. New sales store `payments`, plus `cashReceived` and server-calculated `changeGiven` for cash. Allocations must equal the server total in paise; receipt, history, reports and day closing use applied amounts. Historical sales without a breakdown retain their original payment method, including Other; Other is unavailable for new checkout. Payment remains manually confirmed by the cashier, with no gateway charge or automatic refund integration.
 
@@ -128,7 +145,7 @@ Customers use server-side activity aggregation, search, filters, sorting and pag
 
 Administrators can use **Settings → Data & Backup** to create a password-encrypted `.kbackup` archive. Choose Local / External Drive, Google Drive, or Both. Folder selection uses the browser's File System Access API where available; otherwise save the browser download to the desired local or external drive. A selected folder lasts for the current browser session. Backups are manual, not scheduled.
 
-Archives use AES-256-GCM, a randomly salted scrypt password key, gzip, and MongoDB Extended JSON to retain IDs and dates. Keep the backup password separately: the app does not save it and cannot recover it. Backups include operational records, products/categories, settings and login accounts. External product-image files and environment secrets are not bundled; image URLs are retained. Google connection credentials are excluded and must be reconnected after recovery. This application backup is limited to 25 MB of raw BSON / 50 MB of serialized data; larger databases require a database backup tool.
+Archives use AES-256-GCM, a randomly salted scrypt password key, gzip, and JSON table rows (format version 2) that retain IDs and timestamps. Keep the backup password separately: the app does not save it and cannot recover it. Backups include operational records, products/categories, settings and login accounts. External product-image files and environment secrets are not bundled; image URLs are retained. Google connection credentials are excluded and must be reconnected after recovery. This application backup is limited to 25 MB of row data / 50 MB of serialized data; larger databases require a database backup tool (for example Supabase's own backups or `pg_dump`). Version 1 archives from the retired MongoDB store cannot be restored.
 
 **Reset Workspace** clears sales, expenses, customers and their balances, loyalty transactions, day sessions and cash movements. Products, categories, expense categories, settings, invoice numbering and login credentials remain. All active logins are invalidated, including other checkout tabs. Reset requires a backup from the same login made within 15 minutes, acknowledgement that the file and password are saved, the administrator password, and the exact phrase `RESET WORKSPACE`. Any ordinary workspace write after the backup makes the confirmation stale. The reset uses the same transaction lock as checkout and session closing and retains a reset audit entry. No reset runs automatically.
 
@@ -143,6 +160,6 @@ See Google's [web-server OAuth guide](https://developers.google.com/identity/pro
 
 ### Verify or recover an archive
 
-Set `BACKUP_PASSWORD` in the shell and run `node scripts/restore-backup.mjs PATH_TO_FILE.kbackup`. This verifies decryption and reports collection counts without writing a database. To recover, explicitly set `MONGODB_URI` and `MONGODB_DB_NAME` to an **empty replica-set database**, then add `--apply`. The script refuses an existing populated database, restores records in a transaction, recreates model indexes and invalidates restored login sessions. Configure the application to use the recovered database and sign in with its saved credentials. Clear the shell's `BACKUP_PASSWORD` afterward.
+Set `BACKUP_PASSWORD` in the shell and run `node scripts/restore-backup.mjs PATH_TO_FILE.kbackup`. This verifies decryption and reports table counts without writing a database. To recover, apply the migrations to an **empty** database, explicitly set `RESTORE_DATABASE_URL` to a role that can write the `pos` schema, then add `--apply`. The script refuses a populated database, restores rows in one transaction and invalidates restored login sessions. Configure the application to use the recovered database and sign in with its saved credentials. Clear the shell's `BACKUP_PASSWORD` afterward.
 
 Run `NEXT_DIST_DIR=.next-backup` with the build/test process (PowerShell: `$env:NEXT_DIST_DIR='.next-backup'`), then `npm run build` and `node scripts/test-backups.mjs`. The suite uses disposable databases for destructive checks and recovery, and mocks Google endpoints; it does not reset a live shop or upload to a real Google account.

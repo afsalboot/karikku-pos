@@ -1,12 +1,10 @@
-import { MongoMemoryReplSet } from "mongodb-memory-server";
-import mongoose from "mongoose";
+import { startTestDatabase, insertRows } from "./test-db.mjs";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdir, readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
-import User from "../src/models/User.js";
 
 const base = "http://localhost:3104";
 let database, server, browser, cookie;
@@ -17,12 +15,12 @@ async function api(path, method = "GET", body) {
   return { ...result, response };
 }
 try {
-  database = await MongoMemoryReplSet.create({ binary: { downloadDir: ".cache/mongodb" }, replSet: { count: 1 } });
-  const uri = database.getUri("mobile_cart_test");
-  await mongoose.connect(uri);
+  database = await startTestDatabase();
+  const { sql } = database;
+  const uri = database.url;
   const password = randomUUID();
-  await User.create({ name: "Cart Tester", username: "carttester", passwordHash: await bcrypt.hash(password, 10), role: "ADMIN", active: true });
-  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--port", "3104"], { windowsHide: true, stdio: "ignore", env: { ...process.env, MONGODB_URI: uri, MONGODB_DB_NAME: "mobile_cart_test", JWT_SECRET: randomUUID().repeat(2) } });
+  await insertRows(sql, "users", { name: "Cart Tester", username: "carttester", passwordHash: await bcrypt.hash(password, 10), role: "ADMIN", active: true });
+  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--port", "3104"], { windowsHide: true, stdio: "ignore", env: { ...process.env, DATABASE_URL: uri, JWT_SECRET: randomUUID().repeat(2) } });
   for (let i = 0; i < 60; i++) {
     try { if ((await fetch(`${base}/login`)).ok) break; } catch {}
     await new Promise(resolve => setTimeout(resolve, 500));
@@ -166,6 +164,5 @@ try {
 } finally {
   await browser?.close();
   server?.kill();
-  await mongoose.disconnect();
   await database?.stop();
 }

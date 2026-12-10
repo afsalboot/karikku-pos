@@ -1,5 +1,4 @@
-import { MongoMemoryReplSet } from "mongodb-memory-server";
-import mongoose from "mongoose";
+import { startTestDatabase, insertRows } from "./test-db.mjs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -7,7 +6,6 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
-import User from "../src/models/User.js";
 
 const base = "http://localhost:3101";
 const password = randomBytes(6).toString("hex");
@@ -32,27 +30,22 @@ async function call(path, method = "GET", data, cookie = "") {
   return { response, status: response.status, ...json };
 }
 try {
-  console.log("Starting disposable MongoDB replica set for isolated tests…");
-  repl = await MongoMemoryReplSet.create({
-    binary: { downloadDir: join(process.cwd(), ".cache", "mongodb") },
-    replSet: { count: 1 },
-  });
-  const uri = repl.getUri("karikku_test");
-  await mongoose.connect(uri);
-  await User.init();
+  console.log("Starting disposable PostgreSQL cluster for isolated tests…");
+  repl = await startTestDatabase();
+  const { sql } = repl;
+  const uri = repl.url;
   await promisify(execFile)(process.execPath, ["scripts/seed-admin.mjs"], {
     cwd: process.cwd(),
     env: {
       ...process.env,
-      MONGODB_URI: uri,
-      MONGODB_DB_NAME: "karikku_test",
+      DATABASE_URL: uri,
       SEED_ADMIN_USERNAME: "testadmin",
       SEED_ADMIN_PASSWORD: password,
     },
     windowsHide: true,
   });
   check(
-    await User.exists({ username: "testadmin", role: "ADMIN", active: true }),
+    (await sql`select 1 from pos.users where username = 'testadmin' and role = 'ADMIN' and active`).length === 1,
     "Documented bootstrap script creates the administrator",
   );
   server = spawn(
@@ -62,8 +55,7 @@ try {
       cwd: process.cwd(),
       env: {
         ...process.env,
-        MONGODB_URI: uri,
-        MONGODB_DB_NAME: "karikku_test",
+        DATABASE_URL: uri,
         JWT_SECRET: randomBytes(48).toString("hex"),
         NODE_ENV: "production",
       },
@@ -103,8 +95,13 @@ try {
   });
   check(login.status === 200, `Login succeeds: ${login.message}`);
   const cookie = login.response.headers.get("set-cookie").split(";")[0];
-  const admin = await User.findOne({username:"testadmin"}).select("+passwordHash");
-  await User.create({name:"Cashier Tester",username:"cashiertester",passwordHash:admin.passwordHash,role:"CASHIER",active:true});
+  const [admin] = await sql`select * from pos.users where username = 'testadmin'`;
+  await insertRows(sql, "users", {name:"Cashier Tester",username:"cashiertester",passwordHash:admin.passwordHash,role:"CASHIER",active:true});
+  // Well-formed fixtures, as the application writes them.
+  const [expenseCategory] = await insertRows(sql, "expense_categories", {name:"Fixture",normalizedName:"fixture"});
+  const [otherDay] = await insertRows(sql, "day_sessions", {businessDate:"2020-01-02",openingCash:0,openedBy:{userId:admin._id,name:admin.name},status:"CLOSED",openedAt:new Date("2020-01-02"),closedAt:new Date("2020-01-02")});
+  const saleFixture = sale => ({invoiceNumber:randomUUID(),requestId:randomUUID(),subtotal:sale.total,cashier:{userId:admin._id,name:admin.name},payments:sale.payments||[{method:sale.paymentMethod,amount:sale.total}],...sale});
+  const expenseFixture = expense => ({categoryId:expenseCategory._id,categoryName:"Fixture",expenseDate:new Date(),createdBy:{userId:admin._id,name:admin.name},...expense});
   const cashierLogin = await call("/auth/login","POST",{username:"cashiertester",password});
   const cashierCookie = cashierLogin.response.headers.get("set-cookie").split(";")[0];
   check((await call("/day-sessions","GET",undefined,cashierCookie)).status===403,"Cashier session access follows settings");
@@ -115,15 +112,15 @@ try {
   const opened = await post({action:"open",openingCash:2500});
   check(opened.status===200 && opened.data.sessionNumber===1, "First session opens with number one");
   check((await post({action:"open",openingCash:0})).status===409,"Only one session can be open");
-  const dayId = new mongoose.Types.ObjectId(opened.data._id);
-  await mongoose.connection.collection("sales").insertMany([
+  const dayId = opened.data._id;
+  await insertRows(sql, "sales", [
     {daySessionId:dayId,status:"COMPLETED",paymentMethod:"Cash",total:400},
     {daySessionId:dayId,status:"COMPLETED",paymentMethod:"UPI",total:850},
     {daySessionId:dayId,status:"COMPLETED",paymentMethod:"Card",total:300},
     {daySessionId:dayId,status:"COMPLETED",paymentMethod:"Split",total:250,payments:[{method:"Cash",amount:100},{method:"UPI",amount:150}]},
-    {daySessionId:new mongoose.Types.ObjectId(),statusChangedSessionId:dayId,status:"REFUNDED",paymentMethod:"Split",total:100,payments:[{method:"Cash",amount:40},{method:"Card",amount:60}]}
-  ].map(sale=>({...sale,invoiceNumber:randomUUID(),requestId:randomUUID()})));
-  await mongoose.connection.collection("expenses").insertOne({daySessionId:dayId,deletedAt:null,paymentMethod:"Cash",amount:60});
+    {daySessionId:otherDay._id,statusChangedSessionId:dayId,status:"REFUNDED",paymentMethod:"Split",total:100,payments:[{method:"Cash",amount:40},{method:"Card",amount:60}]}
+  ].map(saleFixture));
+  await insertRows(sql, "expenses", expenseFixture({daySessionId:dayId,paymentMethod:"Cash",amount:60}));
   let current=(await get()).current;
   check(current.cashSales===500 && current.cashRefunds===40 && current.expectedCash===2900,"Cash portions, expenses and refunds balance");
   check(current.totalSales===1800 && current.paymentBreakdown.find(p=>p._id==="UPI").total===1000 && !current.paymentBreakdown.some(p=>p._id==="Split"),"Payment rows allocate split without double counting");
@@ -138,7 +135,7 @@ try {
   check((await post({...close,expectedCash:2900,reviewToken:current.reviewToken})).status===409,"Stale reviewed totals rejected");
   current=(await get()).current;
   check(current.cashIn===100 && current.expectedCash===3000 && current.movements.length===1,"Movement affects drawer exactly once");
-  await mongoose.connection.collection("sales").insertOne({daySessionId:dayId,status:"COMPLETED",paymentMethod:"UPI",total:10,invoiceNumber:randomUUID(),requestId:randomUUID()});
+  await insertRows(sql, "sales", saleFixture({daySessionId:dayId,status:"COMPLETED",paymentMethod:"UPI",total:10}));
   check((await post({...close,reviewToken:current.reviewToken})).status===409,"Noncash totals changing also invalidate review");
   check((await post({...close,actualCash:-1})).status===400,"Negative count rejected");
   check((await post({...close,actualCash:2999})).status===400,"Difference requires reason");
@@ -210,10 +207,10 @@ try {
   const second=await post({action:"open",openingCash:900,openingAdjustmentReason:"Float changed by administrator"});
   check(second.status===200 && second.data.sessionNumber===2 && second.data.openingSource==="ADJUSTED","Same date next session and adjusted source");
   check((await post({...movement,requestId:randomUUID()})).status===409,"Movement cannot target closed session");
-  await mongoose.connection.collection("expenses").insertOne({daySessionId:new mongoose.Types.ObjectId(second.data._id),deletedAt:null,paymentMethod:"Cash",amount:1000});
+  await insertRows(sql, "expenses", expenseFixture({daySessionId:second.data._id,paymentMethod:"Cash",amount:1000}));
   current=(await get()).current;
   check(current.expectedCash===-100 && current.reconciliationState==="NEEDS_REVIEW","Negative balance requires review");
-  await mongoose.connection.collection("settings").updateOne({_id:"shop"},{$set:{allowCashierDayClosing:true}});
+  await sql`update pos.settings set data = data || '{"allowCashierDayClosing":true}'::jsonb where _id = 'shop'`;
   check((await call("/day-sessions","GET",undefined,cashierCookie)).status===200,"Enabled cashier can review sessions");
   check((await call("/day-sessions","POST",{action:"close",sessionId:second.data._id,actualCash:0,differenceReason:"Counting Error"},cashierCookie)).status===409,"Cashier cannot close negative expected cash");
   check((await post({action:"close",sessionId:second.data._id,actualCash:0,differenceReason:"Counting Error"})).status===409,"Negative balance blocks admin closing too");
@@ -232,7 +229,7 @@ try {
   check(race.filter(r=>r.status===200).length===1 && race.some(r=>r.status===409),"Concurrent cash movement and close serialize safely");
   current=(await get()).current;
   if(current) await post({action:"close",sessionId:current._id,actualCash:10});
-  await mongoose.connection.collection("daysessions").insertOne({businessDate:"2020-01-01",openingCash:0,expectedCash:-100,actualCash:0,difference:100,status:"CLOSED",openedAt:new Date("2020-01-01"),closedAt:new Date("2020-01-01")});
+  await insertRows(sql, "day_sessions", {businessDate:"2020-01-01",openingCash:0,openedBy:{userId:admin._id,name:admin.name},expectedCash:-100,actualCash:0,difference:100,status:"CLOSED",openedAt:new Date("2020-01-01"),closedAt:new Date("2020-01-01")});
   check((await call("/day-sessions?balance=review","GET",undefined,cookie)).data.total===1,"Legacy negative sessions filter as Needs Review");
   check((await call("/day-sessions?balance=over","GET",undefined,cookie)).data.total===0,"Negative history excluded from Over");
   check((await call("/day-sessions?search=Verified","GET",undefined,cookie)).data.total===1,"History searches closing note");
@@ -248,4 +245,4 @@ try {
   check(errors.length===0,"No browser errors: "+errors.join(", "));
   console.log("PASS: "+assertions+" day-session API, database and browser assertions.");
 } catch(error) { console.error("TEST FAILED:",error.stack); console.error(output); process.exitCode=1; }
-finally {await browser?.close();if(server){server.kill();await new Promise(r=>setTimeout(r,500));}await mongoose.disconnect();await repl?.stop();}
+finally {await browser?.close();if(server){server.kill();await new Promise(r=>setTimeout(r,500));}await repl?.stop();}

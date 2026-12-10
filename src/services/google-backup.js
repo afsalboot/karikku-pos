@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from "node:crypto";
-import BackupState from "../models/BackupState.js";
+import { sql } from "../lib/db.js";
 import { fail } from "../lib/auth.js";
 
 const stateCookie = "karikku_drive_connect";
@@ -43,7 +43,9 @@ export async function googleCallback(request, user) {
   if (url.searchParams.has("error")) { destination.searchParams.set("drive", "cancelled"); return NextResponse.redirect(destination); }
   const result = await tokens({ grant_type: "authorization_code", code: url.searchParams.get("code") || "", redirect_uri: process.env.GOOGLE_DRIVE_REDIRECT_URI, code_verifier: saved.verifier });
   if (!result.refresh_token || !result.scope?.split(" ").includes("https://www.googleapis.com/auth/drive.file")) fail(400, "Allow Drive file access and reconnect to enable backups.");
-  await BackupState.findOneAndUpdate({ _id: "shop" }, { $set: { googleToken: seal(result.refresh_token), connectedAt: new Date() }, $unset: { googleFolderId: 1 } }, { upsert: true });
+  const googleToken = seal(result.refresh_token);
+  await sql`insert into pos.backup_state (_id, google_token, connected_at) values ('shop', ${googleToken}, now())
+    on conflict (_id) do update set google_token = excluded.google_token, connected_at = excluded.connected_at, google_folder_id = null`;
   destination.searchParams.set("drive", "connected");
   return NextResponse.redirect(destination);
 }
@@ -53,14 +55,14 @@ async function driveRequest(token, url, options = {}) {
   return response.json();
 }
 export async function uploadGoogle(filename, archive) {
-  const config = await BackupState.findById("shop").select("+googleToken").lean();
+  const [config] = await sql`select google_token, google_folder_id from pos.backup_state where _id = 'shop'`;
   if (!config?.googleToken) fail(400, "Connect Google Drive before creating a Drive backup");
   const auth = await tokens({ grant_type: "refresh_token", refresh_token: unseal(config.googleToken) });
   let folderId = config.googleFolderId;
   if (!folderId) {
     const folder = await driveRequest(auth.access_token, "https://www.googleapis.com/drive/v3/files?fields=id", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Karikku POS Backups", mimeType: "application/vnd.google-apps.folder" }) });
     folderId = folder.id;
-    await BackupState.updateOne({ _id: "shop" }, { $set: { googleFolderId: folderId } });
+    await sql`update pos.backup_state set google_folder_id = ${folderId} where _id = 'shop'`;
   }
   const boundary = `karikku_${randomBytes(16).toString("hex")}`;
   if (archive.length > 5 * 1024 * 1024) {
@@ -79,5 +81,5 @@ export async function uploadGoogle(filename, archive) {
 }
 export async function disconnectGoogle() {
   // Removing the saved credential stops this installation from accessing Drive.
-  await BackupState.updateOne({ _id: "shop" }, { $unset: { googleToken: 1, googleFolderId: 1, connectedAt: 1 } });
+  await sql`update pos.backup_state set google_token = null, google_folder_id = null, connected_at = null where _id = 'shop'`;
 }

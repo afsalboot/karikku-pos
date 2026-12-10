@@ -1,5 +1,4 @@
-import { MongoMemoryReplSet } from "mongodb-memory-server";
-import mongoose from "mongoose";
+import { startTestDatabase } from "./test-db.mjs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -7,7 +6,6 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
-import User from "../src/models/User.js";
 import { businessDate } from "../src/lib/dates.js";
 
 const base = "http://localhost:3101";
@@ -33,27 +31,22 @@ async function call(path, method = "GET", data, cookie = "") {
   return { response, status: response.status, ...json };
 }
 try {
-  console.log("Starting disposable MongoDB replica set for isolated tests…");
-  repl = await MongoMemoryReplSet.create({
-    binary: { downloadDir: join(process.cwd(), ".cache", "mongodb") },
-    replSet: { count: 1 },
-  });
-  const uri = repl.getUri("karikku_test");
-  await mongoose.connect(uri);
-  await User.init();
+  console.log("Starting disposable PostgreSQL cluster for isolated tests…");
+  repl = await startTestDatabase();
+  const { sql } = repl;
+  const uri = repl.url;
   await promisify(execFile)(process.execPath, ["scripts/seed-admin.mjs"], {
     cwd: process.cwd(),
     env: {
       ...process.env,
-      MONGODB_URI: uri,
-      MONGODB_DB_NAME: "karikku_test",
+      DATABASE_URL: uri,
       SEED_ADMIN_USERNAME: "testadmin",
       SEED_ADMIN_PASSWORD: password,
     },
     windowsHide: true,
   });
   check(
-    await User.exists({ username: "testadmin", role: "ADMIN", active: true }),
+    (await sql`select 1 from pos.users where username = 'testadmin' and role = 'ADMIN' and active`).length === 1,
     "Documented bootstrap script creates the administrator",
   );
   server = spawn(
@@ -63,8 +56,7 @@ try {
       cwd: process.cwd(),
       env: {
         ...process.env,
-        MONGODB_URI: uri,
-        MONGODB_DB_NAME: "karikku_test",
+        DATABASE_URL: uri,
         JWT_SECRET: randomBytes(48).toString("hex"),
         NODE_ENV: "production",
       },
@@ -127,23 +119,25 @@ try {
   await page.goto(base+"/settings");
   const saveButton=page.getByRole("button",{name:"Save Changes",exact:true});await saveButton.waitFor();
   check(await saveButton.isDisabled(),"Save disabled until draft changes");
-  await page.getByLabel("Business Name").fill("Karikku Settings Test");
-  await page.getByLabel("Email Address").fill("invalid");
+  // Business details were removed from the settings UI; exercise the draft flow on Invoice Prefix.
+  const nav=page.getByRole("navigation",{name:"Settings categories"});
+  const prefix=()=>page.getByLabel("Invoice Prefix",{exact:true});
+  await prefix().fill("KT !");
   await saveButton.click();
   await page.locator(".sm-field .sm-error").first().waitFor();
   check(settingsWrites===0,"Invalid field blocks save");
-  await page.getByLabel("Email Address").fill("owner@example.com");
-  await page.getByRole("navigation",{name:"Settings categories"}).getByRole("button",{name:"Payments",exact:true}).click();
-  await page.getByRole("navigation",{name:"Settings categories"}).getByRole("button",{name:"General",exact:true}).click();
-  check(await page.getByLabel("Business Name").inputValue()==="Karikku Settings Test","Switching categories preserves draft");
+  await prefix().fill("KT-");
+  await nav.getByRole("button",{name:"Payments",exact:true}).click();
+  await nav.getByRole("button",{name:"Invoice & Receipt",exact:true}).click();
+  check(await prefix().inputValue()==="KT-","Switching categories preserves draft");
   await saveButton.click();await page.getByText("Settings saved successfully",{exact:true}).waitFor();
-  check(settingsWrites===1,"One settings request persists business and loyalty");
-  await page.reload();await page.getByLabel("Business Name").waitFor();
-  check(await page.getByLabel("Business Name").inputValue()==="Karikku Settings Test","Saved business survives refresh");
-  await page.getByLabel("Business Name").fill("Discard me");
+  check(settingsWrites===1,"One settings request persists invoice and loyalty");
+  await page.reload();await prefix().waitFor();
+  check(await prefix().inputValue()==="KT-","Saved setting survives refresh");
+  await prefix().fill("DISCARD-");
   await page.getByRole("button",{name:"Discard Changes",exact:true}).click();
   await page.getByRole("dialog").getByRole("button",{name:"Discard",exact:true}).click();
-  check(await page.getByLabel("Business Name").inputValue()==="Karikku Settings Test","Discard restores saved values");
+  check(await prefix().inputValue()==="KT-","Discard restores saved values");
 
   const search=page.getByRole("textbox",{name:"Search settings"});
   await search.fill("invoice prefix");await page.locator(".sm-results").getByRole("button",{name:/Invoice Prefix/}).click();
@@ -170,8 +164,8 @@ try {
   await page.getByRole("switch",{name:"Accept Cash",exact:true}).click();await page.getByRole("switch",{name:"Accept UPI",exact:true}).click();await page.getByRole("switch",{name:"Accept Card",exact:true}).click();
   check(await page.getByText("At least one payment method must remain enabled.",{exact:true}).isVisible(),"Payment UI prevents disabling final method");
   await page.getByRole("button",{name:"Discard Changes",exact:true}).click();await page.getByRole("dialog").getByRole("button",{name:"Discard",exact:true}).click();
-  await page.getByRole("navigation",{name:"Settings categories"}).getByRole("button",{name:"General",exact:true}).click();
-  await page.screenshot({path:"test-results/settings-business-desktop.png",fullPage:true});
+  await page.getByRole("navigation",{name:"Settings categories"}).getByRole("button",{name:"Invoice & Receipt",exact:true}).click();
+  await page.screenshot({path:"test-results/settings-invoice-desktop.png",fullPage:true});
   await page.setViewportSize({width:390,height:844});await page.waitForTimeout(250);
   check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"Settings mobile does not overflow");
   await page.screenshot({path:"test-results/settings-mobile.png",fullPage:true,animations:"disabled"});
@@ -180,7 +174,7 @@ try {
   await page.getByText("Defaults loaded. Review and Save Changes to apply.",{exact:true}).waitFor();
   check(await saveButton.isEnabled(),"Reset stages defaults for review");
   await page.getByRole("button",{name:"Discard Changes",exact:true}).click();await page.getByRole("dialog").getByRole("button",{name:"Discard",exact:true}).click();
-  check((await getConfig()).businessName==="Karikku Settings Test","Staged reset never changes database");
+  check((await getConfig()).invoicePrefix==="KJ-","Staged reset never changes database");
   for(const kind of ["sales","expenses","products","customers"]){const response=await fetch(base+"/api/settings?export="+kind,{headers:{Cookie:cookie}});check(response.ok&&response.headers.get("content-type").includes("text/csv"),kind+" CSV export works");}
   config=await getConfig();
   const category=await call("/categories","POST",{name:"Test Juice",active:true},cookie);
@@ -221,19 +215,19 @@ try {
 
   // All rewards use the existing checkout transaction, on disposable records.
   await saveConfig({...config,loyalty:{...config.loyalty,enabled:true,wallet:{...config.loyalty.wallet,enabled:true,cashbackPercentage:5,minimumBillAmount:100,maximumCashbackPerSale:100},stamp:{...config.loyalty.stamp,enabled:true,requiredPurchases:2},visit:{...config.loyalty.visit,enabled:true,requiredVisits:2,periodDays:10,countEverySale:true,minimumBillAmount:100},birthday:{...config.loyalty.birthday,enabled:true,rewardType:"WALLET",rewardValue:100,availability:"MONTH"}}});
-  const customerDoc=await mongoose.connection.collection("customers").findOne({phone:customer.phone});
-  await mongoose.connection.collection("customers").updateOne({_id:customerDoc._id},{$set:{dateOfBirth:new Date("2000-"+businessDate().slice(5)+"T00:00:00Z"),"loyalty.stampCount":0,"loyalty.availableStampRewards":0,"loyalty.visitCount":0,"loyalty.visitPeriodStart":new Date(),"loyalty.lastVisitRewardAt":null}});
+  const [customerDoc]=await sql`select * from pos.customers where phone = ${customer.phone}`;
+  await sql`update pos.customers set date_of_birth = ${new Date("2000-"+businessDate().slice(5)+"T00:00:00Z")}, loyalty = loyalty || ${{stampCount:0,availableStampRewards:0,visitCount:0,visitPeriodStart:new Date(),lastVisitRewardAt:null}}::jsonb where _id = ${customerDoc._id}`;
   const rewardSale=await checkout({customer,loyalty:{birthdayReward:true,walletAmount:0,stampReward:false}});
   check(rewardSale.status===201&&rewardSale.data.loyaltySummary.cashbackEarned===10,"Wallet cashback uses configured rate");
   check(rewardSale.data.loyaltySummary.rewardsUnlocked.includes("BIRTHDAY_WALLET")&&rewardSale.data.total===200,"Birthday wallet credit does not discount sale");
   const repeat=await checkout({customer});check(repeat.status===201&&repeat.data.loyaltySummary.rewardsUnlocked.includes("STAMP")&&repeat.data.loyaltySummary.rewardsUnlocked.includes("VISIT_STREAK"),"Stamp and visit rewards use configured thresholds");
   check((await checkout({customer,loyalty:{birthdayReward:true,walletAmount:0,stampReward:false}})).status===400,"Birthday reward cannot be claimed twice");
-  const balanceBefore=(await mongoose.connection.collection("customers").findOne({_id:customerDoc._id})).loyalty.walletBalance;
+  const balanceBefore=(await sql`select loyalty from pos.customers where _id = ${customerDoc._id}`)[0].loyalty.walletBalance;
   await saveConfig({...config,loyalty:{...config.loyalty,wallet:{...config.loyalty.wallet,enabled:false},stamp:{...config.loyalty.stamp,enabled:false},visit:{...config.loyalty.visit,enabled:false},birthday:{...config.loyalty.birthday,enabled:false}}});
   const disabledRewardSale=await checkout({customer});
   check(disabledRewardSale.status===201&&disabledRewardSale.data.loyaltySummary.cashbackEarned===0&&disabledRewardSale.data.loyaltySummary.stampEarned===0&&disabledRewardSale.data.loyaltySummary.rewardsUnlocked.length===0,"Individual program switches affect checkout rewards");
   await saveConfig({...config,loyalty:{...config.loyalty,enabled:false}});
-  check((await mongoose.connection.collection("customers").findOne({_id:customerDoc._id})).loyalty.walletBalance===balanceBefore,"Disabling loyalty preserves balances");
+  check((await sql`select loyalty from pos.customers where _id = ${customerDoc._id}`)[0].loyalty.walletBalance===balanceBefore,"Disabling loyalty preserves balances");
   await page.setViewportSize({width:1440,height:1050});await page.goto(base+"/pos");await page.getByRole("heading",{name:"New Sale",exact:true}).waitFor();
   check(await page.getByRole("spinbutton",{name:"Discount value"}).count()===0,"Discount controls hidden in POS when disabled");
   await saveConfig({...config,checkout:{...config.checkout,customerPrompt:"NEVER",showSuccess:false,autoPrint:false},upiId:"shop@upi"});
@@ -251,4 +245,4 @@ try {
   check(errors.length===0,"No browser runtime errors: "+errors.join("; "));
   console.log("PASS: "+assertions+" settings API, database and browser assertions.");
 } catch(error) {console.error("TEST FAILED:",error.stack);process.exitCode=1;}
-finally {await browser?.close();if(server){server.kill();await new Promise(r=>setTimeout(r,500));}await mongoose.disconnect();await repl?.stop();}
+finally {await browser?.close();if(server){server.kill();await new Promise(r=>setTimeout(r,500));}await repl?.stop();}

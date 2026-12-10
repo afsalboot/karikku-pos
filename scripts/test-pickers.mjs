@@ -1,12 +1,10 @@
-import { MongoMemoryReplSet } from "mongodb-memory-server";
-import mongoose from "mongoose";
+import { startTestDatabase, insertRows } from "./test-db.mjs";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
-import User from "../src/models/User.js";
 const base = "http://localhost:3108";
 let repl, server, browser, cookie, output = "", checks = 0;
 const check = (value, label) => { assert.ok(value, label); checks++; };
@@ -15,10 +13,10 @@ async function call(path, method = "GET", body) {
   const data = await response.json(); assert.ok(response.ok, data.message); return { ...data, response };
 }
 try {
-  repl = await MongoMemoryReplSet.create({ binary: { downloadDir: ".cache/mongodb" }, replSet: { count: 1 } });
-  const uri = repl.getUri("picker_test"), password = randomUUID();
-  await mongoose.connect(uri); await User.create({ name: "UI Tester", username: "uitester", role: "ADMIN", passwordHash: await bcrypt.hash(password, 10) });
-  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--port", "3108"], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, MONGODB_URI: uri, MONGODB_DB_NAME: "picker_test", JWT_SECRET: randomUUID().repeat(2) } });
+  repl = await startTestDatabase();
+  const { sql } = repl;
+  const uri = repl.url, password = randomUUID(); await insertRows(sql, "users", { name: "UI Tester", username: "uitester", role: "ADMIN", passwordHash: await bcrypt.hash(password, 10) });
+  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--port", "3108"], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, DATABASE_URL: uri, JWT_SECRET: randomUUID().repeat(2) } });
   server.stdout.on("data", c => { output = (output + c).slice(-6000); }); server.stderr.on("data", c => { output = (output + c).slice(-6000); });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(base + "/login")).ok) break; } catch {} await new Promise(r => setTimeout(r, 500)); }
   const login = await call("/auth/login", "POST", { username: "uitester", password }); cookie = login.response.headers.get("set-cookie").split(";")[0];
@@ -83,4 +81,4 @@ try {
   check(errors.length===0,'No browser errors: '+errors.join(', '));
   console.log(`PASS: ${checks} calendar/dropdown browser checks.`);
 } catch(e) { console.error(e.stack); console.error(output); process.exitCode=1; }
-finally { await browser?.close(); server?.kill(); await mongoose.disconnect(); await repl?.stop(); }
+finally { await browser?.close(); server?.kill(); await repl?.stop(); }

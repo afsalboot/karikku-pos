@@ -1,0 +1,144 @@
+{
+  "phase": "reports-stage-before",
+  "scope": "Production Next.js + disposable MongoDB replica set; fixture data, no live writes",
+  "fixture": {
+    "products": 2000,
+    "sales": 12000,
+    "expenses": 300,
+    "customers": 200
+  },
+  "apis": [
+    {
+      "path": "/products?active=true&limit=100&page=1",
+      "firstMs": 39.802900000000136,
+      "medianMs": 15.324699999999666,
+      "minMs": 13.623900000000049,
+      "maxMs": 39.802900000000136,
+      "bytes": 37434,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=0.8, products_count;dur=1.3, products_page;dur=4.9, serialize;dur=0.5, total;dur=6.6",
+      "dataHash": "2e223b2194be6f239d9d232affbe0b76641f9ec9adc3c9106000f83868302e8c"
+    },
+    {
+      "path": "/products?active=true&limit=100&page=20",
+      "firstMs": 15.29489999999987,
+      "medianMs": 15.29489999999987,
+      "minMs": 13.378600000000006,
+      "maxMs": 15.887899999999718,
+      "bytes": 37435,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=0.9, products_count;dur=1.3, products_page;dur=5.2, serialize;dur=0.5, total;dur=7.0",
+      "dataHash": "cb9e3531411c19f2374dfe1fe52827a37b6406a059c29dffdf3ffd59c9a2263e"
+    },
+    {
+      "path": "/products?q=Product%200199&limit=40",
+      "firstMs": 18.909900000000107,
+      "medianMs": 8.125500000000102,
+      "minMs": 6.45089999999982,
+      "maxMs": 18.909900000000107,
+      "bytes": 458,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=0.6, products_count;dur=2.2, products_page;dur=2.5, serialize;dur=0.1, total;dur=4.1",
+      "dataHash": "4a332c51cba0ef3ef66a0a5c487550104b9c627fcec26f1467a417388c0d8287"
+    },
+    {
+      "path": "/categories",
+      "firstMs": 14.141399999999976,
+      "medianMs": 15.05009999999993,
+      "minMs": 13.893499999999676,
+      "maxMs": 16.485299999999825,
+      "bytes": 3765,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=0.8, serialize;dur=0.1, total;dur=2.0",
+      "dataHash": "6cea6a5df313fcf749cb48f9ac4674848f302f4c9c832d0ae706994e8a5c7fb9"
+    },
+    {
+      "path": "/settings",
+      "firstMs": 15.0949999999998,
+      "medianMs": 15.550600000000031,
+      "minMs": 14.039600000000064,
+      "maxMs": 15.91339999999991,
+      "bytes": 766,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=0.8, db_connect;dur=0.0, settings_read;dur=0.6, serialize;dur=0.1, total;dur=1.8",
+      "dataHash": "dd380e4a45d99ede0948f7c4c16d1cbc8e277823e865e8337973cafb54ab8edc"
+    },
+    {
+      "path": "/sales?from=2026-07-17&to=2026-10-14&summary=true",
+      "firstMs": 63.78620000000001,
+      "medianMs": 51.759500000000116,
+      "minMs": 43.414800000000014,
+      "maxMs": 63.78620000000001,
+      "bytes": 15280,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=0.9, sales_cashiers;dur=1.0, sales_count;dur=3.1, sales_page;dur=11.6, sales_summary;dur=35.6, serialize;dur=0.3, total;dur=37.2",
+      "dataHash": "5d88a50e97657e4ca58d080295ea11b08288be19e515cd357e84c17c50d37bee"
+    },
+    {
+      "path": "/reports?from=2026-07-17&to=2026-10-14",
+      "firstMs": 131.3726999999999,
+      "medianMs": 118.8476999999998,
+      "minMs": 117.07070000000022,
+      "maxMs": 131.3726999999999,
+      "bytes": 63993,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=1.0, report_expenses;dur=1.9, report_sales;dur=94.6, report_daily;dur=4.1, serialize;dur=0.5, total;dur=100.6",
+      "dataHash": "4fcd76f18c121b4710c708baeeadecb48081fbcdf9d62a5d8afe2a3d91937451"
+    },
+    {
+      "path": "/dashboard?from=2026-07-17&to=2026-10-14",
+      "firstMs": 109.48750000000018,
+      "medianMs": 119.76659999999993,
+      "minMs": 109.48750000000018,
+      "maxMs": 130.00780000000032,
+      "bytes": 64990,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=0.8, report_expenses;dur=1.8, report_sales;dur=105.6, report_daily;dur=4.5, dashboard_closing;dur=1.6, serialize;dur=0.4, total;dur=113.3",
+      "dataHash": "9d939bc2e7ecdc189bf65bea5d317d0173d31e6824ff0ff0c56a9d2e260ef785"
+    },
+    {
+      "path": "/customers?limit=20",
+      "firstMs": 69.36939999999959,
+      "medianMs": 62.8116,
+      "minMs": 58.694400000000314,
+      "maxMs": 69.36939999999959,
+      "bytes": 9010,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=0.8, serialize;dur=0.2, total;dur=47.8",
+      "dataHash": "813f6b611fe1679db86526b39f7da010088e2b3b85093433ca7d6fab5155ca30"
+    },
+    {
+      "path": "/expenses?limit=20",
+      "firstMs": 17.75930000000062,
+      "medianMs": 13.82759999999962,
+      "minMs": 5.680100000000493,
+      "maxMs": 17.75930000000062,
+      "bytes": 1079,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=1.5, serialize;dur=0.1, total;dur=3.5",
+      "dataHash": "ff7ecd600a8e442297d259c0b6bb98393763c4e10fba2261b6a603c65220a114"
+    },
+    {
+      "path": "/day-sessions",
+      "firstMs": 10.896499999999833,
+      "medianMs": 14.768300000000636,
+      "minMs": 10.896499999999833,
+      "maxMs": 19.074999999999818,
+      "bytes": 116,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=0.9, db_connect;dur=0.0, settings_read;dur=1.1, serialize;dur=0.1, total;dur=3.9",
+      "dataHash": "7031179753b35fe0bfd0248a27ab68985c766f8f2b42b6da9b5f25e33f7b9b90"
+    },
+    {
+      "path": "/users?limit=20",
+      "firstMs": 10.540500000000065,
+      "medianMs": 15.154900000000453,
+      "minMs": 10.540500000000065,
+      "maxMs": 15.843699999999444,
+      "bytes": 267,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=1.0, serialize;dur=0.1, total;dur=2.4",
+      "dataHash": "b284797f458142fc89c55e65ec2c335a986eed9a128d2da18441829b981dc3cd"
+    },
+    {
+      "path": "/loyalty/settings",
+      "firstMs": 15.057699999999386,
+      "medianMs": 14.972499999999854,
+      "minMs": 14.308899999999994,
+      "maxMs": 15.70220000000063,
+      "bytes": 731,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=0.8, db_connect;dur=0.0, settings_read;dur=0.4, serialize;dur=0.1, total;dur=1.6",
+      "dataHash": "fad78f648ef87b01cff15b49b79aace6753dde62f0b1fa1d3dd36f6d2aab1df8"
+    }
+  ],
+  "browser": [],
+  "loginMs": 350.8457000000001
+}

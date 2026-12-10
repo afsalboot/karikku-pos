@@ -1,5 +1,4 @@
-import { MongoMemoryReplSet } from "mongodb-memory-server";
-import mongoose from "mongoose";
+import { startTestDatabase, insertRows } from "./test-db.mjs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -7,7 +6,6 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
-import User from "../src/models/User.js";
 import { businessDate } from "../src/lib/dates.js";
 
 const base = "http://localhost:3101";
@@ -33,27 +31,22 @@ async function call(path, method = "GET", data, cookie = "") {
   return { response, status: response.status, ...json };
 }
 try {
-  console.log("Starting disposable MongoDB replica set for isolated tests…");
-  repl = await MongoMemoryReplSet.create({
-    binary: { downloadDir: join(process.cwd(), ".cache", "mongodb") },
-    replSet: { count: 1 },
-  });
-  const uri = repl.getUri("karikku_test");
-  await mongoose.connect(uri);
-  await User.init();
+  console.log("Starting disposable PostgreSQL cluster for isolated tests…");
+  repl = await startTestDatabase();
+  const { sql } = repl;
+  const uri = repl.url;
   await promisify(execFile)(process.execPath, ["scripts/seed-admin.mjs"], {
     cwd: process.cwd(),
     env: {
       ...process.env,
-      MONGODB_URI: uri,
-      MONGODB_DB_NAME: "karikku_test",
+      DATABASE_URL: uri,
       SEED_ADMIN_USERNAME: "testadmin",
       SEED_ADMIN_PASSWORD: password,
     },
     windowsHide: true,
   });
   check(
-    await User.exists({ username: "testadmin", role: "ADMIN", active: true }),
+    (await sql`select 1 from pos.users where username = 'testadmin' and role = 'ADMIN' and active`).length === 1,
     "Documented bootstrap script creates the administrator",
   );
   server = spawn(
@@ -63,8 +56,7 @@ try {
       cwd: process.cwd(),
       env: {
         ...process.env,
-        MONGODB_URI: uri,
-        MONGODB_DB_NAME: "karikku_test",
+        DATABASE_URL: uri,
         JWT_SECRET: randomBytes(48).toString("hex"),
         NODE_ENV: "production",
       },
@@ -117,8 +109,9 @@ try {
   config.visit.requiredVisits=5;
   const settingsSaved=await call("/loyalty/settings","PATCH",config,cookie);
   check(settingsSaved.status===200,"Configure isolated loyalty rules");
-  const customerId=new mongoose.Types.ObjectId(),secondId=new mongoose.Types.ObjectId();
-  await mongoose.connection.collection("customers").insertMany([
+  const findCustomer=async id=>(await sql`select * from pos.customers where _id = ${id}`)[0];
+  const customerId=randomBytes(12).toString("hex"),secondId=randomBytes(12).toString("hex");
+  await insertRows(sql,"customers",[
     {_id:customerId,name:"Shakir Test",phone:"9876543210",dateOfBirth:new Date(),loyalty:{enabled:true,walletBalance:20,stampCount:5,availableStampRewards:0,tier:"Bronze",lifetimeEarned:240,visitCount:3,visitPeriodStart:new Date()},createdAt:new Date()},
     {_id:secondId,name:"Second Test",phone:"9876543211",dateOfBirth:new Date(),loyalty:{enabled:true,walletBalance:1000,stampCount:7,availableStampRewards:1,tier:"Silver"},createdAt:new Date()}
   ]);
@@ -215,18 +208,18 @@ try {
   });
   await page.getByRole("button",{name:"Complete Sale · ₹630.00",exact:true}).click();
   await dialog.getByText("Test payment failure",{exact:true}).waitFor();
-  check((await mongoose.connection.collection("customers").findOne({_id:customerId})).loyalty.walletBalance===20,"Failed completion does not consume wallet");
+  check((await findCustomer(customerId)).loyalty.walletBalance===20,"Failed completion does not consume wallet");
   check(!Object.hasOwn(saleBody.loyalty,"customerId") && saleBody.loyalty.walletAmount===20 && saleBody.loyalty.birthdayReward,"Sale uses existing sanitized loyalty payload");
   await page.unroute("**/api/sales");
   await page.getByRole("button",{name:"Complete Sale · ₹630.00",exact:true}).click();
   await dialog.waitFor({state:"hidden"});
-  const saved=await mongoose.connection.collection("sales").findOne({"customer.customerId":customerId});
+  const [saved]=await sql`select * from pos.sales where customer_id = ${customerId}`;
   check(saved.total===630 && saved.loyaltySummary.walletRedeemed===20 && saved.loyaltySummary.rewardsRedeemed.includes("BIRTHDAY"),"Actual sale persists discounted payable and redemption");
-  const after=await mongoose.connection.collection("customers").findOne({_id:customerId});
+  const after=await findCustomer(customerId);
   check(after.loyalty.walletBalance===18.9,"Cashback excludes the redeemed portion");
   const repeated=await call("/sales","POST",saleBody,cookie);
   check(repeated.status===201 && repeated.data._id===String(saved._id),"Duplicate request returns original sale");
-  check((await mongoose.connection.collection("customers").findOne({_id:customerId})).loyalty.walletBalance===18.9,"Duplicate completion does not redeem or award twice");
+  check((await findCustomer(customerId)).loyalty.walletBalance===18.9,"Duplicate completion does not redeem or award twice");
   config.stamp.enabled=false;
   config.visit.enabled=false;
   config.birthday.rewardType="WALLET";
@@ -242,12 +235,12 @@ try {
   await page.getByRole("button",{name:"Cash",exact:true}).click();
   await page.getByRole("button",{name:"Complete Sale · ₹750.00",exact:true}).click();
   await dialog.waitFor({state:"hidden"});
-  check((await mongoose.connection.collection("customers").findOne({_id:secondId})).loyalty.walletBalance===1122.5,"Birthday wallet reward credits only on completed sale, with existing cashback");
+  check((await findCustomer(secondId)).loyalty.walletBalance===1122.5,"Birthday wallet reward credits only on completed sale, with existing cashback");
   config.birthday.rewardType="FIXED_DISCOUNT";
   config.birthday.availability="DAY";
   await call("/loyalty/settings","PATCH",config,cookie);
-  const proofId=new mongoose.Types.ObjectId();
-  await mongoose.connection.collection("customers").insertOne({_id:proofId,name:"Proof Test",phone:"9876543212",loyalty:{enabled:true,walletBalance:20,tier:"Bronze"},createdAt:new Date()});
+  const proofId=randomBytes(12).toString("hex");
+  await insertRows(sql,"customers",{_id:proofId,name:"Proof Test",phone:"9876543212",loyalty:{enabled:true,walletBalance:20,tier:"Bronze"},createdAt:new Date()});
   const today=businessDate();
   const proof={dateOfBirth:`2000-${today.slice(5)}`,checked:true};
   const previewInput={customerId:String(proofId),subtotalAfterDiscount:750,loyalty:{birthdayReward:true,birthdayProof:proof}};
@@ -255,9 +248,9 @@ try {
   check((await call("/loyalty/preview","POST",{...previewInput,loyalty:{birthdayReward:true,birthdayProof:{...proof,checked:false}}},cookie)).status===400,"Server requires proof confirmation");
   const outsideMonth=Number(today.slice(5,7))===1 ? "02" : "01";
   check((await call("/loyalty/preview","POST",{...previewInput,loyalty:{birthdayReward:true,birthdayProof:{dateOfBirth:`2000-${outsideMonth}-01`,checked:true}}},cookie)).status===400,"Proof cannot bypass configured birthday period");
-  const cashier=await User.findOneAndUpdate({username:"testadmin"},{$set:{role:"CASHIER"}},{returnDocument:"after"});
+  const [cashier]=await sql`update pos.users set role = 'CASHIER' where username = 'testadmin' returning *`;
   check((await call("/loyalty/preview","POST",previewInput,cookie)).data.promotional===100,"Cashier can preview proof-verified birthday without a saved date");
-  check(!(await mongoose.connection.collection("customers").findOne({_id:proofId})).dateOfBirth,"Preview does not save a birthday");
+  check(!(await findCustomer(proofId)).dateOfBirth,"Preview does not save a birthday");
   await page.goto(base+"/pos");
   await page.getByRole("button",{name:/Loyalty test juice/}).click();
   await page.getByRole("button",{name:"Proceed Payment",exact:true}).click();
@@ -273,18 +266,18 @@ try {
   await page.getByRole("button",{name:"Complete Sale · ₹630.00",exact:true}).waitFor();
   const failedProofSale={requestId:randomUUID(),customer:{name:"Proof Test",phone:"9876543212"},items:[{productId:product.data._id,addonIds:[],quantity:1,note:""}],discount:{type:"fixed",value:0},paymentMethod:"Cash",cashReceived:0,loyalty:{walletAmount:20,birthdayReward:true,birthdayProof:proof}};
   check((await call("/sales","POST",failedProofSale,cookie)).status===400,"Actual sale API rejects insufficient payment with birthday proof");
-  const afterFailure=await mongoose.connection.collection("customers").findOne({_id:proofId});
+  const afterFailure=await findCustomer(proofId);
   check(afterFailure.loyalty.walletBalance===20 && !afterFailure.loyalty.birthdayRewardUsedYear && !afterFailure.dateOfBirth,"Failed sale leaves birthday eligibility and wallet untouched");
   await page.getByRole("button",{name:"Cash",exact:true}).click();
   await page.getByRole("button",{name:"Complete Sale · ₹630.00",exact:true}).click();
   await dialog.waitFor({state:"hidden"});
-  const proofCustomer=await mongoose.connection.collection("customers").findOne({_id:proofId});
+  const proofCustomer=await findCustomer(proofId);
   check(proofCustomer.loyalty.birthdayRewardUsedYear===Number(today.slice(0,4)) && !proofCustomer.dateOfBirth,"Successful proof redemption marks this year without saving DOB");
-  const proofAudit=await mongoose.connection.collection("loyaltytransactions").findOne({customerId:proofId,transactionType:"BIRTHDAY_REWARD"});
+  const [proofAudit]=await sql`select * from pos.loyalty_transactions where customer_id = ${proofId} and transaction_type = 'BIRTHDAY_REWARD'`;
   check(proofAudit.description.includes("birthday proof checked") && String(proofAudit.createdBy)===String(cashier._id),"Birthday proof redemption is audited with cashier and sale");
   check((await call("/loyalty/preview","POST",previewInput,cookie)).status===400,"Proof cannot redeem the birthday reward twice in the year");
   check((await call("/sales","POST",{...failedProofSale,requestId:randomUUID(),cashReceived:630},cookie)).status===400,"Sale API also blocks a second proof redemption");
   check(errors.length===0,"No browser runtime errors: "+errors.join(", "));
   console.log("PASS: "+assertions+" loyalty API, database and browser assertions.");
 } catch(error) { console.error("TEST FAILED:",error.stack);process.exitCode=1; }
-finally {await browser?.close();if(server){server.kill();await new Promise(r=>setTimeout(r,500));}await mongoose.disconnect();await repl?.stop();}
+finally {await browser?.close();if(server){server.kill();await new Promise(r=>setTimeout(r,500));}await repl?.stop();}

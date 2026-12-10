@@ -1,21 +1,12 @@
-// Usage: set BACKUP_PASSWORD, MONGODB_URI and MONGODB_DB_NAME in the shell.
+// Usage: set BACKUP_PASSWORD (and RESTORE_DATABASE_URL for --apply) in the shell.
 // node scripts/restore-backup.mjs path/to/file.kbackup [--apply]
-// Inspection is the default. Apply only restores into an EMPTY target database.
+// Inspection is the default. Apply only restores into a database whose "pos" tables are EMPTY.
+// RESTORE_DATABASE_URL must be a role that may insert into the pos schema (e.g. the app role).
 import { readFile } from "node:fs/promises";
-import mongoose from "mongoose";
+import { createSql } from "../src/lib/db.js";
 import { decryptBackup, backupCollections } from "../src/lib/backup-archive.js";
-import "../src/models/Setting.js";
-import "../src/models/User.js";
-import "../src/models/Product.js";
-import "../src/models/Category.js";
-import "../src/models/ExpenseCategory.js";
-import "../src/models/Customer.js";
-import "../src/models/Sale.js";
-import "../src/models/Expense.js";
-import "../src/models/DaySession.js";
-import "../src/models/CashMovement.js";
-import "../src/models/LoyaltyTransaction.js";
 
+let sql;
 try {
   const path = process.argv[2];
   if (!path || !process.env.BACKUP_PASSWORD) throw new Error("Provide a .kbackup file and BACKUP_PASSWORD. No database changes have been made.");
@@ -23,20 +14,21 @@ try {
   console.log("Verified encrypted Karikku backup:", data.createdAt);
   console.table(Object.fromEntries(backupCollections.map(name => [name, data.collections[name].length])));
   if (process.argv.includes("--apply")) {
-    if (!process.env.MONGODB_URI || !process.env.MONGODB_DB_NAME) throw new Error("Set MONGODB_URI and an empty MONGODB_DB_NAME explicitly");
-    await mongoose.connect(process.env.MONGODB_URI, { dbName: process.env.MONGODB_DB_NAME });
-    for (const collection of await mongoose.connection.db.listCollections().toArray()) {
-      if (!collection.name.startsWith("system.") && await mongoose.connection.collection(collection.name).countDocuments()) throw new Error("Restore target must be empty. Existing databases are never overwritten.");
-    }
-    await Promise.all(mongoose.modelNames().map(name => mongoose.model(name).init()));
-    await mongoose.connection.transaction(async session => {
+    if (!process.env.RESTORE_DATABASE_URL) throw new Error("Set RESTORE_DATABASE_URL explicitly for the target database");
+    sql = createSql(process.env.RESTORE_DATABASE_URL, { max: 1 });
+    await sql.begin(async tx => {
       for (const name of backupCollections) {
-        if (await mongoose.connection.collection(name).countDocuments({}, { session })) throw new Error("Target changed during restore; refusing to overwrite data");
-        if (data.collections[name].length) await mongoose.connection.collection(name).insertMany(data.collections[name], { session });
+        const [{ count }] = await tx`select count(*) as count from ${tx(`pos.${name}`)}`;
+        if (count) throw new Error("Restore target must be empty. Existing databases are never overwritten.");
       }
-      await mongoose.connection.collection("users").updateMany({}, { $inc: { tokenVersion: 1 }, $set: { loginFailures: 0 }, $unset: { lockedUntil: "" } }, { session });
+      for (const name of backupCollections) {
+        const rows = data.collections[name];
+        if (rows.length)
+          await tx`insert into ${tx(`pos.${name}`)} select * from jsonb_populate_recordset(null::${tx(`pos.${name}`)}, ${rows}::jsonb)`;
+      }
+      await tx`update pos.users set token_version = token_version + 1, login_failures = 0, locked_until = null`;
     });
     console.log("Restore completed. Configure the application to use this database and sign in. Reconnect Google Drive if needed.");
   } else console.log("Inspection only. Use --apply with an empty target database to restore.");
 } catch (error) { console.error("Backup operation failed:", error.message); process.exitCode = 1; }
-finally { await mongoose.disconnect(); }
+finally { await sql?.end({ timeout: 5 }); }

@@ -1,10 +1,27 @@
-import Sale from "../models/Sale.js";
-import Expense from "../models/Expense.js";
+import { sql } from "../lib/db.js";
 import { admin, requireUser } from "../lib/auth.js";
 import { ok } from "../lib/http.js";
 import { dateBounds } from "../lib/dates.js";
 import { dashboardClosing } from "./dashboard-overview.js";
-import { paymentGroups } from "../lib/payments.js";
+import { paymentTotals } from "../lib/sale-payments-sql.js";
+import { timed, timedSync } from "../lib/request-timing.js";
+
+const IST = "Asia/Kolkata";
+
+function reportSummary(sales, expenses) {
+  const summary = {
+    sales: 0,
+    orders: 0,
+    discount: 0,
+    tax: 0,
+    ...sales,
+    expenses: expenses?.expenses || 0,
+  };
+  summary.netEarnings = summary.sales - summary.expenses;
+  summary.averageBill = summary.orders ? summary.sales / summary.orders : 0;
+  return summary;
+}
+
 export async function reports(request) {
   admin(await requireUser());
   const url = new URL(request.url);
@@ -13,198 +30,104 @@ export async function reports(request) {
     url.searchParams.get("from"),
     url.searchParams.get("to"),
   );
-  const [sales, expenses] = await Promise.all([
-    Sale.aggregate([
-      { $match: { status: "COMPLETED", createdAt: dates } },
-      {
-        $facet: {
-          hourly: [
-            {
-              $group: {
-                _id: {
-                  $hour: { date: "$createdAt", timezone: "Asia/Kolkata" },
-                },
-                sales: { $sum: "$total" },
-                orders: { $sum: 1 },
-              },
-            },
-            { $sort: { _id: 1 } },
-          ],
-          ...(dashboard
-            ? {
-                recent: [
-                  { $sort: { createdAt: -1, _id: -1 } },
-                  { $limit: 5 },
-                  {
-                    $project: {
-                      invoiceNumber: 1,
-                      items: { productName: 1, quantity: 1 },
-                      createdAt: 1,
-                      paymentMethod: 1,
-                      total: 1,
-                    },
-                  },
-                ],
-              }
-            : {}),
-          summary: [
-            {
-              $group: {
-                _id: null,
-                sales: { $sum: "$total" },
-                orders: { $sum: 1 },
-                discount: { $sum: "$discount.amount" },
-                tax: { $sum: "$tax.amount" },
-              },
-            },
-          ],
-          payments: paymentGroups,
-          daily: [
-            {
-              $group: {
-                _id: {
-                  $dateToString: {
-                    date: "$createdAt",
-                    format: "%Y-%m-%d",
-                    timezone: "Asia/Kolkata",
-                  },
-                },
-                sales: { $sum: "$total" },
-              },
-            },
-            { $sort: { _id: 1 } },
-          ],
-          products: [
-            { $unwind: "$items" },
-            {
-              $group: {
-                _id: "$items.productId",
-                name: { $last: "$items.productName" },
-                categoryName: { $last: "$items.categoryName" },
-                quantity: { $sum: "$items.quantity" },
-                revenue: { $sum: "$items.lineTotal" },
-              },
-            },
-            { $sort: { quantity: -1 } },
-            { $limit: 500 },
-          ],
-          categories: [
-            { $unwind: "$items" },
-            {
-              $group: {
-                _id: "$items.categoryId",
-                name: { $last: "$items.categoryName" },
-                quantity: { $sum: "$items.quantity" },
-                revenue: { $sum: "$items.lineTotal" },
-              },
-            },
-            { $sort: { revenue: -1 } },
-            { $limit: 500 },
-          ],
-          cashiers: [
-            {
-              $group: {
-                _id: "$cashier.userId",
-                name: { $last: "$cashier.name" },
-                orders: { $sum: 1 },
-                sales: { $sum: "$total" },
-                discount: { $sum: { $ifNull: ["$discount.amount", 0] } },
-              },
-            },
-            {
-              $set: {
-                gross: { $add: ["$sales", "$discount"] },
-                averageBill: {
-                  $cond: [
-                    { $gt: ["$orders", 0] },
-                    { $divide: ["$sales", "$orders"] },
-                    0,
-                  ],
-                },
-              },
-            },
-            { $sort: { sales: -1 } },
-            { $limit: 500 },
-          ],
-        },
-      },
-    ]),
-    Expense.aggregate([
-      { $match: { deletedAt: null, expenseDate: dates } },
-      {
-        $facet: {
-          summary: [{ $group: { _id: null, expenses: { $sum: "$amount" } } }],
-          daily: [
-            {
-              $group: {
-                _id: {
-                  $dateToString: {
-                    date: "$expenseDate",
-                    format: "%Y-%m-%d",
-                    timezone: "Asia/Kolkata",
-                  },
-                },
-                expenses: { $sum: "$amount" },
-              },
-            },
-          ],
-          categories: [
-            {
-              $group: {
-                _id: "$categoryId",
-                name: { $last: "$categoryName" },
-                amount: { $sum: "$amount" },
-              },
-            },
-            { $sort: { amount: -1 } },
-            { $limit: 500 },
-          ],
-        },
-      },
-    ]),
-  ]);
-  const s = sales[0],
-    e = expenses[0];
-  const summary = {
-    sales: 0,
-    orders: 0,
-    discount: 0,
-    tax: 0,
-    ...s.summary[0],
-    expenses: e.summary[0]?.expenses || 0,
-  };
-  summary.netEarnings = summary.sales - summary.expenses;
-  summary.averageBill = summary.orders ? summary.sales / summary.orders : 0;
-  const daily = [];
-  for (
-    let date = new Date(dates.$gte);
-    date < dates.$lt;
-    date = new Date(date.getTime() + 86400000)
-  ) {
-    const key = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Kolkata",
-    }).format(date);
-    daily.push({
-      date: key,
-      sales: s.daily.find((d) => d._id === key)?.sales || 0,
-      expenses: e.daily.find((d) => d._id === key)?.expenses || 0,
-    });
+  const salesWhere = sql`where s.status = 'COMPLETED' and s.created_at >= ${dates.$gte} and s.created_at < ${dates.$lt}`;
+  const expensesWhere = sql`where deleted_at is null and expense_date >= ${dates.$gte} and expense_date < ${dates.$lt}`;
+  const salesSummary = () => sql`
+    select coalesce(sum(s.total), 0) as sales, count(*) as orders,
+      coalesce(sum((s.discount->>'amount')::numeric), 0) as discount,
+      coalesce(sum((s.tax->>'amount')::numeric), 0) as tax
+    from pos.sales s ${salesWhere}`;
+  const expensesSummary = () =>
+    sql`select coalesce(sum(amount), 0) as expenses from pos.expenses ${expensesWhere}`;
+  // Dashboard comparisons consume only totals, not every chart/product facet.
+  if (url.searchParams.get("view") === "summary") {
+    const [[sales], [expenses]] = await Promise.all([
+      timed("report_sales_summary", salesSummary),
+      timed("report_expenses_summary", expensesSummary),
+    ]);
+    return ok({ summary: reportSummary(sales, expenses) });
   }
+  const lineItems = sql`
+    pos.sales s cross join lateral jsonb_to_recordset(s.items)
+      as i("productId" text, "productName" text, "categoryId" text, "categoryName" text, quantity numeric, "lineTotal" numeric)`;
+  const [
+    hourly, recent, [salesTotals], payments, salesDaily, products, categories, cashiers,
+    [expenseTotals], expensesDaily, expenseCategories,
+  ] = await timed("report_queries", () => Promise.all([
+    sql`select extract(hour from s.created_at at time zone ${IST})::int as _id,
+          sum(s.total) as sales, count(*) as orders
+        from pos.sales s ${salesWhere} group by 1 order by 1`,
+    dashboard
+      ? sql`select s._id, s.invoice_number, s.created_at, s.payment_method, s.total,
+              (select coalesce(jsonb_agg(jsonb_build_object('productName', i->'productName', 'quantity', i->'quantity')), '[]'::jsonb)
+                 from jsonb_array_elements(s.items) i) as items
+            from pos.sales s ${salesWhere} order by s.created_at desc, s._id desc limit 5`
+      : [],
+    salesSummary(),
+    paymentTotals(sql, salesWhere),
+    sql`select to_char(s.created_at at time zone ${IST}, 'YYYY-MM-DD') as _id, sum(s.total) as sales
+        from pos.sales s ${salesWhere} group by 1 order by 1`,
+    // "Last" name per product/category: the most recent sale's snapshot.
+    sql`select i."productId" as _id,
+          (array_agg(i."productName" order by s.created_at desc))[1] as name,
+          (array_agg(i."categoryName" order by s.created_at desc))[1] as category_name,
+          sum(i.quantity) as quantity, sum(i."lineTotal") as revenue
+        from ${lineItems} ${salesWhere}
+        group by i."productId" order by quantity desc limit 500`,
+    sql`select i."categoryId" as _id,
+          (array_agg(i."categoryName" order by s.created_at desc))[1] as name,
+          sum(i.quantity) as quantity, sum(i."lineTotal") as revenue
+        from ${lineItems} ${salesWhere}
+        group by i."categoryId" order by revenue desc limit 500`,
+    sql`select s.cashier->>'userId' as _id,
+          (array_agg(s.cashier->>'name' order by s.created_at desc))[1] as name,
+          count(*) as orders, sum(s.total) as sales,
+          coalesce(sum((s.discount->>'amount')::numeric), 0) as discount,
+          sum(s.total) + coalesce(sum((s.discount->>'amount')::numeric), 0) as gross,
+          sum(s.total) / count(*) as average_bill
+        from pos.sales s ${salesWhere}
+        group by s.cashier->>'userId' order by sales desc limit 500`,
+    expensesSummary(),
+    sql`select to_char(expense_date at time zone ${IST}, 'YYYY-MM-DD') as _id, sum(amount) as expenses
+        from pos.expenses ${expensesWhere} group by 1`,
+    sql`select category_id as _id,
+          (array_agg(category_name order by created_at desc))[1] as name,
+          sum(amount) as amount
+        from pos.expenses ${expensesWhere}
+        group by category_id order by amount desc limit 500`,
+  ]));
+  const summary = reportSummary(salesTotals, expenseTotals);
+  const daily = timedSync("report_daily", () => {
+    const daily = [];
+    for (
+      let date = new Date(dates.$gte);
+      date < dates.$lt;
+      date = new Date(date.getTime() + 86400000)
+    ) {
+      const key = new Intl.DateTimeFormat("en-CA", { timeZone: IST }).format(date);
+      daily.push({
+        date: key,
+        sales: salesDaily.find((d) => d._id === key)?.sales || 0,
+        expenses: expensesDaily.find((d) => d._id === key)?.expenses || 0,
+      });
+    }
+    return daily;
+  });
   return ok({
     ...(dashboard
       ? {
-          hourly: s.hourly,
-          recent: s.recent,
-          closing: await dashboardClosing(),
+          hourly,
+          recent,
+          closing: await timed("dashboard_closing", () => dashboardClosing()),
         }
       : {}),
     summary,
     daily,
-    hourly: s.hourly,
-    payments: s.payments,
-    products: s.products,
-    categories: s.categories,
-    cashiers: s.cashiers,
-    expenseCategories: e.categories,
+    hourly,
+    payments,
+    products,
+    categories,
+    cashiers,
+    expenseCategories,
   });
 }

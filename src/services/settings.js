@@ -1,77 +1,67 @@
-import mongoose from "mongoose";
 import { settingsWithDefaults } from "../lib/settings-config.js";
-import { connectDB } from "../lib/mongodb.js";
-import Setting, { defaults } from "../models/Setting.js";
-import DaySession from "../models/DaySession.js";
-import CashMovement from "../models/CashMovement.js";
-import Sale from "../models/Sale.js";
-import User from "../models/User.js";
-import Product from "../models/Product.js";
-import Category from "../models/Category.js";
-import Expense from "../models/Expense.js";
-import ExpenseCategory from "../models/ExpenseCategory.js";
-import Customer from "../models/Customer.js";
-import LoyaltyTransaction from "../models/LoyaltyTransaction.js";
-let initialized;
+import { defaults } from "../lib/settings-defaults.js";
+import { db, sql } from "../lib/db.js";
+import { timed } from "../lib/request-timing.js";
+
+export { defaults };
+
+// The settings row keeps business settings in `data`; the invoice counter and the
+// write-serialization revision are real columns.
+export const settingsRow = (row) =>
+  row && {
+    _id: row._id,
+    ...row.data,
+    invoiceSequence: row.invoiceSequence,
+    revision: row.revision,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+
+// Kept for callers that only need to confirm the database is configured.
 export async function initialize() {
-  await connectDB();
-  if (!initialized)
-    initialized = Promise.all(
-      [
-        Setting,
-        DaySession,
-        CashMovement,
-        Sale,
-        User,
-        Product,
-        Category,
-        Expense,
-        ExpenseCategory,
-        Customer,
-        LoyaltyTransaction,
-      ].map((model) => model.init()),
-    ).catch((error) => {
-      initialized = null;
-      throw error;
-    });
-  await initialized;
+  db();
 }
-export async function getSettings() {
-  await initialize();
-  try {
-    return await Setting.findOneAndUpdate(
-      { _id: "shop" },
-      { $setOnInsert: defaults },
-      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
-    ).lean();
-  } catch (error) {
-    if (error.code === 11000) return Setting.findById("shop").lean();
-    throw error;
-  }
+
+export async function getSettings(tx = sql) {
+  const [current] = await timed("settings_read", () => tx`select * from pos.settings where _id = 'shop'`);
+  if (current) return settingsRow(current);
+  // Bootstrap only when missing. Normal reads must not contend with the
+  // settings revision lock. Never cache financial settings.
+  const [created] = await tx`
+    insert into pos.settings (_id, data) values ('shop', ${defaults})
+    on conflict (_id) do nothing returning *`;
+  if (created) return settingsRow(created);
+  const [row] = await tx`select * from pos.settings where _id = 'shop'`;
+  return settingsRow(row);
 }
-// A common write serializes checkout, session close, administrative changes and refunds.
+
+// A common write serializes checkout, session close, administrative changes and refunds:
+// every write transaction takes the settings row lock by bumping its revision.
 export async function transaction(work) {
   const { requireUser, fail } = await import("../lib/auth.js");
   const actor = await requireUser();
   await getSettings();
-  return mongoose.connection.transaction(async (session) => {
-    const settings = await Setting.findOneAndUpdate(
-      { _id: "shop" },
-      { $inc: { revision: 1 } },
-      { session, returnDocument: "after" },
-    ).lean();
-    if (
-      !(await User.exists({
-        _id: actor._id,
-        active: true,
-        role: actor.role,
-        tokenVersion: actor.tokenVersion,
-      }).session(session))
-    )
-      fail(401, "Your permissions changed. Sign in again.");
-    return work(session, settings);
-  });
+  return timed("transaction", () =>
+    sql.begin(async (tx) => {
+      const [row] = await timed("settings_lock", () => tx`
+        update pos.settings set revision = revision + 1 where _id = 'shop' returning *`);
+      const settings = settingsRow(row);
+      const [live] = await tx`
+        select 1 from pos.users
+        where _id = ${String(actor._id)} and active and role = ${actor.role}
+          and token_version = ${actor.tokenVersion}`;
+      if (!live) fail(401, "Your permissions changed. Sign in again.");
+      return work(tx, settings);
+    }),
+  );
 }
+
+export async function saveSettingsData(tx, changes) {
+  const [row] = await tx`
+    update pos.settings set data = data || ${changes}::jsonb where _id = 'shop' returning *`;
+  return settingsRow(row);
+}
+
 export function clientSettings(settings, user) {
   const {
     invoiceSequence: _sequence,

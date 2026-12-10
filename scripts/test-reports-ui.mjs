@@ -1,26 +1,20 @@
 ﻿// Isolated authenticated browser verification. Never connects to the project database.
-import { MongoMemoryReplSet } from "mongodb-memory-server";
-import mongoose from "mongoose";
+import { startTestDatabase, insertRows } from "./test-db.mjs";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { chromium, expect } from "@playwright/test";
-import Sale from "../src/models/Sale.js";
-import User from "../src/models/User.js";
 import { businessDate } from "../src/lib/dates.js";
 
 const base = "http://localhost:3108";
 const password = randomBytes(6).toString("hex");
 let repl, server, browser;
 try {
-  repl = await MongoMemoryReplSet.create({
-    binary: { downloadDir: `${process.cwd()}/.cache/mongodb` },
-    replSet: { count: 1 },
-  });
-  const uri = repl.getUri("reports_ui_test");
-  await mongoose.connect(uri);
-  await User.create({
+  repl = await startTestDatabase();
+  const { sql } = repl;
+  const uri = repl.url;
+  await insertRows(sql, "users", {
     name: "Reports Test Admin",
     username: "reportstest",
     passwordHash: await bcrypt.hash(password, 10),
@@ -34,9 +28,8 @@ try {
       stdio: "ignore",
       env: {
         ...process.env,
-        NEXT_DIST_DIR: ".cache/reports-build",
-        MONGODB_URI: uri,
-        MONGODB_DB_NAME: "reports_ui_test",
+        NEXT_DIST_DIR: process.env.NEXT_DIST_DIR || ".cache/reports-build",
+        DATABASE_URL: uri,
         JWT_SECRET: randomBytes(48).toString("hex"),
         NODE_ENV: "production",
       },
@@ -66,7 +59,7 @@ try {
   await page.getByLabel("Username", { exact: true }).fill("reportstest");
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL("**/dashboard");
+  await page.waitForURL("**/reports");
   async function call(path, body) {
     const response = await page.request.post(`${base}/api${path}`, {
       headers: { Origin: base },
@@ -84,11 +77,11 @@ try {
   await expect(
     page.getByText("No sales or expenses were recorded for this period."),
   ).toBeVisible();
-  const admin = await User.findOne({ username: "reportstest" });
-  const categoryId = new mongoose.Types.ObjectId();
+  const [admin] = await sql`select * from pos.users where username = 'reportstest'`;
+  const categoryId = randomBytes(12).toString("hex");
   const today = businessDate();
   const items = Array.from({ length: 12 }, (_, i) => ({
-    productId: new mongoose.Types.ObjectId(),
+    productId: randomBytes(12).toString("hex"),
     productName: i === 11 ? "Z Best Juice" : `Juice ${i + 1}`,
     categoryId,
     categoryName: "Fresh Juice",
@@ -96,7 +89,7 @@ try {
     unitPrice: i === 11 ? 390 : 10,
     lineTotal: i === 11 ? 390 : 10,
   }));
-  await Sale.create({
+  await insertRows(sql, "sales", {
     invoiceNumber: "TEST-REPORT-1",
     requestId: "report-test-1",
     daySessionId: day._id,
@@ -113,7 +106,7 @@ try {
     ],
     createdAt: new Date(`${today}T23:00:00+05:30`),
   });
-  await Sale.create({
+  await insertRows(sql, "sales", {
     invoiceNumber: "TEST-REPORT-VOID",
     requestId: "report-test-void",
     daySessionId: day._id,
@@ -123,6 +116,7 @@ try {
     total: 9999,
     status: "CANCELLED",
     paymentMethod: "Cash",
+    payments: [{ method: "Cash", amount: 9999 }],
   });
   const expenseCategory = await call("/expense-categories", {
     name: "Ingredients",
@@ -202,6 +196,5 @@ try {
 } finally {
   await browser?.close();
   server?.kill();
-  await mongoose.disconnect();
   await repl?.stop();
 }

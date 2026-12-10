@@ -1,14 +1,7 @@
 import { createHash } from "node:crypto";
-import { Types } from "mongoose";
-import Sale from "../models/Sale.js";
-import Product from "../models/Product.js";
-import Category from "../models/Category.js";
-import Setting from "../models/Setting.js";
-import DaySession from "../models/DaySession.js";
-import User from "../models/User.js";
-import Customer from "../models/Customer.js";
+import { sql, contains, defined } from "../lib/db.js";
 import { requireUser, admin, fail } from "../lib/auth.js";
-import { body, ok, pagination, escapeRegex } from "../lib/http.js";
+import { body, ok, pagination } from "../lib/http.js";
 import {
   checkoutSchema,
   id,
@@ -19,93 +12,55 @@ import { buildSaleItems, calculateTotals } from "../lib/calculations.js";
 import { dateBounds } from "../lib/dates.js";
 import { transaction } from "./settings.js";
 import { formatInvoiceNumber } from "../lib/invoice-number.js";
-import { normalizePayment, paymentGroups } from "../lib/payments.js";
+import { normalizePayment } from "../lib/payments.js";
+import { paymentTotals } from "../lib/sale-payments-sql.js";
 import { processLoyaltySale, redemptionFor, reverseLoyaltyForSale } from "./loyalty.js";
-import { salesHistoryPage } from "../lib/sales-history-query.js";
+import { timed } from "../lib/request-timing.js";
 
 export async function sales(request, recordId) {
   const user = await requireUser();
   if (recordId) id.parse(recordId);
   if (request.method === "GET") {
     if (recordId) {
-      const sale = await Sale.findById(recordId).lean();
+      const [sale] = await sql`select * from pos.sales where _id = ${recordId}`;
       if (!sale) fail(404, "Sale not found");
       return ok(sale);
     }
     const url = new URL(request.url);
     const { page, limit, skip } = pagination(url);
-    const query = {
-      createdAt: dateBounds(
-        url.searchParams.get("from"),
-        url.searchParams.get("to"),
-      ),
-    };
-    if (url.searchParams.get("q")) {
-      const match = {
-        $regex: escapeRegex(url.searchParams.get("q")),
-        $options: "i",
-      };
-      query.$or = [
-        { invoiceNumber: match },
-        { "customer.name": match },
-        { "items.productName": match },
-      ];
-    }
-    if (url.searchParams.get("payment")) {
-      const method = url.searchParams.get("payment");
-      if (method === "Split") query.paymentMethod = "Split";
-      else {
-        payment.parse(method);
-        query.$and = [
-          { $or: [{ paymentMethod: method }, { "payments.method": method }] },
-        ];
-      }
-    }
-    if (url.searchParams.get("cashier"))
-      query["cashier.userId"] = new Types.ObjectId(
-        id.parse(url.searchParams.get("cashier")),
-      );
-    if (url.searchParams.get("product"))
-      query["items.productName"] = {
-        $regex: escapeRegex(url.searchParams.get("product")),
-        $options: "i",
-      };
-    if (
-      ["COMPLETED", "CANCELLED", "REFUNDED"].includes(
-        url.searchParams.get("status"),
-      )
-    )
-      query.status = url.searchParams.get("status");
+    const dates = dateBounds(url.searchParams.get("from"), url.searchParams.get("to"));
+    const q = url.searchParams.get("q");
+    const method = url.searchParams.get("payment");
+    if (method && method !== "Split") payment.parse(method);
+    const cashier = url.searchParams.get("cashier") ? id.parse(url.searchParams.get("cashier")) : null;
+    const product = url.searchParams.get("product");
+    const status = url.searchParams.get("status");
+    const itemMatch = (value) =>
+      sql`exists (select 1 from jsonb_array_elements(s.items) i where i->>'productName' ilike ${contains(value)})`;
+    const where = sql`where s.created_at >= ${dates.$gte} and s.created_at < ${dates.$lt}
+      ${q ? sql`and (s.invoice_number ilike ${contains(q)} or s.customer->>'name' ilike ${contains(q)} or ${itemMatch(q)})` : sql``}
+      ${method === "Split" ? sql`and s.payment_method = 'Split'` : method
+        ? sql`and (s.payment_method = ${method} or s.payments @> ${[{ method }]}::jsonb)` : sql``}
+      ${cashier ? sql`and s.cashier->>'userId' = ${cashier}` : sql``}
+      ${product ? sql`and ${itemMatch(product)}` : sql``}
+      ${["COMPLETED", "CANCELLED", "REFUNDED"].includes(status) ? sql`and s.status = ${status}` : sql``}`;
     const includeSummary = url.searchParams.get("summary") === "true";
-    const [items, total, cashiers, aggregates] = await Promise.all([
-      salesHistoryPage(query, { skip, limit }),
-      Sale.countDocuments(query),
-      User.find({}).select("name").limit(500).lean(),
+    const [items, [{ total }], cashiers, summary, payments] = await Promise.all([
+      timed("sales_page", () => sql`
+        select s.* from pos.sales s ${where}
+        order by s.created_at desc, s._id desc offset ${skip} limit ${limit}`),
+      timed("sales_count", () => sql`select count(*) as total from pos.sales s ${where}`),
+      timed("sales_cashiers", () => sql`select _id, name from pos.users order by created_at limit 500`),
       includeSummary
-        ? Sale.aggregate([
-            { $match: query },
-            { $project: { status: 1, total: 1, paymentMethod: 1, payments: 1 } },
-            {
-              $facet: {
-                totals: [
-                  { $match: { status: "COMPLETED" } },
-                  {
-                    $group: {
-                      _id: null,
-                      sales: { $sum: "$total" },
-                      orders: { $sum: 1 },
-                    },
-                  },
-                ],
-                payments: [
-                  { $match: { status: "COMPLETED" } },
-                  ...paymentGroups,
-                ],
-              },
-            },
-          ])
-        : Promise.resolve(null),
+        ? timed("sales_summary", () => sql`
+            select coalesce(sum(s.total), 0) as sales, count(*) as orders
+            from pos.sales s ${where} and s.status = 'COMPLETED'`)
+        : null,
+      includeSummary
+        ? paymentTotals(sql, sql`${where} and s.status = 'COMPLETED'`)
+        : null,
     ]);
+    const totals = summary?.[0];
     return ok({
       items,
       total,
@@ -115,12 +70,10 @@ export async function sales(request, recordId) {
       ...(includeSummary
         ? {
             summary: {
-              sales: aggregates[0]?.totals[0]?.sales || 0,
-              orders: aggregates[0]?.totals[0]?.orders || 0,
-              averageBill: aggregates[0]?.totals[0]?.orders
-                ? aggregates[0].totals[0].sales / aggregates[0].totals[0].orders
-                : 0,
-              payments: aggregates[0]?.payments || [],
+              sales: totals?.sales || 0,
+              orders: totals?.orders || 0,
+              averageBill: totals?.orders ? totals.sales / totals.orders : 0,
+              payments: payments || [],
             },
           }
         : {}),
@@ -129,22 +82,24 @@ export async function sales(request, recordId) {
   if (request.method === "PATCH") {
     admin(user);
     const input = statusSchema.parse(await body(request));
-    const sale = await transaction(async (session) => {
-      const sale = await Sale.findById(recordId).session(session);
+    const sale = await transaction(async (tx) => {
+      const [sale] = await tx`select * from pos.sales where _id = ${recordId} for update`;
       if (!sale) fail(404, "Sale not found");
       if (sale.status !== "COMPLETED")
         fail(409, "Only completed sales can be cancelled or refunded");
-      const day = await DaySession.findOne({ status: "OPEN" }).session(session);
+      const [day] = await tx`select _id from pos.day_sessions where status = 'OPEN'`;
       if (!day)
         fail(409, "Open a business day to record this payment reversal");
-      sale.status = input.status;
-      sale.statusReason = input.reason;
-      sale.statusChangedBy = user._id;
-      sale.statusChangedAt = new Date();
-      sale.statusChangedSessionId = day._id;
-      await sale.save({ session });
-      if (input.status === "REFUNDED") await reverseLoyaltyForSale({ sale, actor: user, session });
-      return sale.toObject();
+      const [updated] = await tx`
+        update pos.sales set
+          status = ${input.status},
+          status_reason = ${input.reason ?? null},
+          status_changed_by = ${String(user._id)},
+          status_changed_at = now(),
+          status_changed_session_id = ${day._id}
+        where _id = ${sale._id} returning *`;
+      if (input.status === "REFUNDED") await reverseLoyaltyForSale({ sale: updated, actor: user, tx });
+      return updated;
     });
     return ok(sale, "Sale status updated");
   }
@@ -152,10 +107,8 @@ export async function sales(request, recordId) {
   const fingerprint = createHash("sha256")
     .update(JSON.stringify(input))
     .digest("hex");
-  const result = await transaction(async (session, settings) => {
-    const existing = await Sale.findOne({ requestId: input.requestId })
-      .session(session)
-      .lean();
+  const result = await transaction(async (tx, settings) => {
+    const [existing] = await tx`select * from pos.sales where request_id = ${input.requestId}`;
     if (existing) {
       if (
         String(existing.cashier.userId) !== String(user._id) ||
@@ -166,28 +119,17 @@ export async function sales(request, recordId) {
     }
     const { validateCheckoutSettings } = await import("../lib/settings-config.js");
     try { validateCheckoutSettings(input, settings); } catch(error) { fail(400, error.message); }
-    const liveUser = await User.findOne({
-      _id: user._id,
-      active: true,
-      tokenVersion: user.tokenVersion,
-    })
-      .session(session)
-      .lean();
+    const [liveUser] = await tx`
+      select _id, name, username, role, active, token_version from pos.users
+      where _id = ${String(user._id)} and active and token_version = ${user.tokenVersion}`;
     if (!liveUser) fail(401, "Your session changed. Sign in again.");
-    const day = await DaySession.findOne({ status: "OPEN" })
-      .session(session)
-      .lean();
+    const [day] = await tx`select * from pos.day_sessions where status = 'OPEN'`;
     if (!day) fail(409, "Open a business day before checkout");
-    const products = await Product.find({
-      _id: { $in: input.items.map((item) => item.productId) },
-    })
-      .session(session)
-      .lean();
-    const categories = await Category.find({
-      _id: { $in: products.map((p) => p.categoryId) },
-    })
-      .session(session)
-      .lean();
+    const products = await tx`
+      select * from pos.products where _id = any(${input.items.map((item) => item.productId)}::text[])`;
+    const categories = products.length
+      ? await tx`select * from pos.categories where _id = any(${[...new Set(products.map((p) => p.categoryId))]}::text[])`
+      : [];
     let items, totals, paymentData, customerRecord, loyaltyRedemption;
     try {
       items = buildSaleItems(input.items, products, categories);
@@ -196,14 +138,10 @@ export async function sales(request, recordId) {
     }
     let customer;
     if (input.customer) {
-      customerRecord = await Customer.findOneAndUpdate(
-        { phone: input.customer.phone },
-        {
-          $set: { name: input.customer.name },
-          $setOnInsert: { phone: input.customer.phone },
-        },
-        { session, upsert: true, returnDocument: "after", runValidators: true },
-      );
+      [customerRecord] = await tx`
+        insert into pos.customers (name, phone) values (${input.customer.name}, ${input.customer.phone})
+        on conflict (phone) do update set name = excluded.name
+        returning *`;
       customer = {
         customerId: customerRecord._id,
         name: input.customer.name,
@@ -221,48 +159,38 @@ export async function sales(request, recordId) {
       settings.invoiceSequence + 1,
       settings.startingNumber,
     );
-    await Setting.updateOne(
-      { _id: "shop" },
-      { $set: { invoiceSequence: next } },
-      { session },
-    );
-    const sale = (
-      await Sale.create(
-        [
-          {
-            invoiceNumber: formatInvoiceNumber({
-              prefix: settings.invoicePrefix,
-              format: settings.invoiceNumberFormat,
-              sequence: next,
-              sequencePadding: settings.invoiceSequencePadding,
-            }),
-            requestId: input.requestId,
-            requestFingerprint: fingerprint,
-            daySessionId: day._id,
-            items,
-            ...totals,
-            ...paymentData,
-            cashier: { userId: liveUser._id, name: liveUser.name },
-            ...(customer ? { customer } : {}),
-            business: {
-              name: settings.businessName,
-              address: settings.address,
-              phone: settings.phone,
-              email: settings.email,
-              gstin: settings.gstin,
-              logo: settings.logo,
-              footer: settings.receiptFooter,
-              receiptSize: settings.receiptSize,
-              currency: settings.currency,
-              receipt: settings.receipt,
-            },
-          },
-        ],
-        { session },
-      )
-    )[0];
-    if (customerRecord) await processLoyaltySale({ customerId: customerRecord._id, sale, settings, rewardsUsed: input.loyalty || {}, actor: liveUser, session });
-    return sale.toObject();
+    await tx`update pos.settings set invoice_sequence = ${next} where _id = 'shop'`;
+    const [sale] = await tx`insert into pos.sales ${tx(defined({
+      invoiceNumber: formatInvoiceNumber({
+        prefix: settings.invoicePrefix,
+        format: settings.invoiceNumberFormat,
+        sequence: next,
+        sequencePadding: settings.invoiceSequencePadding,
+      }),
+      requestId: input.requestId,
+      requestFingerprint: fingerprint,
+      daySessionId: day._id,
+      items,
+      ...totals,
+      ...paymentData,
+      cashier: { userId: liveUser._id, name: liveUser.name },
+      customerId: customer?.customerId,
+      customer,
+      business: {
+        name: settings.businessName,
+        address: settings.address,
+        phone: settings.phone,
+        email: settings.email,
+        gstin: settings.gstin,
+        logo: settings.logo,
+        footer: settings.receiptFooter,
+        receiptSize: settings.receiptSize,
+        currency: settings.currency,
+        receipt: settings.receipt,
+      },
+    }))} returning *`;
+    if (customerRecord) await processLoyaltySale({ customerId: customerRecord._id, sale, settings, rewardsUsed: input.loyalty || {}, actor: liveUser, tx });
+    return sale;
   });
   return ok(result, "Sale completed successfully", 201);
 }

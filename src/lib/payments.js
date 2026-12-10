@@ -68,29 +68,3 @@ export function normalizePayment(input, total, enabled = saleMethods) {
       : {}),
   };
 }
-// Old receipts have only paymentMethod and total. New receipts have allocations.
-export const paymentUnwind = [
-  {
-    $set: {
-      _paymentRows: {
-        $cond: [
-          { $gt: [{ $size: { $ifNull: ["$payments", []] } }, 0] },
-          "$payments",
-          [{ method: "$paymentMethod", amount: "$total" }],
-        ],
-      },
-    },
-  },
-  { $unwind: "$_paymentRows" },
-];
-export const paymentGroups = [
-  ...paymentUnwind,
-  {
-    $group: {
-      _id: "$_paymentRows.method",
-      total: { $sum: "$_paymentRows.amount" },
-      orders: { $sum: 1 },
-    },
-  },
-  { $set: { total: { $round: ["$total", 2] } } },
-];

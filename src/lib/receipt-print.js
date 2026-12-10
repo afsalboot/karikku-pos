@@ -1,5 +1,5 @@
-// CSS page sizes require two lengths: "80mm auto" is invalid and falls back
-// to the printer's default (usually A4). Measure the loaded print document.
+// Match Oushadhi's roll printing: use the selected sheet from its top edge.
+// The receipt's end mark protects its footer gap from blank-tail trimming.
 export async function printThermalReceipt(iframe) {
   const doc = iframe.contentDocument;
   const win = iframe.contentWindow;
@@ -7,21 +7,55 @@ export async function printThermalReceipt(iframe) {
   const receipts = [...doc.querySelectorAll(".receipt")];
   if (!receipts.length) throw new Error("Receipt content is unavailable");
   const width = receipts[0].style.width === "58mm" ? "58mm" : "80mm";
+  const contentWidth = width === "58mm" ? "50mm" : "72mm";
   const style = doc.createElement("style");
   style.id = "thermal-receipt-page";
   style.textContent = `
-    html, body { width: ${width} !important; margin: 0 !important; padding: 0 !important; background: white !important; }
-    body > div, .invoice-print-sheet { width: ${width} !important; max-width: none !important; margin: 0 !important; padding: 0 !important; animation: none !important; transform: none !important; opacity: 1 !important; box-shadow: none !important; }
-    .receipt { width: ${width} !important; max-width: none !important; box-sizing: border-box !important; padding: 3mm !important; margin: 0 !important; }
+    @page { size: auto; margin: 0; }
+    html, body { width: ${width} !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: white !important; }
+    body > div, .invoice-print-sheet { width: ${contentWidth} !important; max-width: 100% !important; margin: 0 !important; padding: 0 !important; animation: none !important; transform: none !important; opacity: 1 !important; box-shadow: none !important; }
+    .receipt { width: ${contentWidth} !important; max-width: 100% !important; height: auto !important; min-height: 0 !important; box-sizing: border-box !important; padding: 0 2mm !important; margin: 0 !important; }
+    .receipt .receipt-brand { width: 36mm !important; max-width: 70% !important; aspect-ratio: auto !important; overflow: visible !important; margin: 0 auto 1mm !important; }
+    .receipt .receipt-brand img { display: block !important; width: 100% !important; height: auto !important; max-width: 100% !important; margin: 0 !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
     .receipt-extra-copy { display: block !important; break-before: page; }
     .receipt, .receipt * { animation: none !important; opacity: 1 !important; color: black !important; }
   `;
   doc.head.appendChild(style);
   await doc.fonts?.ready;
   await Promise.all([...doc.images].map(img => img.decode().catch(() => {})));
-  // Round up and allow 2mm for browser print rounding, preventing a blank tail page.
-  const heightMm = Math.ceil(Math.max(...receipts.map(el => el.scrollHeight)) * 25.4 / 96) + 2;
-  style.textContent += `\n@page { size: ${width} ${heightMm}mm; margin: 0; }`;
+  // Flatten the existing artwork crop into a self-contained print image.
+  // This avoids overflow clipping and negative image margins in print drivers.
+  for (const img of doc.querySelectorAll(".receipt-brand img")) {
+    try {
+      if (!img.naturalWidth) throw new Error("Receipt logo did not load");
+      const canvas = doc.createElement("canvas");
+      canvas.width = 900;
+      canvas.height = 622;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Receipt logo rendering is unavailable");
+      context.fillStyle = "white";
+      context.fillRect(0, 0, 900, 622);
+      context.drawImage(img, 65, 237, 900, 622, 0, 0, 900, 622);
+      // Thermal drivers can dither near-black JPEG pixels into faint dots.
+      // Send opaque, pure black/white artwork instead of grey antialiasing.
+      const artwork = context.getImageData(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < artwork.data.length; i += 4) {
+        const luminance = 0.299 * artwork.data[i] + 0.587 * artwork.data[i + 1] + 0.114 * artwork.data[i + 2];
+        const ink = luminance < 180 ? 0 : 255;
+        artwork.data[i] = artwork.data[i + 1] = artwork.data[i + 2] = ink;
+        artwork.data[i + 3] = 255;
+      }
+      context.putImageData(artwork, 0, 0);
+      img.src = canvas.toDataURL("image/png");
+      img.width = 900;
+      img.height = 622;
+      await img.decode();
+    } catch {
+      const label = doc.createElement("strong");
+      label.textContent = img.alt || "Karikku Juice Shop";
+      img.replaceWith(label);
+    }
+  }
   win.focus();
   win.print();
 }

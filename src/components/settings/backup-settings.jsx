@@ -10,7 +10,7 @@ import { SettingsCard as Card } from "./settings-ui";
 import { offlineDb } from "@/lib/offline/db";
 import "./backup-settings.css";
 
-const labels = { sales: "Sales & receipts", expenses: "Expenses", customers: "Customers & balances", daysessions: "Day sessions", cashmovements: "Cash movements", loyaltytransactions: "Loyalty transactions" };
+const labels = { sales: "Sales & receipts", expenses: "Expenses", customers: "Customers & balances", day_sessions: "Day sessions", cash_movements: "Cash movements", loyalty_transactions: "Loyalty transactions" };
 export default function BackupSettings() {
   const result = useData("/backups"), config = result.data;
   const [password, setPassword] = useState(""), [repeat, setRepeat] = useState(""), [destination, setDestination] = useState("local");

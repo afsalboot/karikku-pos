@@ -1,0 +1,969 @@
+{
+  "phase": "baseline",
+  "scope": "Production Next.js + disposable MongoDB replica set; fixture data, no live writes",
+  "fixture": {
+    "products": 2000,
+    "sales": 12000,
+    "expenses": 300,
+    "customers": 200
+  },
+  "apis": [
+    {
+      "path": "/products?active=true&limit=100&page=1",
+      "firstMs": 68.90160000000014,
+      "medianMs": 47.03179999999884,
+      "minMs": 40.63630000000012,
+      "maxMs": 68.90160000000014,
+      "bytes": 37434,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=2.2, total;dur=22.8",
+      "dataHash": "31c7f1bc91b5414ff3ec847e720c0226d52854d639d3758de9618c018a0b55fe"
+    },
+    {
+      "path": "/products?active=true&limit=100&page=20",
+      "firstMs": 43.55950000000121,
+      "medianMs": 43.55950000000121,
+      "minMs": 42.67919999999867,
+      "maxMs": 48.845799999999144,
+      "bytes": 37435,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=2.3, total;dur=23.5",
+      "dataHash": "7166315b05b2dc6cd472b8a65beee1aa2ce3b7d73a1b47297fd0110fdd7c6705"
+    },
+    {
+      "path": "/products?q=Product%200199&limit=40",
+      "firstMs": 34.81050000000141,
+      "medianMs": 28.953600000000733,
+      "minMs": 28.059900000000198,
+      "maxMs": 34.81050000000141,
+      "bytes": 458,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=2.1, total;dur=12.6",
+      "dataHash": "e2cccd3d55004dfcd954ee411cd07a95c2d13b9cb98c32fc5447b1ddbf5fb94a"
+    },
+    {
+      "path": "/categories",
+      "firstMs": 23.028800000000047,
+      "medianMs": 16.46640000000116,
+      "minMs": 14.192400000001726,
+      "maxMs": 23.028800000000047,
+      "bytes": 3765,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=2.1, total;dur=6.8",
+      "dataHash": "9e283a3f17e82a1a9b61fa69af0e5e8a7790ec8bdc881bea7e9ca71b9e0f3ac1"
+    },
+    {
+      "path": "/settings",
+      "firstMs": 13.182600000000093,
+      "medianMs": 13.46440000000075,
+      "minMs": 10.198899999999412,
+      "maxMs": 18.99330000000009,
+      "bytes": 766,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=1.8, db_connect;dur=0.0, settings_read;dur=1.6, total;dur=4.6",
+      "dataHash": "625463fcf1b00069ef7caf3c5e505165d91507a6253ebae45d4aeb852cd64791"
+    },
+    {
+      "path": "/sales?from=2026-07-17&to=2026-10-14&summary=true",
+      "firstMs": 149.7543000000005,
+      "medianMs": 149.7543000000005,
+      "minMs": 135.3003000000008,
+      "maxMs": 151.35959999999977,
+      "bytes": 15280,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=2.2, sales_cashiers;dur=3.1, sales_count;dur=8.7, sales_page;dur=45.0, sales_summary;dur=123.5, total;dur=127.4",
+      "dataHash": "5d88a50e97657e4ca58d080295ea11b08288be19e515cd357e84c17c50d37bee"
+    },
+    {
+      "path": "/reports?from=2026-07-17&to=2026-10-14",
+      "firstMs": 465.41029999999955,
+      "medianMs": 465.41029999999955,
+      "minMs": 443.77330000000075,
+      "maxMs": 523.7848000000013,
+      "bytes": 64021,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=2.3, total;dur=432.7",
+      "dataHash": "c262fb69bfa0515fa58af9bbfa71df441cc12345a8ee7b8db8ca47f1bcf18cfd"
+    },
+    {
+      "path": "/dashboard?from=2026-07-17&to=2026-10-14",
+      "firstMs": 412.27490000000034,
+      "medianMs": 371.3610000000008,
+      "minMs": 358.42109999999957,
+      "maxMs": 412.27490000000034,
+      "bytes": 64982,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=1.8, total;dur=351.0",
+      "dataHash": "899d3ccd60ed068ad8554d0f3f167fef0a0c87bbe954ed42c9e24d91c4d4bee2"
+    },
+    {
+      "path": "/customers?limit=20",
+      "firstMs": 205.7487000000001,
+      "medianMs": 204.38990000000013,
+      "minMs": 189.6808000000001,
+      "maxMs": 219.85249999999905,
+      "bytes": 9010,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=1.9, total;dur=186.2",
+      "dataHash": "256e3309700562e6ac552c327291295339f5278c1bdba1433bfe8e850abe2d6c"
+    },
+    {
+      "path": "/expenses?limit=20",
+      "firstMs": 20.662399999999252,
+      "medianMs": 20.662399999999252,
+      "minMs": 13.432199999999284,
+      "maxMs": 31.391300000001138,
+      "bytes": 1079,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=2.1, total;dur=9.3",
+      "dataHash": "ff7ecd600a8e442297d259c0b6bb98393763c4e10fba2261b6a603c65220a114"
+    },
+    {
+      "path": "/day-sessions",
+      "firstMs": 29.33810000000085,
+      "medianMs": 28.524100000000544,
+      "minMs": 16.161799999999857,
+      "maxMs": 31.26720000000023,
+      "bytes": 116,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=2.1, db_connect;dur=0.0, settings_read;dur=2.0, total;dur=8.1",
+      "dataHash": "7031179753b35fe0bfd0248a27ab68985c766f8f2b42b6da9b5f25e33f7b9b90"
+    },
+    {
+      "path": "/users?limit=20",
+      "firstMs": 16.79019999999946,
+      "medianMs": 16.49670000000151,
+      "minMs": 13.609499999998661,
+      "maxMs": 27.46810000000005,
+      "bytes": 267,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=1.7, total;dur=6.6",
+      "dataHash": "b284797f458142fc89c55e65ec2c335a986eed9a128d2da18441829b981dc3cd"
+    },
+    {
+      "path": "/loyalty/settings",
+      "firstMs": 14.1825000000008,
+      "medianMs": 14.1825000000008,
+      "minMs": 10.604499999999462,
+      "maxMs": 16.052999999999884,
+      "bytes": 731,
+      "serverTiming": "db_connect;dur=0.0, auth_read;dur=1.9, db_connect;dur=0.0, settings_read;dur=2.4, total;dur=5.3",
+      "dataHash": "fad78f648ef87b01cff15b49b79aace6753dde62f0b1fa1d3dd36f6d2aab1df8"
+    }
+  ],
+  "browser": [
+    {
+      "label": "pos-desktop",
+      "route": "/pos",
+      "latencyNote": "localhost",
+      "cpuRate": 1,
+      "firstUsableMs": 2681.784200000002,
+      "catalogSettledMs": 2795.910100000001,
+      "searchMs": [
+        44.70259999999689,
+        341.6671000000024,
+        335.2991000000002
+      ],
+      "apiRequests": 42,
+      "productRequests": 40,
+      "duplicateProducts": 20,
+      "jsBytes": 1867258,
+      "jsChunks": 12,
+      "navigation": {
+        "ttfbMs": 412.20000000298023,
+        "domContentLoadedMs": 571.9000000059605,
+        "loadMs": 680.4000000059605,
+        "heapBytes": 18200000,
+        "domNodes": 264
+      },
+      "requests": [
+        {
+          "path": "/api/settings",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.9, db_connect;dur=0.0, settings_read;dur=2.0, total;dur=6.5"
+        },
+        {
+          "path": "/api/categories",
+          "timing": "db_connect;dur=0.0, auth_read;dur=7.3, total;dur=14.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=1",
+          "timing": "db_connect;dur=0.0, auth_read;dur=6.4, total;dur=53.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=1",
+          "timing": "db_connect;dur=0.0, auth_read;dur=22.1, total;dur=56.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=2",
+          "timing": "db_connect;dur=0.0, auth_read;dur=5.7, total;dur=26.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=2",
+          "timing": "db_connect;dur=0.0, auth_read;dur=4.9, total;dur=29.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=3",
+          "timing": "db_connect;dur=0.0, auth_read;dur=4.8, total;dur=29.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=3",
+          "timing": "db_connect;dur=0.0, auth_read;dur=5.7, total;dur=30.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=4",
+          "timing": "db_connect;dur=0.0, auth_read;dur=5.3, total;dur=29.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=4",
+          "timing": "db_connect;dur=0.0, auth_read;dur=4.9, total;dur=40.0"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=5",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.8, total;dur=22.7"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=5",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.2, total;dur=26.1"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=6",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.7, total;dur=25.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=6",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.1, total;dur=28.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=7",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.7, total;dur=28.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=7",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.8, total;dur=28.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=8",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.9, total;dur=26.7"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=9",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.9, total;dur=25.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=8",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.2, total;dur=36.1"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=10",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.2, total;dur=28.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=9",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.6, total;dur=33.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=11",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.0, total;dur=27.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=10",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.4, total;dur=28.7"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=12",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.9, total;dur=27.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=11",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.7, total;dur=27.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=13",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.1, total;dur=28.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=12",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.4, total;dur=27.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=13",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.0, total;dur=25.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=14",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.3, total;dur=36.1"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=15",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.6, total;dur=26.1"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=14",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.1, total;dur=34.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=16",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.2, total;dur=33.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=15",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.1, total;dur=33.0"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=17",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.9, total;dur=27.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=16",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.5, total;dur=26.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=18",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.2, total;dur=32.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=17",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.5, total;dur=31.1"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=19",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.1, total;dur=27.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=18",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.6, total;dur=25.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=20",
+          "timing": "db_connect;dur=0.0, auth_read;dur=6.8, total;dur=29.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=19",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.4, total;dur=24.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=20",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.9, total;dur=24.5"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "label": "pos-100ms-network",
+      "route": "/pos",
+      "latencyNote": "100ms artificial delay per product request, not measured internet latency",
+      "cpuRate": 1,
+      "firstUsableMs": 4381.678,
+      "catalogSettledMs": 4496.3855,
+      "searchMs": [
+        37.494200000001,
+        857.366399999999,
+        855.3420000000006
+      ],
+      "apiRequests": 42,
+      "productRequests": 40,
+      "duplicateProducts": 20,
+      "jsBytes": 1867258,
+      "jsChunks": 12,
+      "navigation": {
+        "ttfbMs": 34.099999994039536,
+        "domContentLoadedMs": 89.79999999701977,
+        "loadMs": 280.70000000298023,
+        "heapBytes": 18200000,
+        "domNodes": 264
+      },
+      "requests": [
+        {
+          "path": "/api/settings",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.8, db_connect;dur=0.0, settings_read;dur=2.4, total;dur=6.4"
+        },
+        {
+          "path": "/api/categories",
+          "timing": "db_connect;dur=0.0, auth_read;dur=5.1, total;dur=21.1"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=1",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.8, total;dur=35.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=1",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.5, total;dur=33.7"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=2",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.5, total;dur=31.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=2",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.2, total;dur=30.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=3",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.7, total;dur=33.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=3",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.0, total;dur=33.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=4",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.2, total;dur=27.0"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=4",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.6, total;dur=26.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=5",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.9, total;dur=29.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=5",
+          "timing": "db_connect;dur=0.0, auth_read;dur=4.6, total;dur=28.7"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=6",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.2, total;dur=26.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=6",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.5, total;dur=25.1"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=7",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.3, total;dur=26.7"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=7",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.1, total;dur=26.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=8",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.3, total;dur=34.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=8",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.4, total;dur=31.0"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=9",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.4, total;dur=32.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=9",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.8, total;dur=32.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=10",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.0, total;dur=27.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=10",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.9, total;dur=26.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=11",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.5, total;dur=29.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=11",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.9, total;dur=28.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=12",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.7, total;dur=30.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=12",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.1, total;dur=29.0"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=13",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.2, total;dur=29.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=13",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.6, total;dur=27.7"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=14",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.2, total;dur=30.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=14",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.1, total;dur=34.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=15",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.0, total;dur=27.0"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=15",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.6, total;dur=25.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=16",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.7, total;dur=25.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=16",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.1, total;dur=24.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=17",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.5, total;dur=27.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=17",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.2, total;dur=27.1"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=18",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.5, total;dur=27.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=18",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.7, total;dur=26.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=19",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.8, total;dur=25.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=19",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.1, total;dur=24.0"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=20",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.2, total;dur=24.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=20",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.9, total;dur=32.7"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "label": "pos-mobile-cpu4",
+      "route": "/pos",
+      "latencyNote": "localhost",
+      "cpuRate": 4,
+      "firstUsableMs": 8257.251899999996,
+      "catalogSettledMs": 8371.425199999998,
+      "searchMs": [
+        275.4679000000033,
+        582.7149999999965,
+        951.5264999999999
+      ],
+      "apiRequests": 42,
+      "productRequests": 40,
+      "duplicateProducts": 20,
+      "jsBytes": 1867258,
+      "jsChunks": 12,
+      "navigation": {
+        "ttfbMs": 29.19999998807907,
+        "domContentLoadedMs": 173.09999999403954,
+        "loadMs": 1496.2000000029802,
+        "heapBytes": 19300000,
+        "domNodes": 264
+      },
+      "requests": [
+        {
+          "path": "/api/settings",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.1, db_connect;dur=0.0, settings_read;dur=12.2, total;dur=29.8"
+        },
+        {
+          "path": "/api/categories",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.6, total;dur=13.0"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=1",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.5, total;dur=29.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=1",
+          "timing": "db_connect;dur=0.0, auth_read;dur=5.9, total;dur=33.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=2",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.9, total;dur=32.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=2",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.3, total;dur=37.1"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=3",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.9, total;dur=28.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=3",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.1, total;dur=35.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=4",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.5, total;dur=33.0"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=4",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.4, total;dur=38.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=5",
+          "timing": "db_connect;dur=0.0, auth_read;dur=5.4, total;dur=32.0"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=5",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.3, total;dur=30.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=6",
+          "timing": "db_connect;dur=0.0, auth_read;dur=6.2, total;dur=39.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=6",
+          "timing": "db_connect;dur=0.0, auth_read;dur=6.4, total;dur=34.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=7",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.5, total;dur=35.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=7",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.8, total;dur=39.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=8",
+          "timing": "db_connect;dur=0.0, auth_read;dur=7.6, total;dur=35.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=8",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.2, total;dur=32.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=9",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.7, total;dur=35.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=9",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.1, total;dur=41.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=10",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.8, total;dur=41.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=10",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.3, total;dur=36.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=11",
+          "timing": "db_connect;dur=0.0, auth_read;dur=9.3, total;dur=34.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=11",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.3, total;dur=28.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=12",
+          "timing": "db_connect;dur=0.1, auth_read;dur=6.3, total;dur=34.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=12",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.2, total;dur=32.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=13",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.6, total;dur=32.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=13",
+          "timing": "db_connect;dur=0.0, auth_read;dur=5.4, total;dur=39.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=14",
+          "timing": "db_connect;dur=0.0, auth_read;dur=5.8, total;dur=30.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=14",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.6, total;dur=24.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=15",
+          "timing": "db_connect;dur=0.0, auth_read;dur=7.2, total;dur=44.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=15",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.1, total;dur=36.1"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=16",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.1, total;dur=30.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=16",
+          "timing": "db_connect;dur=0.0, auth_read;dur=4.7, total;dur=33.1"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=17",
+          "timing": "db_connect;dur=0.0, auth_read;dur=5.4, total;dur=44.1"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=17",
+          "timing": "db_connect;dur=0.0, auth_read;dur=5.2, total;dur=48.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=18",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.7, total;dur=36.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=18",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.3, total;dur=30.0"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=19",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.2, total;dur=27.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=19",
+          "timing": "db_connect;dur=0.0, auth_read;dur=11.1, total;dur=39.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=20",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.5, total;dur=32.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=20",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.7, total;dur=27.1"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "label": "dashboard-desktop",
+      "route": "/dashboard",
+      "latencyNote": "localhost",
+      "cpuRate": 1,
+      "firstUsableMs": 1859.2059999999983,
+      "catalogSettledMs": 1964.4426999999996,
+      "searchMs": [],
+      "apiRequests": 24,
+      "productRequests": 20,
+      "duplicateProducts": 0,
+      "jsBytes": 1867258,
+      "jsChunks": 12,
+      "navigation": {
+        "ttfbMs": 93.40000000596046,
+        "domContentLoadedMs": 135.6000000089407,
+        "loadMs": 306.5,
+        "heapBytes": 14300000,
+        "domNodes": 555
+      },
+      "requests": [
+        {
+          "path": "/api/settings",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.3, db_connect;dur=0.0, settings_read;dur=1.9, total;dur=21.5"
+        },
+        {
+          "path": "/api/reports?from=2026-10-13&to=2026-10-13",
+          "timing": "db_connect;dur=0.0, auth_read;dur=4.0, total;dur=30.2"
+        },
+        {
+          "path": "/api/dashboard?from=2026-10-14&to=2026-10-14",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.8, total;dur=60.8"
+        },
+        {
+          "path": "/api/categories",
+          "timing": "db_connect;dur=0.0, auth_read;dur=18.2, total;dur=43.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=1",
+          "timing": "db_connect;dur=0.0, auth_read;dur=16.0, total;dur=55.7"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=2",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.0, total;dur=27.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=3",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.6, total;dur=19.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=4",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.8, total;dur=18.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=5",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.0, total;dur=20.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=6",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.6, total;dur=19.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=7",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.8, total;dur=18.7"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=8",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.8, total;dur=21.7"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=9",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.6, total;dur=20.7"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=10",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.5, total;dur=20.1"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=11",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.6, total;dur=21.7"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=12",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.8, total;dur=20.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=13",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.8, total;dur=24.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=14",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.3, total;dur=26.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=15",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.7, total;dur=22.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=16",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.3, total;dur=23.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=17",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.7, total;dur=20.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=18",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.6, total;dur=21.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=19",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.9, total;dur=22.1"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=20",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.0, total;dur=21.5"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "label": "reports-desktop",
+      "route": "/reports",
+      "latencyNote": "localhost",
+      "cpuRate": 1,
+      "firstUsableMs": 1895.7703000000038,
+      "catalogSettledMs": 2000.9625000000015,
+      "searchMs": [],
+      "apiRequests": 23,
+      "productRequests": 20,
+      "duplicateProducts": 0,
+      "jsBytes": 1867258,
+      "jsChunks": 12,
+      "navigation": {
+        "ttfbMs": 41.400000005960464,
+        "domContentLoadedMs": 265.8999999910593,
+        "loadMs": 265.8999999910593,
+        "heapBytes": 16100000,
+        "domNodes": 1403
+      },
+      "requests": [
+        {
+          "path": "/api/settings",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.7, db_connect;dur=0.0, settings_read;dur=1.6, total;dur=9.8"
+        },
+        {
+          "path": "/api/categories",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.7, total;dur=18.4"
+        },
+        {
+          "path": "/api/reports?from=2026-10-14&to=2026-10-14",
+          "timing": "db_connect;dur=0.0, auth_read;dur=12.6, total;dur=30.0"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=1",
+          "timing": "db_connect;dur=0.0, auth_read;dur=3.3, total;dur=23.7"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=2",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.9, total;dur=19.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=3",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.8, total;dur=20.0"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=4",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.9, total;dur=19.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=5",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.8, total;dur=19.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=6",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.4, total;dur=21.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=7",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.5, total;dur=20.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=8",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.9, total;dur=18.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=9",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.8, total;dur=19.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=10",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.8, total;dur=19.8"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=11",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.4, total;dur=20.3"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=12",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.5, total;dur=22.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=13",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.9, total;dur=19.9"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=14",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.2, total;dur=20.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=15",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.8, total;dur=19.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=16",
+          "timing": "db_connect;dur=0.0, auth_read;dur=2.0, total;dur=21.2"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=17",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.6, total;dur=19.5"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=18",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.8, total;dur=22.4"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=19",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.8, total;dur=20.6"
+        },
+        {
+          "path": "/api/products?active=true&limit=100&page=20",
+          "timing": "db_connect;dur=0.0, auth_read;dur=1.7, total;dur=20.9"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "loginMs": 1258.4236
+}

@@ -1,25 +1,19 @@
-import DaySession from "../models/DaySession.js";
 import { createHash } from "node:crypto";
-import CashMovement from "../models/CashMovement.js";
-import Sale from "../models/Sale.js";
-import Expense from "../models/Expense.js";
+import { sql, defined } from "../lib/db.js";
 import { requireUser, fail } from "../lib/auth.js";
 import { body, ok, pagination } from "../lib/http.js";
 import { sessionSchema } from "../lib/validation.js";
 import { businessDate } from "../lib/dates.js";
 import { cents, money } from "../lib/calculations.js";
 import { getSettings, transaction } from "./settings.js";
-import { paymentUnwind, paymentGroups } from "../lib/payments.js";
+import { paymentTotals, salePaymentRows } from "../lib/sale-payments-sql.js";
 import { historyFilter, denominationTotal, movementCategories, differenceReasons, reconciliationState } from "../lib/day-closing.js";
 function reviewToken(day) {
   return createHash("sha256").update(JSON.stringify([String(day._id), day.openingCash, day.cashSales, day.cashExpenses, day.cashRefunds, day.cashIn, day.cashOut, day.expectedCash, day.totalSales, [...day.paymentBreakdown].sort((a, b) => a._id.localeCompare(b._id)).map(p => [p._id, p.total, p.orders])])).digest("hex");
 }
 
-async function sessionPayments(day, session) {
-  const paymentBreakdown = await Sale.aggregate([
-    { $match: { daySessionId: day._id, status: "COMPLETED" } },
-    ...paymentGroups,
-  ]).session(session || null);
+async function sessionPayments(day, tx = sql) {
+  const paymentBreakdown = await paymentTotals(tx, tx`where s.day_session_id = ${day._id} and s.status = 'COMPLETED'`);
   return {
     paymentBreakdown: paymentBreakdown.map(({ _id, total }) => ({ _id, total })),
     totalSales: money(
@@ -27,45 +21,23 @@ async function sessionPayments(day, session) {
     ),
   };
 }
-export async function cashSummary(day, session) {
-  const movements = await CashMovement.aggregate([
-    { $match: { daySessionId: day._id } },
-    { $group: { _id: "$type", amount: { $sum: "$amount" } } },
-  ]).session(session || null);
-  const cashIn = money(cents(movements.find(m => m._id === "IN")?.amount || 0));
-  const cashOut = money(cents(movements.find(m => m._id === "OUT")?.amount || 0));
-  const sales = await Sale.aggregate([
-    {
-      $match: {
-        daySessionId: day._id,
-        status: "COMPLETED",
-      },
-    },
-    ...paymentUnwind,
-    { $match: { "_paymentRows.method": "Cash" } },
-    { $group: { _id: null, amount: { $sum: "$_paymentRows.amount" } } },
-  ]).session(session || null);
-  const expenses = await Expense.aggregate([
-    {
-      $match: { daySessionId: day._id, deletedAt: null, paymentMethod: "Cash" },
-    },
-    { $group: { _id: null, amount: { $sum: "$amount" } } },
-  ]).session(session || null);
-  const refunds = await Sale.aggregate([
-    {
-      $match: {
-        statusChangedSessionId: day._id,
-        daySessionId: { $ne: day._id },
-        status: { $in: ["REFUNDED", "CANCELLED"] },
-      },
-    },
-    ...paymentUnwind,
-    { $match: { "_paymentRows.method": "Cash" } },
-    { $group: { _id: null, amount: { $sum: "$_paymentRows.amount" } } },
-  ]).session(session || null);
-  const cashSales = money(cents(sales[0]?.amount || 0)),
-    cashExpenses = money(cents(expenses[0]?.amount || 0)),
-    cashRefunds = money(cents(refunds[0]?.amount || 0));
+export async function cashSummary(day, tx = sql) {
+  const [totals] = await tx`
+    select
+      (select coalesce(sum(amount), 0) from pos.cash_movements where day_session_id = ${day._id} and type = 'IN') as cash_in,
+      (select coalesce(sum(amount), 0) from pos.cash_movements where day_session_id = ${day._id} and type = 'OUT') as cash_out,
+      (select coalesce(sum(p.amount), 0) from ${salePaymentRows(tx)}
+        where s.day_session_id = ${day._id} and s.status = 'COMPLETED' and p.method = 'Cash') as cash_sales,
+      (select coalesce(sum(amount), 0) from pos.expenses
+        where day_session_id = ${day._id} and deleted_at is null and payment_method = 'Cash') as cash_expenses,
+      (select coalesce(sum(p.amount), 0) from ${salePaymentRows(tx)}
+        where s.status_changed_session_id = ${day._id} and s.day_session_id <> ${day._id}
+          and s.status in ('REFUNDED', 'CANCELLED') and p.method = 'Cash') as cash_refunds`;
+  const cashIn = money(cents(totals.cashIn)),
+    cashOut = money(cents(totals.cashOut)),
+    cashSales = money(cents(totals.cashSales)),
+    cashExpenses = money(cents(totals.cashExpenses)),
+    cashRefunds = money(cents(totals.cashRefunds));
   return {
     cashSales,
     cashExpenses,
@@ -81,6 +53,29 @@ export async function cashSummary(day, session) {
     ),
   };
 }
+
+// Translate the closed-session history filter into SQL.
+function historyWhere(filter) {
+  const like = (value) => `%${value.replace(/[\\%_]/g, "\\$&")}%`;
+  return sql`where status = 'CLOSED'
+    ${filter.from ? sql`and business_date >= ${filter.from}` : sql``}
+    ${filter.to ? sql`and business_date <= ${filter.to}` : sql``}
+    ${filter.balance === "balanced" ? sql`and difference = 0 and expected_cash >= 0` : sql``}
+    ${filter.balance === "short" ? sql`and difference < 0 and expected_cash >= 0` : sql``}
+    ${filter.balance === "over" ? sql`and difference > 0 and expected_cash >= 0` : sql``}
+    ${filter.balance === "review" ? sql`and expected_cash < 0` : sql``}
+    ${filter.search ? sql`and (
+      opened_by->>'name' ilike ${like(filter.search)} or closed_by->>'name' ilike ${like(filter.search)}
+      or closing_note ilike ${like(filter.search)} or difference_reason ilike ${like(filter.search)}
+      or difference_description ilike ${like(filter.search)} or session_code ilike ${like(filter.search)}
+    )` : sql``}`;
+}
+
+const movementsFor = (dayId, tx = sql) =>
+  tx`select * from pos.cash_movements where day_session_id = ${dayId} order by created_at`;
+const latestClosed = (tx = sql) =>
+  tx`select * from pos.day_sessions where status = 'CLOSED' order by closed_at desc nulls last limit 1`;
+
 export async function daySessions(request) {
   const user = await requireUser();
   const settings = await getSettings();
@@ -91,9 +86,9 @@ export async function daySessions(request) {
     const detailId = url.searchParams.get("sessionId");
     if (detailId) {
       if (!/^[a-f0-9]{24}$/i.test(detailId)) fail(400, "Invalid session identifier");
-      const day = await DaySession.findById(detailId).lean();
+      const [day] = await sql`select * from pos.day_sessions where _id = ${detailId}`;
       if (!day) fail(404, "Session not found");
-      return ok({ ...day, movements: await CashMovement.find({ daySessionId: day._id }).sort({ createdAt: 1 }).lean() });
+      return ok({ ...day, movements: await movementsFor(day._id) });
     }
     const { page, limit, skip } = pagination(url);
     let filter;
@@ -102,29 +97,23 @@ export async function daySessions(request) {
     } catch (error) {
       fail(400, error.message);
     }
-    const [current, items, total, previous] = await Promise.all([
-      DaySession.findOne({ status: "OPEN" }).lean(),
-      DaySession.find(filter)
-        .sort({ openedAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      DaySession.countDocuments(filter),
-      DaySession.findOne({ status: "CLOSED" }).sort({ closedAt: -1 }).lean(),
+    const where = historyWhere(filter);
+    const [[current], items, [{ total }], [previous]] = await Promise.all([
+      sql`select * from pos.day_sessions where status = 'OPEN'`,
+      sql`select * from pos.day_sessions ${where} order by opened_at desc offset ${skip} limit ${limit}`,
+      sql`select count(*) as total from pos.day_sessions ${where}`,
+      latestClosed(),
     ]);
     const paymentBreakdown = current
-      ? await Sale.aggregate([
-          { $match: { daySessionId: current._id, status: "COMPLETED" } },
-          ...paymentGroups,
-        ])
+      ? await paymentTotals(sql, sql`where s.day_session_id = ${current._id} and s.status = 'COMPLETED'`)
       : [];
-    const active = current ? { ...current, ...(await cashSummary(current)), payments: paymentBreakdown, ...(await sessionPayments(current)), movements: await CashMovement.find({ daySessionId: current._id }).sort({ createdAt: 1 }).lean() } : null;
+    const active = current ? { ...current, ...(await cashSummary(current)), payments: paymentBreakdown, ...(await sessionPayments(current)), movements: await movementsFor(current._id) } : null;
     if (active) {
       active.reviewToken = reviewToken(active);
       active.reconciliationState = active.expectedCash < 0 ? "NEEDS_REVIEW" : "PENDING_COUNT";
     }
     return ok({
-      previous,
+      previous: previous || null,
       current: active,
       items,
       total,
@@ -133,55 +122,53 @@ export async function daySessions(request) {
     });
   }
   const input = sessionSchema.parse(await body(request));
-  const result = await transaction(async (session, settings) => {
+  const result = await transaction(async (tx, settings) => {
     if (user.role !== "ADMIN" && !settings.allowCashierDayClosing)
       fail(403, "Day opening and closing is disabled for cashiers");
-    const current = await DaySession.findOne({ status: "OPEN" }).session(
-      session,
-    );
+    const [current] = await tx`select * from pos.day_sessions where status = 'OPEN' for update`;
     if (input.action === "open") {
       if (current) fail(409, "A business day is already open");
-      const previous = await DaySession.findOne({ status: "CLOSED" }).sort({ closedAt: -1 }).session(session).lean();
+      const [previous] = await latestClosed(tx);
       const hasFloat = Number.isFinite(previous?.closingFloat);
       const adjusted = hasFloat && cents(input.openingCash) !== cents(previous.closingFloat);
       if (adjusted && !input.openingAdjustmentReason) fail(400, "Explain why opening cash differs from the previous closing float");
       const date = businessDate();
-      const count = await DaySession.countDocuments({ businessDate: date }).session(session);
-      const latest = await DaySession.findOne({ businessDate: date }).sort({ sessionNumber: -1 }).session(session).lean();
-      const sessionNumber = Math.max(count, latest?.sessionNumber || 0) + 1;
-      return (
-        await DaySession.create(
-          [
-            {
-              businessDate: date,
-              sessionNumber,
-              sessionCode: `${date.replaceAll("-", "")}-${String(sessionNumber).padStart(2, "0")}`,
-              openingSource: adjusted ? "ADJUSTED" : hasFloat ? "PREVIOUS_FLOAT" : "MANUAL",
-              openingAdjustmentReason: input.openingAdjustmentReason || "",
-              openingCash: input.openingCash,
-              openedBy: { userId: user._id, name: user.name },
-              openedAt: new Date(),
-            },
-          ],
-          { session },
-        )
-      )[0].toObject();
+      const [{ count, latest }] = await tx`
+        select count(*) as count, coalesce(max(session_number), 0) as latest
+        from pos.day_sessions where business_date = ${date}`;
+      const sessionNumber = Math.max(count, latest) + 1;
+      const [created] = await tx`insert into pos.day_sessions ${tx({
+        businessDate: date,
+        sessionNumber,
+        sessionCode: `${date.replaceAll("-", "")}-${String(sessionNumber).padStart(2, "0")}`,
+        openingSource: adjusted ? "ADJUSTED" : hasFloat ? "PREVIOUS_FLOAT" : "MANUAL",
+        openingAdjustmentReason: input.openingAdjustmentReason || "",
+        openingCash: input.openingCash,
+        openedBy: { userId: String(user._id), name: user.name },
+        openedAt: new Date(),
+      })} returning *`;
+      return created;
     }
     if (!current || String(current._id) !== input.sessionId)
       fail(409, "This business day is no longer open");
     if (input.action === "movement") {
       if (!movementCategories[input.type].includes(input.category)) fail(400, "Choose a valid cash movement category");
-      const duplicate = await CashMovement.findOne({ requestId: input.requestId }).session(session).lean();
+      const [duplicate] = await tx`select * from pos.cash_movements where request_id = ${input.requestId}`;
       if (duplicate) {
         if (String(duplicate.daySessionId) !== input.sessionId || duplicate.type !== input.type || cents(duplicate.amount) !== cents(input.amount) || duplicate.category !== input.category || duplicate.note !== input.note || String(duplicate.createdBy.userId) !== String(user._id)) fail(409, "This request was already used for a different movement");
         return duplicate;
       }
       const { action: _action, sessionId: _sessionId, ...movement } = input;
-      return (await CashMovement.create([{ ...movement, daySessionId: current._id, createdBy: { userId: user._id, name: user.name } }], { session }))[0].toObject();
+      const [created] = await tx`insert into pos.cash_movements ${tx(defined({
+        ...movement,
+        daySessionId: current._id,
+        createdBy: { userId: String(user._id), name: user.name },
+      }))} returning *`;
+      return created;
     }
-    const totals = await cashSummary(current, session);
-    const payments = await sessionPayments(current, session);
-    if (input.reviewToken && input.reviewToken !== reviewToken({ ...current.toObject(), ...totals, ...payments })) fail(409, "Drawer totals changed. Refresh the session and review the cash count before closing.");
+    const totals = await cashSummary(current, tx);
+    const payments = await sessionPayments(current, tx);
+    if (input.reviewToken && input.reviewToken !== reviewToken({ ...current, ...totals, ...payments })) fail(409, "Drawer totals changed. Refresh the session and review the cash count before closing.");
     if (![current.openingCash, ...Object.values(totals)].every(Number.isFinite))
       fail(400, "Session cash data is invalid. Review the session before closing.");
     if (
@@ -205,7 +192,8 @@ export async function daySessions(request) {
       fail(400, "Choose a reason for the cash difference");
     if (difference !== 0 && !differenceReasons.includes(input.differenceReason)) fail(400, "Choose a valid difference reason; record drawer movements separately");
     if (difference !== 0 && input.differenceReason === "Other" && !input.differenceDescription) fail(400, "Describe the cash difference");
-    Object.assign(current, totals, {
+    const [closed] = await tx`update pos.day_sessions set ${tx(defined({
+      ...totals,
       ...payments,
       actualCash: input.actualCash,
       difference,
@@ -218,11 +206,10 @@ export async function daySessions(request) {
       closingNote: input.closingNote || "",
       denominationCount: input.denominationBreakdown ? denominationTotal(input.denominationBreakdown) : input.denominationCount,
       status: "CLOSED",
-      closedBy: { userId: user._id, name: user.name },
+      closedBy: { userId: String(user._id), name: user.name },
       closedAt: new Date(),
-    });
-    await current.save({ session });
-    return current.toObject();
+    }))} where _id = ${current._id} returning *`;
+    return closed;
   });
   return ok(
     result,

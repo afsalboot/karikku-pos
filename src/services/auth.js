@@ -1,9 +1,8 @@
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
-import User from "../models/User.js";
+import { sql } from "../lib/db.js";
 import { body, ok } from "../lib/http.js";
 import { loginSchema } from "../lib/validation.js";
-import { connectDB } from "../lib/mongodb.js";
 import { fail, requireUser, currentUser, publicUser } from "../lib/auth.js";
 import { COOKIE, signToken } from "../lib/jwt.js";
 const attempts =
@@ -21,34 +20,23 @@ export async function login(request) {
     fail(429, "Too many login attempts. Try again in 15 minutes.");
   entry.count++;
   attempts.set(input.username, entry);
-  await connectDB();
-  const user = await User.findOne({ username: input.username }).select(
-    "+passwordHash +loginFailures +lockedUntil",
-  );
+  const [user] = await sql`select * from pos.users where username = ${input.username}`;
   if (user?.lockedUntil?.getTime() > now)
     fail(429, "Too many login attempts. Try again in 15 minutes.");
   const valid =
     user && (await bcrypt.compare(input.password, user.passwordHash));
   if (!valid || !user.active) {
-    if (user) {
-      const updated = await User.findByIdAndUpdate(
-        user._id,
-        { $inc: { loginFailures: 1 } },
-        { returnDocument: "after" },
-      ).select("+loginFailures");
-      if (updated.loginFailures >= 10)
-        await User.updateOne(
-          { _id: user._id },
-          { $set: { lockedUntil: new Date(now + 15 * 60000) } },
-        );
-    }
+    if (user)
+      await sql`
+        update pos.users set
+          login_failures = login_failures + 1,
+          locked_until = case when login_failures + 1 >= 10
+            then ${new Date(now + 15 * 60000)}::timestamptz else locked_until end
+        where _id = ${user._id}`;
     fail(401, "Invalid credentials");
   }
   const token = await signToken(user);
-  await User.updateOne(
-    { _id: user._id },
-    { $set: { loginFailures: 0 }, $unset: { lockedUntil: 1 } },
-  );
+  await sql`update pos.users set login_failures = 0, locked_until = null where _id = ${user._id}`;
   attempts.delete(input.username);
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,
@@ -62,7 +50,7 @@ export async function login(request) {
 export async function logout() {
   const user = await currentUser();
   if (user)
-    await User.updateOne({ _id: user._id }, { $inc: { tokenVersion: 1 } });
+    await sql`update pos.users set token_version = token_version + 1 where _id = ${user._id}`;
   (await cookies()).delete(COOKIE);
   return ok(null, "Signed out");
 }

@@ -1,10 +1,18 @@
-import Customer from "../models/Customer.js";
-import Sale from "../models/Sale.js";
+import { sql, contains } from "../lib/db.js";
 import { admin, requireUser, fail } from "../lib/auth.js";
 import { id } from "../lib/validation.js";
 import { normalizePhone } from "../lib/customer.js";
-import { ok, pagination, escapeRegex } from "../lib/http.js";
+import { ok, pagination } from "../lib/http.js";
 import { businessDate, dateBounds } from "../lib/dates.js";
+
+const customerSorts = {
+  newest: "created_at desc, _id desc",
+  oldest: "created_at asc, _id asc",
+  orders: "orders desc, _id asc",
+  spend: "total_spent desc, _id asc",
+  recent: "last_purchase desc nulls last, _id asc",
+  name: "lower(name) asc, _id asc",
+};
 
 export async function customers(request, recordId) {
   const user = await requireUser();
@@ -17,45 +25,31 @@ export async function customers(request, recordId) {
     const q = (url.searchParams.get("q") || "").trim().slice(0, 100);
     if (q.length < 2) return ok({ items: [] });
     const phone = normalizePhone(q);
-    const filters = [{ name: { $regex: escapeRegex(q), $options: "i" } }];
-    if (phone && /^\d+$/.test(phone))
-      filters.push({ phone: { $regex: escapeRegex(phone) } });
     return ok({
-      items: await Customer.find({ $or: filters })
-        .select("name phone loyalty")
-        .sort({ name: 1, _id: 1 })
-        .limit(6)
-        .lean(),
+      items: await sql`
+        select _id, name, phone, loyalty from pos.customers
+        where name ilike ${contains(q)}
+          ${phone && /^\d+$/.test(phone) ? sql`or phone like ${contains(phone)}` : sql``}
+        order by name, _id limit 6`,
     });
   }
   admin(user);
   const { page, limit, skip } = pagination(url);
   if (recordId) {
     id.parse(recordId);
-    const customer = await Customer.findById(recordId).lean();
+    const [customer] = await sql`select * from pos.customers where _id = ${recordId}`;
     if (!customer) fail(404, "Customer not found");
-    const query = { "customer.customerId": customer._id };
-    const [items, total, summary] = await Promise.all([
-      Sale.find(query)
-        .select(
-          "invoiceNumber createdAt total paymentMethod status customer items.quantity",
-        )
-        .sort({ createdAt: -1, _id: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      Sale.countDocuments(query),
-      Sale.aggregate([
-        { $match: { ...query, status: "COMPLETED" } },
-        {
-          $group: {
-            _id: null,
-            totalSpent: { $sum: "$total" },
-            orders: { $sum: 1 },
-            lastPurchase: { $max: "$createdAt" },
-          },
-        },
-      ]),
+    const [items, [{ total }], [summary]] = await Promise.all([
+      sql`
+        select _id, invoice_number, created_at, total, payment_method, status, customer,
+          (select coalesce(jsonb_agg(jsonb_build_object('quantity', i->'quantity')), '[]'::jsonb)
+             from jsonb_array_elements(items) i) as items
+        from pos.sales where customer_id = ${customer._id}
+        order by created_at desc, _id desc offset ${skip} limit ${limit}`,
+      sql`select count(*) as total from pos.sales where customer_id = ${customer._id}`,
+      sql`
+        select coalesce(sum(total), 0) as total_spent, count(*) as orders, max(created_at) as last_purchase
+        from pos.sales where customer_id = ${customer._id} and status = 'COMPLETED'`,
     ]);
     return ok({
       customer,
@@ -64,32 +58,20 @@ export async function customers(request, recordId) {
       page,
       pages: Math.ceil(total / limit),
       summary: {
-        orders: summary[0]?.orders || 0,
-        totalSpent: summary[0]?.totalSpent || 0,
-        averageOrder: summary[0]?.orders
-          ? summary[0].totalSpent / summary[0].orders
-          : 0,
-        lastPurchase: summary[0]?.lastPurchase || null,
+        orders: summary?.orders || 0,
+        totalSpent: summary?.totalSpent || 0,
+        averageOrder: summary?.orders ? summary.totalSpent / summary.orders : 0,
+        lastPurchase: summary?.lastPurchase || null,
       },
     });
   }
   const q = url.searchParams.get("q")?.trim();
-  const query = q
-    ? {
-        $or: [
-          { name: { $regex: escapeRegex(q), $options: "i" } },
-          { phone: { $regex: escapeRegex(normalizePhone(q)) } },
-        ],
-      }
-    : {};
   const today = businessDate();
   const month = dateBounds(`${today.slice(0, 7)}-01`, today);
   const type = url.searchParams.get("type");
   const recent = url.searchParams.get("lastPurchase");
-  if (type === "returning") query.orders = { $gt: 1 };
-  if (type === "new") query.orders = { $lte: 1 };
-  if (recent === "none") query.lastPurchase = null;
-  else if (["today", "7", "30", "month"].includes(recent)) {
+  let lastPurchase = null;
+  if (["today", "7", "30", "month"].includes(recent)) {
     const from =
       recent === "month"
         ? `${today.slice(0, 7)}-01`
@@ -99,116 +81,43 @@ export async function customers(request, recordId) {
           )
             .toISOString()
             .slice(0, 10);
-    query.lastPurchase = dateBounds(from, today);
+    lastPurchase = dateBounds(from, today);
   }
-  const sorts = {
-    newest: { createdAt: -1, _id: -1 },
-    oldest: { createdAt: 1, _id: 1 },
-    orders: { orders: -1, _id: 1 },
-    spend: { totalSpent: -1, _id: 1 },
-    recent: { lastPurchase: -1, _id: 1 },
-    name: { name: 1, _id: 1 },
-  };
+  const where = sql`where true
+    ${q ? sql`and (name ilike ${contains(q)} or phone like ${contains(normalizePhone(q))})` : sql``}
+    ${type === "returning" ? sql`and orders > 1` : type === "new" ? sql`and orders <= 1` : sql``}
+    ${recent === "none" ? sql`and last_purchase is null` : sql``}
+    ${lastPurchase ? sql`and last_purchase >= ${lastPurchase.$gte} and last_purchase < ${lastPurchase.$lt}` : sql``}`;
+  const stats = sql`
+    with stats as (
+      select c.*,
+        coalesce(a.orders, 0) as orders,
+        round(coalesce(a.total_spent, 0), 2) as total_spent,
+        a.last_purchase,
+        coalesce(a.month_sales, 0) as month_sales,
+        case when coalesce(a.orders, 0) > 0 then round(coalesce(a.total_spent, 0), 2) / a.orders else 0 end as average_order
+      from pos.customers c
+      left join (
+        select customer_id, count(*) as orders, sum(total) as total_spent, max(created_at) as last_purchase,
+          sum(total) filter (where created_at >= ${month.$gte} and created_at < ${month.$lt}) as month_sales
+        from pos.sales where status = 'COMPLETED' and customer_id is not null
+        group by customer_id
+      ) a on a.customer_id = c._id
+    )`;
   const sortKey = url.searchParams.get("sort");
-  const sortOrder = Object.hasOwn(sorts, sortKey)
-    ? sorts[sortKey]
-    : sorts.newest;
-  const [data] = await Customer.aggregate([
-    {
-      $lookup: {
-        from: Sale.collection.name,
-        localField: "_id",
-        foreignField: "customer.customerId",
-        pipeline: [
-          { $match: { status: "COMPLETED" } },
-          {
-            $group: {
-              _id: null,
-              orders: { $sum: 1 },
-              totalSpent: { $sum: "$total" },
-              lastPurchase: { $max: "$createdAt" },
-              monthSales: {
-                $sum: {
-                  $cond: [
-                    {
-                      $and: [
-                        { $gte: ["$createdAt", month.$gte] },
-                        { $lt: ["$createdAt", month.$lt] },
-                      ],
-                    },
-                    "$total",
-                    0,
-                  ],
-                },
-              },
-            },
-          },
-        ],
-        as: "activity",
-      },
-    },
-    { $set: { activity: { $arrayElemAt: ["$activity", 0] } } },
-    {
-      $set: {
-        orders: { $ifNull: ["$activity.orders", 0] },
-        totalSpent: { $round: [{ $ifNull: ["$activity.totalSpent", 0] }, 2] },
-        lastPurchase: { $ifNull: ["$activity.lastPurchase", null] },
-        monthSales: { $ifNull: ["$activity.monthSales", 0] },
-      },
-    },
-    {
-      $set: {
-        averageOrder: {
-          $cond: [
-            { $gt: ["$orders", 0] },
-            { $divide: ["$totalSpent", "$orders"] },
-            0,
-          ],
-        },
-      },
-    },
-    { $unset: "activity" },
-    {
-      $facet: {
-        items: [
-          { $match: query },
-          { $sort: sortOrder },
-          { $skip: skip },
-          { $limit: limit },
-        ],
-        count: [{ $match: query }, { $count: "total" }],
-        summary: [
-          {
-            $group: {
-              _id: null,
-              totalCustomers: { $sum: 1 },
-              returningCustomers: {
-                $sum: { $cond: [{ $gt: ["$orders", 1] }, 1, 0] },
-              },
-              newCustomers: {
-                $sum: {
-                  $cond: [
-                    {
-                      $and: [
-                        { $gte: ["$createdAt", month.$gte] },
-                        { $lt: ["$createdAt", month.$lt] },
-                      ],
-                    },
-                    1,
-                    0,
-                  ],
-                },
-              },
-              customerSales: { $sum: "$monthSales" },
-            },
-          },
-        ],
-      },
-    },
-  ]).collation({ locale: "en", strength: 2 });
-  const total = data.count[0]?.total || 0;
+  const sortOrder = sql.unsafe(Object.hasOwn(customerSorts, sortKey) ? customerSorts[sortKey] : customerSorts.newest);
+  const [items, [{ total }], [summary]] = await Promise.all([
+    sql`${stats} select * from stats ${where} order by ${sortOrder} offset ${skip} limit ${limit}`,
+    sql`${stats} select count(*) as total from stats ${where}`,
+    sql`${stats} select
+        count(*) as total_customers,
+        count(*) filter (where orders > 1) as returning_customers,
+        count(*) filter (where created_at >= ${month.$gte} and created_at < ${month.$lt}) as new_customers,
+        coalesce(sum(month_sales), 0) as customer_sales
+      from stats`,
+  ]);
   return ok({
-    items: data.items,
+    items: items.map((item) => ({ ...item, lastPurchase: item.lastPurchase ?? null })),
     total,
     page,
     pages: Math.ceil(total / limit),
@@ -217,7 +126,7 @@ export async function customers(request, recordId) {
       returningCustomers: 0,
       newCustomers: 0,
       customerSales: 0,
-      ...data.summary[0],
+      ...summary,
     },
     summaryPeriod: { from: today.slice(0, 7) + "-01", to: today },
   });

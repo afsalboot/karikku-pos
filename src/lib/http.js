@@ -2,13 +2,15 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { fail } from "./auth.js";
 import { COOKIE } from "./jwt.js";
+import { DB_UNAVAILABLE_CODES } from "./db.js";
+import { withRequestTiming, timedSync } from "./request-timing.js";
 export const ok = (data, message = "Success", status = 200) =>
-  NextResponse.json(
+  timedSync("serialize", () => NextResponse.json(
     { success: true, message, data },
     { status, headers: { "Cache-Control": "no-store" } },
-  );
+  ));
 export function endpoint(handler, { multipart = false } = {}) {
-  return async (request, context) => {
+  return withRequestTiming(async (request, context) => {
     try {
       if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
         if (request.headers.get("origin") !== new URL(request.url).origin)
@@ -41,12 +43,17 @@ export function endpoint(handler, { multipart = false } = {}) {
         status = 400;
         message = "Invalid JSON";
       }
-      if (error.code === 11000) {
+      if (DB_UNAVAILABLE_CODES.has(error.code)) {
+        status = 503;
+        message = "Database is unavailable. Check the database connection.";
+      }
+      // Postgres unique_violation.
+      if (error.code === "23505") {
         status = 409;
         message =
           "A record with those details already exists. Refresh and try again.";
       }
-      if (status === 500)
+      if (status >= 500)
         console.error("API failure", error.name, error.code || "internal");
       const response = NextResponse.json(
         { success: false, message },
@@ -55,21 +62,21 @@ export function endpoint(handler, { multipart = false } = {}) {
       if (status === 401) response.cookies.delete(COOKIE);
       return response;
     }
-  };
+  });
 }
 export async function body(request) {
   const raw = await request.text();
   if (raw.length > 400000) fail(413, "Request is too large");
   return JSON.parse(raw);
 }
-export function pagination(url) {
+export function pagination(url, maxLimit = 100) {
   const page = Math.max(
     1,
     Math.min(100000, Number(url.searchParams.get("page")) || 1),
   );
   const limit = Math.max(
     1,
-    Math.min(100, Number(url.searchParams.get("limit")) || 20),
+    Math.min(maxLimit, Number(url.searchParams.get("limit")) || 20),
   );
   return {
     page: Math.floor(page),

@@ -1,5 +1,4 @@
-import { MongoMemoryReplSet } from "mongodb-memory-server";
-import mongoose from "mongoose";
+import { startTestDatabase, insertRows } from "./test-db.mjs";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -7,7 +6,6 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { chromium, expect } from "@playwright/test";
-import User from "../src/models/User.js";
 
 const base = "http://localhost:3117";
 let repl, browser;
@@ -27,9 +25,8 @@ async function start(port, uri, extra = {}) {
     {
       env: {
         ...process.env,
-        NEXT_DIST_DIR: ".next-production-pages",
-        MONGODB_URI: uri,
-        MONGODB_DB_NAME: "page_audit_test",
+        NEXT_DIST_DIR: process.env.NEXT_DIST_DIR || ".next-production-pages",
+        DATABASE_URL: uri,
         JWT_SECRET: secret,
         NODE_ENV: "production",
         MAINTENANCE_MODE: "false",
@@ -76,13 +73,10 @@ async function cookieContext(cookie) {
   return context;
 }
 try {
-  repl = await MongoMemoryReplSet.create({
-    binary: { downloadDir: join(process.cwd(), ".cache", "mongodb") },
-    replSet: { count: 1 },
-  });
-  const uri = repl.getUri("page_audit_test");
-  await mongoose.connect(uri, { dbName: "page_audit_test" });
-  await User.create([
+  repl = await startTestDatabase();
+  const { sql } = repl;
+  const uri = repl.url;
+  await insertRows(sql, "users", [
     {
       name: "Audit Admin",
       username: "auditadmin",
@@ -228,6 +222,16 @@ try {
   await expect(page).toHaveURL(`${base}/dashboard`);
   const cashierContext = await cookieContext(cashierCookie);
   const cashierPage = await cashierContext.newPage();
+  for (const path of ["/dashboard", "/reports"]) {
+    await cashierPage.goto(`${base}${path}`);
+    await expect(cashierPage.getByRole("heading", { name: "Access not available" })).toBeVisible();
+    check(true, `Dedicated ${path} route retains cashier permission enforcement`);
+  }
+  for (const path of ["/pos", "/sales"]) {
+    await cashierPage.goto(`${base}${path}`);
+    await expect(cashierPage).toHaveURL(`${base}${path}`);
+    check(true, `Dedicated ${path} route remains available to cashiers`);
+  }
   await cashierPage.goto(`${base}/users`);
   await expect(
     cashierPage.getByRole("heading", { name: "Access not available" }),
@@ -236,10 +240,7 @@ try {
   await expect(cashierPage).toHaveURL(`${base}/pos`);
   check(true, "Cashier permission page returns to permitted workspace");
   await cashierContext.close();
-  await User.updateOne(
-    { username: "auditcashier" },
-    { $inc: { tokenVersion: 1 } },
-  );
+  await sql`update pos.users set token_version = token_version + 1 where username = 'auditcashier'`;
   const revokedContext = await cookieContext(cashierCookie);
   const revokedPage = await revokedContext.newPage();
   // Trigger a real protected navigation after revocation.
@@ -396,7 +397,7 @@ try {
     errorPage.getByRole("heading", { name: "Unable to load this page" }),
   ).toBeVisible();
   check(
-    !(await errorPage.locator("body").innerText()).includes("MONGODB_URI"),
+    !(await errorPage.locator("body").innerText()).includes("DATABASE_URL"),
     "Server error page hides setup details",
   );
   await errorPage
@@ -422,6 +423,5 @@ try {
 } finally {
   await browser?.close();
   for (const server of servers) server.kill();
-  await mongoose.disconnect();
   await repl?.stop();
 }

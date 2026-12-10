@@ -44,7 +44,7 @@ export default function DashboardWorkspace() {
   const [range, setRange] = useState(() => periodRange("today"));
   const result = useData(`/dashboard?${new URLSearchParams(range)}`);
   const previous = useData(
-    `/reports?${new URLSearchParams(previousRange(range))}`,
+    `/reports?view=summary&${new URLSearchParams(previousRange(range))}`,
   );
   const today = period === "today";
   function onPeriod(value) {

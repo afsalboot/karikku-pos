@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import mongoose from "mongoose";
 import { productBulkSchema } from "../src/lib/validation.js";
 test("bulk product actions reject empty, duplicate, excessive and unsafe changes", () => {
   const ids = ["1234567890abcdef12345678"];
@@ -34,7 +33,7 @@ test("birthday windows follow IST including the midnight and year boundaries",()
   assert.equal(birthdayEligible(customer,{availability:"WEEK"},new Date("2026-09-22T06:00:00Z")),false);
 });
 test("loyalty configuration rejects invalid rates and periods without losing disabled configuration",async()=>{
-  const {defaults}=await import("../src/models/Setting.js");
+  const {defaults}=await import("../src/lib/settings-defaults.js");
   assert.equal(loyaltySettingsSchema.safeParse(defaults.loyalty).success,true);
   assert.equal(loyaltySettingsSchema.safeParse({...defaults.loyalty,wallet:{...defaults.loyalty.wallet,cashbackPercentage:101}}).success,false);
   assert.equal(loyaltySettingsSchema.safeParse({...defaults.loyalty,visit:{...defaults.loyalty.visit,periodDays:0}}).success,false);
@@ -46,8 +45,8 @@ test("drawer denominations retain paise and negative balances require review", (
   assert.equal(denominationTotal({500: 5, 200: 3, 100: 4, 50: 2, 20: 3, 10: 4, coins: 0.25}), 3700.25);
   assert.equal(reconciliationState({expectedCash: -100, difference: 100}), "NEEDS_REVIEW");
   assert.equal(reconciliationState({expectedCash: 100, difference: 0}), "BALANCED");
-  assert.deepEqual(historyFilter(new URLSearchParams({balance: "review"})).expectedCash, {$lt: 0});
-  assert.deepEqual(historyFilter(new URLSearchParams({balance: "over"})).expectedCash, {$gte: 0});
+  assert.equal(historyFilter(new URLSearchParams({balance: "review"})).balance, "review");
+  assert.equal(historyFilter(new URLSearchParams({balance: "unknown"})).balance, undefined);
 });
 test("cash reconciliation rejects invalid counts and calculates exact paise differences", () => {
   for (const value of ["", "-1", "NaN", "Infinity", "1e2", "1.001", "1000001"]) assert.equal(validCash(value), false);
@@ -63,40 +62,8 @@ test("cash reconciliation rejects invalid counts and calculates exact paise diff
 });
 test("closed-session filters combine dates, status and escaped literal search", () => {
   const filter = historyFilter(new URLSearchParams({from: "2026-09-01", to: "2026-09-14", balance: "short", search: "Admin.*"}));
-  assert.deepEqual(filter.businessDate, {$gte:"2026-09-01", $lte:"2026-09-14"});
-  assert.deepEqual(filter.difference, {$lt:0});
-  assert.equal(filter.$or[0]["openedBy.name"].$regex, "Admin\\.\\*");
+  assert.deepEqual(filter, {from:"2026-09-01", to:"2026-09-14", balance:"short", search:"Admin.*"});
   assert.throws(()=>historyFilter(new URLSearchParams({from:"2026-09-14",to:"2026-09-01"})));
-});
-test("cached Sale schema accepts split snapshots after hot reload", async () => {
-  const cached = mongoose.model(
-    "Sale",
-    new mongoose.Schema(
-      {
-        paymentMethod: { type: String, enum: ["Cash", "UPI", "Card", "Other"] },
-      },
-      { strict: "throw" },
-    ),
-  );
-  try {
-    const { default: Sale } = await import("../src/models/Sale.js");
-    assert.equal(Sale, cached);
-    const sale = new Sale({
-      paymentMethod: "Split",
-      payments: [
-        { method: "Cash", amount: 100 },
-        { method: "UPI", amount: 200 },
-      ],
-      cashReceived: 500,
-      changeGiven: 400,
-    });
-    await assert.doesNotReject(sale.validate());
-    assert.equal(sale.toObject().changeGiven, 400);
-    assert.equal(sale.payments.length, 2);
-    await assert.doesNotReject(new Sale({ paymentMethod: "Other" }).validate());
-  } finally {
-    mongoose.deleteModel("Sale");
-  }
 });
 test("cash tender stores applied amount and computes change in paise", () => {
   const result = normalizePayment(
@@ -173,32 +140,6 @@ test("new payments reject Other while historical receipts retain their payment m
   assert.deepEqual(salePayments({ paymentMethod: "Other", total: 100 }), [
     { method: "Other", amount: 100 },
   ]);
-});
-test("cached Product models accept availability after hot reload and retain strict validation", async () => {
-  const cached = mongoose.model(
-    "Product",
-    new mongoose.Schema({ name: String, active: Boolean }, { strict: "throw" }),
-  );
-  const cast = (Model, update) =>
-    Model.findByIdAndUpdate("6aa45d70edc63c6d3f707cbc", update)._castUpdate(
-      update,
-    );
-  try {
-    assert.throws(() => cast(cached, { available: false }), {
-      name: "StrictModeError",
-    });
-    const { default: Product } = await import("../src/models/Product.js");
-    assert.equal(Product, cached);
-    assert.deepEqual(cast(Product, { available: false }), {
-      $set: { available: false },
-    });
-    assert.equal(new Product({ name: "Juice" }).available, true);
-    assert.throws(() => cast(Product, { unknownField: true }), {
-      name: "StrictModeError",
-    });
-  } finally {
-    mongoose.deleteModel("Product");
-  }
 });
 import { salesRange } from "../src/components/sales/history-utils.js";
 import { duplicateItems } from "../src/lib/duplicate-sale.js";

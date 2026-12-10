@@ -1,25 +1,20 @@
 // Isolated authenticated browser verification. Never connects to the project database.
-import { MongoMemoryReplSet } from "mongodb-memory-server";
-import mongoose from "mongoose";
+import { startTestDatabase, insertRows } from "./test-db.mjs";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { chromium, expect } from "@playwright/test";
-import User from "../src/models/User.js";
 import { businessDate } from "../src/lib/dates.js";
 
 const base = "http://localhost:3107";
 const password = randomBytes(6).toString("hex");
 let repl, server, browser;
 try {
-  repl = await MongoMemoryReplSet.create({
-    binary: { downloadDir: `${process.cwd()}/.cache/mongodb` },
-    replSet: { count: 1 },
-  });
-  const uri = repl.getUri("expense_ui_test");
-  await mongoose.connect(uri);
-  await User.create({
+  repl = await startTestDatabase();
+  const { sql } = repl;
+  const uri = repl.url;
+  await insertRows(sql, "users", {
     name: "Expense Test Admin",
     username: "expensetest",
     passwordHash: await bcrypt.hash(password, 10),
@@ -34,8 +29,7 @@ try {
       env: {
         ...process.env,
         NEXT_DIST_DIR: ".cache/expenses-build",
-        MONGODB_URI: uri,
-        MONGODB_DB_NAME: "expense_ui_test",
+        DATABASE_URL: uri,
         JWT_SECRET: randomBytes(48).toString("hex"),
         NODE_ENV: "production",
       },
@@ -65,7 +59,8 @@ try {
   await page.getByLabel("Username", { exact: true }).fill("expensetest");
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL("**/dashboard");
+  // Sign-in returns to the protected page that redirected to login.
+  await page.waitForURL("**/expenses");
   async function call(path, body) {
     const response = await page.request.post(`${base}/api${path}`, {
       headers: { Origin: base },
@@ -201,6 +196,5 @@ try {
 } finally {
   await browser?.close();
   server?.kill();
-  await mongoose.disconnect();
   await repl?.stop();
 }

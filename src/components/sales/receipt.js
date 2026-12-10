@@ -89,7 +89,9 @@ export function Receipt({ sale, contentRef, loyaltyEnabled = false }) {
       <hr />
       <footer>{sale.business.footer && !/^Thank you[.!]?\s*Visit again[.!]?$/i.test(sale.business.footer.trim())
         ? <span>{sale.business.footer}</span>
-        : <><strong>Thank you!</strong><span>Visit again</span></>}</footer>
+        : <><strong>Thank you!</strong><span>Visit again</span></>}
+        <div className="receipt-cut-space" aria-hidden="true"><span className="receipt-end-mark" /></div>
+      </footer>
     </article>
   );
 }

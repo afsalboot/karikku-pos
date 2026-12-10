@@ -3,6 +3,8 @@ const referenceCache = new Map();
 const inFlightReferenceRequests = new Map();
 const REFERENCE_CACHE_MS = 15000;
 let cacheGeneration = 0;
+// Catalog publication must not overwrite changes made during an in-flight read.
+export const mutationVersion = () => cacheGeneration;
 function invalidateReferences() {
   cacheGeneration++;
   referenceCache.clear();

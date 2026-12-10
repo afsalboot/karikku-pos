@@ -2481,7 +2481,7 @@ a {
 .receipt {
   background: white;
   margin: auto;
-  padding: 3mm;
+  padding: 0 3mm;
   font-family: Arial, sans-serif;
   font-size: 12px;
   color: black;
@@ -2576,7 +2576,7 @@ a {
 .receipt .receipt-header + hr { border-top-style: solid; margin: 5px 0; }
 .receipt .receipt-number { font-size: 12px; margin: 4px 0; }
 .receipt .receipt-date { display: grid; grid-template-columns: 36px 1fr; font-size: 10px; }
-.receipt .receipt-columns { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 7px; background: #f0f0f0; border-top: 1px dashed #777; border-bottom: 0; margin: 6px 0 0; padding: 5px 0; font-size: 10px; }
+.receipt .receipt-columns { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 7px; background: #f0f0f0; border-top: 2px solid #000; border-bottom: 2px solid #000; margin: 6px 0 0; padding: 5px 0; font-size: 10px; }
 .receipt .receipt-columns > :first-child { text-align: center; }
 .receipt .receipt-columns > :last-child { text-align: right; }
 .receipt .receipt-item { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 7px; padding: 4px 0; }
@@ -2589,12 +2589,14 @@ a {
 .receipt .receipt-item + hr { border-top-style: solid; margin: 0 0 4px; }
 .receipt .receipt-total { font-size: 11px; }
 .receipt .receipt-total > span:first-child { font-weight: 700; }
-.receipt .receipt-total.grand { font-size: 19px; margin: 4px 0; padding: 4px 0; gap: 5px; }
+.receipt .receipt-total.grand { border-top: 2px solid #000; border-bottom: 3px solid #000; font-size: 19px; margin: 4px 0; padding: 4px 0; gap: 5px; }
 .receipt .receipt-total.grand strong:last-child { white-space: nowrap; }
 .receipt .receipt-section-heading { font-size: 12px; letter-spacing: 0; margin-bottom: 2px; }
 .receipt .receipt-payment-row { margin: 1px 0; font-size: 10px; }
 .receipt footer strong { display: block; font-family: "Segoe Script", "Brush Script MT", cursive; font-size: 21px; font-style: italic; line-height: 1.25; }
 .receipt footer span { display: block; font-size: 12px; }
+.receipt footer .receipt-cut-space { display: flex; align-items: flex-end; justify-content: center; height: 10mm; min-height: 10mm; break-inside: avoid; }
+.receipt footer .receipt-end-mark { display: block; width: 4mm; border-bottom: 0.25mm solid #000; }
 .receipt[style*="58mm"] .receipt-address { font-size: 8px; }
 .receipt[style*="58mm"] .receipt-total.grand { font-size: 17px; }
 .receipt[style*="58mm"] .receipt-columns, .receipt[style*="58mm"] .receipt-item { grid-template-columns: 19px minmax(0, 1fr) auto; gap: 4px; }
