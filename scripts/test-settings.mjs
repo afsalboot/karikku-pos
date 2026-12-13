@@ -236,6 +236,12 @@ try {
   await page.getByRole("button",{name:"GPay / UPI",exact:true}).click();
   await page.getByText("Pay to shop@upi",{exact:true}).waitFor();
   check(await page.getByRole("img",{name:/^UPI QR code for ₹/}).isVisible()&&await page.getByText("Waiting for payment",{exact:true}).isVisible(),"UPI ID shows a scannable QR and waiting state at checkout");
+  await page.getByRole("button",{name:/^Show larger QR code for ₹/}).click();
+  const zoom=page.getByRole("dialog",{name:"Scan to pay"});await zoom.waitFor();
+  const zoomBox=await zoom.getByRole("img",{name:/^UPI QR code for ₹/}).boundingBox();
+  check(zoomBox.width>=300&&await zoom.getByText("shop@upi",{exact:true}).isVisible(),"Tap to enlarge shows a large QR with the UPI ID");
+  await page.keyboard.press("Escape");await zoom.waitFor({state:"hidden"});
+  check(await page.getByRole("button",{name:/Complete sale/}).isVisible(),"Closing the enlarged QR returns to checkout");
   await page.getByRole("button",{name:/Complete sale/}).click();await page.getByText("Sale completed successfully",{exact:true}).waitFor();
   check(await page.getByRole("heading",{name:"Sale complete"}).count()===0,"Success modal setting is respected");
   await page.goto(base+"/settings");await page.getByRole("navigation",{name:"Settings sections"}).getByRole("button",{name:"Printing",exact:true}).click();

@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { qrMatrix, qrPath, upiLink } from "@/lib/qr";
-import { Banknote, Smartphone, CreditCard, Split, X } from "lucide-react";
+import { Banknote, Smartphone, CreditCard, Split, X, Maximize2 } from "lucide-react";
 import { cents, money } from "@/lib/calculations";
 import { normalizePayment, saleMethods, paymentLabel } from "@/lib/payments";
 import { formatCurrency as currency } from "@/lib/client";
@@ -334,24 +334,82 @@ export default function CheckoutPayment({ draft: d, total }) {
 // UPI: a scannable QR for the exact amount, a gentle waiting ring and a
 // reminder to check the shop's UPI app. Payment is never detected
 // automatically; the cashier confirms it with the Complete button.
+function QrImage({ qr, amount, className }) {
+  return (
+    <svg viewBox={`0 0 ${qr.size} ${qr.size}`} className={cx("block bg-white", className)} role="img" aria-label={`UPI QR code for ${currency(amount)}`} shapeRendering="crispEdges">
+      <path d={qr.d} fill="#000" />
+    </svg>
+  );
+}
+
+// The enlarged QR: a white card over the dimmed checkout, sized to the
+// screen so a customer can scan it from across the counter. White in both
+// themes, because scanners need dark modules on a light background.
+function QrZoom({ qr, upiId, name, amount, onClose }) {
+  const dialog = useRef(null);
+  useEffect(() => {
+    const element = dialog.current;
+    const previous = document.activeElement;
+    element.showModal();
+    return () => {
+      if (element.open) element.close();
+      previous?.focus();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      aria-label="Scan to pay"
+      className="checkout-upi-zoom m-auto overflow-visible bg-transparent p-0 animate-pop-in"
+      // React passes cancel and click up its component tree; stop them here
+      // so Escape or a backdrop tap does not also close the checkout dialog.
+      onCancel={(event) => { event.preventDefault(); event.stopPropagation(); onClose(); }}
+      onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}
+    >
+      <div className="relative flex w-[min(92vw,440px,calc(100dvh-180px))] min-w-[280px] flex-col items-center gap-2 rounded-[26px] bg-white px-6 pb-6 pt-7 text-center text-[#14211A]">
+        <strong className="font-display text-[40px] font-bold leading-none tabular-nums">{currency(amount)}</strong>
+        {name && <span className="text-[16px] text-[#55655C]">{name}</span>}
+        <QrImage qr={qr} amount={amount} className="mt-2 aspect-square w-full" />
+        <span className="mt-1 break-all text-[17px] font-semibold">{upiId}</span>
+        <span className="text-[14px] text-[#55655C]">Scan with GPay, PhonePe, Paytm or any UPI app</span>
+      </div>
+      <button
+        type="button"
+        autoFocus
+        className="absolute -top-16 right-0 grid size-14 place-items-center rounded-full bg-black/60 text-white backdrop-blur-sm hover:bg-black/75 max-sm:-top-[68px]"
+        aria-label="Close enlarged QR"
+        onClick={onClose}
+      >
+        <X size={26} />
+      </button>
+    </dialog>
+  );
+}
+
 function UpiPayment({ upiId, name, amount }) {
   const qr = useMemo(() => (upiId && amount > 0 ? qrPath(qrMatrix(upiLink({ upiId, name, amount })).grid) : null), [upiId, name, amount]);
+  const [zoom, setZoom] = useState(false);
   return (
     <div className={cx("checkout-upi", panel, "items-center gap-2.5 py-5 text-center")}>
       {qr ? (
         <>
-          <div className="relative p-1.5">
-            <span className="pointer-events-none absolute inset-0 rounded-[18px] border-[3px] border-accent animate-qr-wait motion-reduce:animate-none" aria-hidden="true" />
-            <svg
-              viewBox={`0 0 ${qr.size} ${qr.size}`}
-              className="block size-[200px] rounded-[14px] bg-white max-sm:size-[184px]"
-              role="img"
-              aria-label={`UPI QR code for ${currency(amount)}`}
-              shapeRendering="crispEdges"
-            >
-              <path d={qr.d} fill="#000" />
-            </svg>
-          </div>
+          <button
+            type="button"
+            className="group flex flex-col items-center gap-1.5 rounded-[20px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            aria-label={`Show larger QR code for ${currency(amount)}`}
+            aria-haspopup="dialog"
+            onClick={() => setZoom(true)}
+          >
+            <span className="relative block p-1.5">
+              <span className="pointer-events-none absolute inset-0 rounded-[18px] border-[3px] border-accent animate-qr-wait motion-reduce:animate-none" aria-hidden="true" />
+              <QrImage qr={qr} amount={amount} className="size-[200px] rounded-[14px] transition-transform group-active:scale-[.98] max-sm:size-[184px]" />
+            </span>
+            <span className="inline-flex min-h-8 items-center gap-1.5 text-[13px] font-semibold text-brand-fg" aria-hidden="true">
+              <Maximize2 size={15} />
+              Tap to enlarge
+            </span>
+          </button>
+          {zoom && <QrZoom qr={qr} upiId={upiId} name={name} amount={amount} onClose={() => setZoom(false)} />}
           <strong className="text-[15px]">Scan with any UPI app</strong>
           <span className="break-all text-[13px] text-fg-2">Pay to {upiId}</span>
           <b className="font-display text-[28px] font-bold leading-none tabular-nums text-fg">{currency(amount)}</b>
