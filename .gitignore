@@ -53,3 +53,6 @@ capacitor/www/server.js
 
 # tablet emulator login profile
 /.emulator-profile/
+
+# supabase cli
+/supabase/.temp/
