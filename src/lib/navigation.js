@@ -12,6 +12,13 @@ const sections = new Set([
   "account",
 ]);
 
+// True when the first segment of a path is a page of the signed-in
+// workspace. Anything else (such as the removed /help) is a 404.
+export function isWorkspacePath(pathname) {
+  const first = String(pathname || "").split("/")[1] || "";
+  return sections.has(first) || first === "forbidden";
+}
+
 // Keep only known read-only destinations. Never carry action queries or user data.
 export function safeReturnPath(value, fallback = "/pos") {
   if (

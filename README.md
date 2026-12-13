@@ -57,6 +57,40 @@ npm start
 
 Serve production over HTTPS so secure authentication cookies work. Configure the reverse proxy to preserve the public origin. Set secrets in the deployment's environment, and arrange database backups and restore checks before use with real payments.
 
+## Android app
+
+`android/` is a [Capacitor](https://capacitorjs.com/docs) app that opens the running POS server in a native window. The app renders on the server (API routes, cookie sign-in), so the Android app needs that server reachable. It does not bundle a copy of the site.
+
+Requirements: Android Studio (its bundled JDK and the Android SDK).
+
+```powershell
+# Local development: the emulator or USB phone reaches `npm run dev` through adb.
+adb reverse tcp:3000 tcp:3000
+npm run app:sync              # loads http://localhost:3000
+npm run app:run               # build, install and launch on a device or emulator
+
+# A real shop: point the app at the HTTPS address, then build in Android Studio.
+$env:CAP_SERVER_URL = "https://pos.example.com"
+npm run app:sync
+npm run app:open              # Build > Generate Signed App Bundle / APK
+```
+
+Re-run `app:sync` whenever the server address or a plugin changes. Web changes need no new app build, because the app loads the live site. To change the icon or splash, edit `capacitor/make-assets.cjs` (it draws them from `public/logo.png`), then run `node capacitor/make-assets.cjs` and `npm run app:assets`.
+
+What the app adds, in `src/components/native/native-bridge.jsx` (inactive in normal browsers):
+- **Back button:** closes the open dialog, sheet, menu or drawer; otherwise goes back; on New sale, Dashboard and Sign-in it minimises the app so an unfinished sale stays in memory.
+- **Printing:** receipts and Reports go to Android's print service. A thermal printer needs its maker's Android print plugin, and physical printing has not been tested yet.
+- **Downloads:** CSV exports, the report CSV and backups open the share sheet (save to Files or Drive, or send).
+- **Other plugins:**
+  - status bar matched to the screen,
+  - splash screen,
+  - a light vibration when adding to the cart,
+  - external links in an in-app browser,
+  - the cart bar hidden while the keyboard is open.
+- **No connection:** `capacitor/www/error.html` is shown when the server can't be reached.
+
+Known limits: Google blocks its sign-in inside embedded WebViews, so connect Google Drive backups from a browser. iOS needs a Mac with Xcode (`npx cap add ios`).
+
 ## Features
 
 - HTTP-only JWT login/logout, database-checked sessions, ADMIN/CASHIER permissions, password hashing, failed-login limits, session revocation, and last-administrator protection.

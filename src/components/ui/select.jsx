@@ -2,6 +2,7 @@
 import { useCallback, useId, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import PickerPanel from "./picker-panel";
+import { control, cx } from "./kit";
 
 export default function Select({ children, className = "", onChange, ...props }) {
   const id = useId();
@@ -40,12 +41,12 @@ export default function Select({ children, className = "", onChange, ...props })
       e.preventDefault(); const index = options.findIndex(o => !o.disabled && o.label.toLowerCase().startsWith(e.key.toLowerCase())); if (index >= 0) setActive(index);
     }
   }
-  return <span className={`picker-select ${className}`}>
-    <select {...props} className={className} aria-expanded={Boolean(anchor)} aria-controls={anchor ? id : undefined} aria-activedescendant={anchor ? `${id}-${active}` : undefined} onChange={e => { onChange?.(e); close(); }} onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.focus(); if (anchor) close(); else open(e.currentTarget); }} onMouseDown={e => e.preventDefault()} onClick={e => e.preventDefault()} onKeyDown={keys}>{children}</select>
-    <ChevronDown size={14} className="picker-chevron" aria-hidden="true" />
-    {anchor && <PickerPanel anchor={anchor} onClose={close} id={`${id}-panel`} className="select-panel" label="Choose an option">
-      {options.length > 8 && <div className="picker-search"><Search size={15} aria-hidden="true"/><input aria-label="Search options" placeholder="Search options…" value={query} onChange={e => { setQuery(e.target.value); setActive(0); }} onKeyDown={keys}/></div>}
-      <div role="listbox" id={id} aria-label={props["aria-label"] || "Options"} className="picker-options" onKeyDown={keys}>{shown.length ? shown.map((o, i) => <div key={`${o.value}-${i}`} id={`${id}-${i}`} role="option" aria-selected={o.selected} aria-disabled={Boolean(o.disabled)} className={`picker-option ${active === i ? "is-active" : ""}`} onPointerMove={() => setActive(i)} onPointerDown={e => e.preventDefault()} onClick={() => choose(o)}><span>{o.label}</span>{o.selected && <Check size={15} aria-hidden="true"/>}</div>) : <p className="picker-empty">No matching options</p>}</div>
+  return <span className={cx("picker-select relative inline-block min-w-0 max-w-full align-middle has-disabled:opacity-60", className)}>
+    <select {...props} className={cx(control, "cursor-pointer appearance-none pr-10 font-medium aria-expanded:border-brand aria-expanded:shadow-[inset_0_0_0_1px_var(--k-brand),var(--shadow-ring)]")} aria-expanded={Boolean(anchor)} aria-controls={anchor ? id : undefined} aria-activedescendant={anchor ? `${id}-${active}` : undefined} onChange={e => { onChange?.(e); close(); }} onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.focus(); if (anchor) close(); else open(e.currentTarget); }} onMouseDown={e => e.preventDefault()} onClick={e => e.preventDefault()} onKeyDown={keys}>{children}</select>
+    <ChevronDown size={16} className={cx("pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 transition-transform duration-150", anchor ? "rotate-180 text-brand" : "text-fg-2")} aria-hidden="true" />
+    {anchor && <PickerPanel anchor={anchor} onClose={close} id={`${id}-panel`} className="select-panel" label={props["aria-label"] ? `Choose ${props["aria-label"].toLowerCase()}` : "Choose an option"}>
+      {options.length > 8 && <div className="mb-1.5 flex min-h-11 items-center gap-2 rounded-[10px] bg-bg px-3 text-fg-2"><Search size={16} aria-hidden="true"/><input className="min-h-11 w-full min-w-0 border-0 bg-transparent text-[16px] text-fg outline-none" aria-label="Search options" placeholder="Search options" value={query} onChange={e => { setQuery(e.target.value); setActive(0); }} onKeyDown={keys}/></div>}
+      <div role="listbox" id={id} aria-label={props["aria-label"] || "Options"} className="max-md:pb-1 md:max-h-72 md:overflow-y-auto" onKeyDown={keys}>{shown.length ? shown.map((o, i) => <div key={`${o.value}-${i}`} id={`${id}-${i}`} role="option" aria-selected={o.selected} aria-disabled={Boolean(o.disabled)} className={cx("flex min-h-13 cursor-pointer items-center justify-between gap-3 rounded-[10px] px-3 py-1.5 leading-snug text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-selected:bg-brand-soft aria-selected:font-semibold md:min-h-12", active === i && !o.selected ? "bg-surface-3" : "")} onPointerMove={() => setActive(i)} onPointerDown={e => e.preventDefault()} onClick={() => choose(o)}><span className="min-w-0 break-words">{o.label}</span>{o.selected && <Check size={18} className="shrink-0 text-brand" aria-hidden="true"/>}</div>) : <p className="px-3 py-4 text-fg-2">No matching options</p>}</div>
     </PickerPanel>}
   </span>;
 }

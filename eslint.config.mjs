@@ -11,6 +11,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Isolated test builds and native build output.
+    ".cache/**",
+    "android/**/build/**",
+    "ios/**/build/**",
   ]),
 ]);
 

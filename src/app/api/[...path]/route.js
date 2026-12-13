@@ -40,7 +40,7 @@ const dispatch = endpoint(async (request, context) => {
   };
   if (!resources[resource]) fail(404, "Endpoint not found");
   const collectionMethods = {
-    customers: ["GET"],
+    customers: ["GET", "POST"],
     products: ["GET", "POST"],
     categories: ["GET", "POST"],
     "expense-categories": ["GET", "POST"],

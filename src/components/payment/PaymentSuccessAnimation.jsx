@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { useAnimate, useReducedMotion } from "framer-motion";
 import ThermalPrinter from "./ThermalPrinter";
 import AnimatedReceipt from "./AnimatedReceipt";
-import "./payment-success.css";
 
 export default function PaymentSuccessAnimation({ children, transactionId }) {
   const [scope, animate] = useAnimate();
@@ -30,8 +29,8 @@ export default function PaymentSuccessAnimation({ children, transactionId }) {
     void printOnce();
     return () => { cancelled = true; control?.stop(); };
   }, [animate, scope, reduced, transactionId]);
-  return <section ref={scope} className="thermal-printer" data-state={reduced ? "completed" : phase} aria-label={`Receipt for ${transactionId}`}>
-    <div className="thermal-stage"><ThermalPrinter/><AnimatedReceipt>{children}</AnimatedReceipt></div>
+  return <section ref={scope} className="thermal-printer group/printer mx-auto h-full max-h-[780px] w-[min(100%,348px)] print:hidden" data-state={reduced ? "completed" : phase} aria-label={`Receipt for ${transactionId}`}>
+    <div className="thermal-stage relative h-full pt-2"><ThermalPrinter/><AnimatedReceipt>{children}</AnimatedReceipt></div>
     <span className="sr-only" role="status">{phase === "completed" || reduced ? "Receipt ready" : "Printing receipt"}</span>
   </section>;
 }

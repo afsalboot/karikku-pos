@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Eye, Pencil, Copy, Power, CheckCircle2 } from "lucide-react";
+import { floatingMenu, menuItem } from "@/components/ui/kit";
 export default function ProductActions({
   menu,
   onClose,
@@ -43,11 +44,11 @@ export default function ProductActions({
   }, [menu, onClose]);
   const p = menu.product;
   const actions = [
-    ["View Product", Eye, () => onView(p)],
-    ["Edit Product", Pencil, () => onEdit(p)],
-    ["Duplicate Product", Copy, () => onDuplicate(p)],
+    ["View product", Eye, () => onView(p)],
+    ["Edit product", Pencil, () => onEdit(p)],
+    ["Duplicate product", Copy, () => onDuplicate(p)],
     [
-      p.available === false ? "Mark Available" : "Mark Sold Out",
+      p.available === false ? "Mark available" : "Mark sold out",
       CheckCircle2,
       () => onToggle(p, "available"),
     ],
@@ -57,7 +58,7 @@ export default function ProductActions({
     <div
       role="menu"
       aria-label="Product actions"
-      className="sales-action-menu"
+      className={floatingMenu}
       ref={ref}
       style={{
         top: Math.max(
@@ -74,6 +75,7 @@ export default function ProductActions({
         <button
           type="button"
           role="menuitem"
+          className={menuItem}
           key={label}
           onClick={() => {
             onClose();

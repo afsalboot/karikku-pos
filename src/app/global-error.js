@@ -1,16 +1,20 @@
 "use client";
 import "./globals.css";
-import "./production-states.css";
+import { themeScript } from "@/lib/theme";
 import PageState from "@/components/ui/page-state";
+import { btn } from "@/components/ui/kit";
 export default function GlobalError({ retry }) {
   return (
-    <html lang="en">
+    <html lang="en" data-theme="light" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body>
         <PageState
           code="Error"
           title="The application could not load"
           action={
-            <button className="button primary" onClick={retry}>
+            <button className={btn("primary")} onClick={retry}>
               Try again
             </button>
           }

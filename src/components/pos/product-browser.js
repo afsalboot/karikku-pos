@@ -1,9 +1,9 @@
-import ProductImage from "./product-image";
-import Link from "next/link";
+﻿import ProductImage from "./product-image";
 import { memo } from "react";
-import { Search, Plus, ShoppingBasket } from "lucide-react";
+import { Search } from "lucide-react";
 import { formatCurrency } from "@/lib/client";
 import { Notice, EmptyState, Pagination } from "@/components/ui/shared";
+import { btn } from "@/components/ui/kit";
 
 function ProductBrowser({
   products,
@@ -21,17 +21,19 @@ function ProductBrowser({
   const visible =
     products.data?.items.filter((product) => product.categoryId?.active) || [];
   return (
-    <section className="w-full min-w-0 max-w-full" aria-label="Product menu">
+    <section className="@container w-full min-w-0 max-w-full" aria-label="Product menu">
       <div className="relative">
         <Search
-          size={19}
-          className="pointer-events-none absolute left-4 top-3.5 text-[#6a756c]"
+          size={18}
+          className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-2"
           aria-hidden="true"
         />
         <input
-          className="h-12 w-full rounded-xl border border-[#e3e8e0] bg-white pl-12! pr-4 text-sm focus:border-[#3d704c]"
+          type="search"
+          suppressHydrationWarning
+          className="h-12 w-full rounded-control border border-line bg-surface pl-11 pr-4 text-[16px] text-fg transition-[border-color,box-shadow] duration-150 placeholder:text-fg-4 focus:border-brand focus:shadow-[inset_0_0_0_1px_var(--k-brand),var(--shadow-ring)] focus:outline-none md:h-11"
           aria-label="Search menu"
-          placeholder="Search products..."
+          placeholder="Search the menu"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -40,12 +42,12 @@ function ProductBrowser({
         />
       </div>
       <div
-        className="my-4 flex gap-2 overflow-x-auto pb-1"
+        className="-mx-1 my-3 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
         role="group"
         aria-label="Product categories"
       >
         {[
-          { _id: "", name: "All Products" },
+          { _id: "", name: "All" },
           { _id: "special", name: "Special" },
           ...(categories.data?.filter((item) => item.active) || []),
         ].map((item) => (
@@ -53,7 +55,7 @@ function ProductBrowser({
             key={item._id}
             type="button"
             aria-pressed={category === item._id}
-            className={`min-h-10 shrink-0 rounded-lg border px-4 text-xs font-medium transition-colors duration-150 ${category === item._id ? "border-[#93ad82] bg-[#eaf2e5] text-[#245b3a]" : "border-[#e3e8e0] bg-white text-[#6a756c] hover:border-[#93ad82]"}`}
+            className={`min-h-11 shrink-0 rounded-full border px-4 text-[13px] font-semibold transition-colors duration-150 ${category === item._id ? "border-fg bg-fg text-surface" : "border-line bg-surface text-fg hover:border-fg-3"}`}
             onClick={() => {
               setCategory(item._id);
               setPage(1);
@@ -64,7 +66,7 @@ function ProductBrowser({
         ))}
       </div>
       {categories.error && (
-        <p className="mb-3 text-xs text-red-800" role="alert">
+        <p className="mb-3 text-[13px] text-danger-ink" role="alert">
           Categories could not load.{" "}
           <button
             type="button"
@@ -77,7 +79,7 @@ function ProductBrowser({
       )}
       <Notice {...products} retry={products.refresh}>
         {visible.length ? (
-          <div className="pos-product-grid grid w-full min-w-0 grid-cols-2 gap-3.5 min-[1100px]:grid-cols-3 min-[1400px]:grid-cols-4 min-[1800px]:grid-cols-5">
+          <div className="pos-product-grid grid w-full min-w-0 grid-cols-2 gap-2.5 @lg:grid-cols-3 @lg:gap-3 @3xl:grid-cols-4 @5xl:grid-cols-5 @7xl:grid-cols-6">
             {visible.map((product) => (
               <ProductCard
                 key={product._id}
@@ -105,7 +107,7 @@ function ProductBrowser({
           >
             {query || category ? (
               <button
-                className="button secondary"
+                className={btn("secondary")}
                 type="button"
                 onClick={() => {
                   setQuery("");
@@ -115,9 +117,7 @@ function ProductBrowser({
               >
                 Clear filters
               </button>
-            ) : (
-              <Link href="/help">View setup guide</Link>
-            )}
+            ) : null}
           </EmptyState>
         )}
       </Notice>
@@ -125,7 +125,7 @@ function ProductBrowser({
         <Pagination data={products.data} page={page} setPage={setPage} />
       ) : (
         products.data && (
-          <p className="mt-5 text-xs text-[#6a756c]">
+          <p className="mt-4 text-[13px] text-fg-2">
             {visible.filter((p) => p.available !== false).length} products{" "}
             available
           </p>
@@ -137,47 +137,49 @@ function ProductBrowser({
 export default memo(ProductBrowser);
 
 function ProductCard({ product, pending, select, count }) {
+  const soldOut = product.available === false;
   return (
     <button
       type="button"
-      disabled={pending || product.available === false}
-      className="pos-product-card group relative flex w-full min-w-0 max-w-full flex-col rounded-xl border border-[#e3e8e0] bg-white p-3 text-left transition duration-150 hover:border-[#8aaa79] hover:shadow-sm active:scale-[.99]"
+      disabled={pending || soldOut}
+      className={`pos-product-card group relative flex w-full min-w-0 max-w-full flex-col gap-2 rounded-card bg-surface p-2 text-left transition-[border-color,transform,box-shadow] duration-150 active:enabled:scale-[.97] disabled:cursor-not-allowed ${count > 0 ? "border-2 border-brand p-[7px]" : "border border-line hover:enabled:border-fg-3 hover:enabled:shadow-pop"}`}
       onClick={() => select(product)}
     >
-      <div className="pos-product-media relative mb-3 aspect-[4/3] w-full min-w-0 shrink-0 overflow-hidden rounded-lg bg-white lg:aspect-square">
-        <ProductImage src={product.imageUrl} desktopFit="cover" />
-        {product.available === false && (
-          <span className="absolute inset-x-0 bottom-0 bg-[#fff0df] p-1.5 text-center text-xs font-semibold text-[#93501c]">
-            Sold Out
-          </span>
-        )}
+      <div className={`pos-product-media relative aspect-[4/3] w-full min-w-0 overflow-hidden rounded-[10px] bg-surface-3 ${soldOut ? "opacity-45 grayscale" : ""}`}>
+        <ProductImage src={product.imageUrl} size={30} fit="cover" />
         {count > 0 && (
           <span
-            className="absolute right-2 top-2 flex items-center gap-1 rounded-md bg-[#245b3a] px-2 py-1 text-xs font-semibold text-white"
+            key={count}
+            className="absolute right-2 top-2 grid h-6.5 min-w-6.5 place-items-center rounded-full bg-brand px-2 text-[13px] font-bold leading-none text-on-brand animate-badge-pop"
             aria-label={`${count} in cart`}
           >
-            <ShoppingBasket size={12} aria-hidden="true" />
             {count}
           </span>
         )}
       </div>
-      <div className="pos-product-details flex w-full min-w-0 flex-1 flex-col">
-        <strong className="line-clamp-2 text-sm leading-5 text-[#162219]">
+      <div className="pos-product-details flex w-full min-w-0 flex-col gap-1 px-1 pb-1">
+        <strong className="line-clamp-2 text-[14px] font-semibold leading-[1.25] text-fg">
           {product.name}
         </strong>
-        <small className="mt-1 truncate text-xs text-[#6a756c]">
-          {product.categoryId?.name}
-        </small>
-        <div className="mt-auto flex items-center justify-between gap-1 pt-3">
-          <span className="text-sm font-semibold text-[#245b3a]">
-            {product.variantsEnabled
-              ? `From ${formatCurrency(Math.min(...product.variants.map((variant) => variant.price)))}`
-              : formatCurrency(product.basePrice)}
-          </span>
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#eaf2e5] text-[#245b3a] transition-colors group-hover:bg-[#245b3a] group-hover:text-white">
-            <Plus size={18} aria-hidden="true" />
-          </span>
-        </div>
+        <span className="mt-auto flex items-baseline justify-between gap-2">
+          <small className="truncate text-[12px] text-fg-2">
+            {product.categoryId?.name}
+          </small>
+          {soldOut ? (
+            <span className="shrink-0 text-[12px] font-semibold text-warning">Sold out</span>
+          ) : (
+            <span className="shrink-0 font-display text-[16px] font-semibold leading-none text-fg">
+              {product.variantsEnabled && (
+                <small className="mr-1 font-sans text-[11px] font-medium text-fg-2">from</small>
+              )}
+              {formatCurrency(
+                product.variantsEnabled
+                  ? Math.min(...product.variants.map((variant) => variant.price))
+                  : product.basePrice,
+              )}
+            </span>
+          )}
+        </span>
       </div>
     </button>
   );

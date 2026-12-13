@@ -4,7 +4,7 @@ import { sql } from "../lib/db.js";
 import { body, ok } from "../lib/http.js";
 import { loginSchema } from "../lib/validation.js";
 import { fail, requireUser, currentUser, publicUser } from "../lib/auth.js";
-import { COOKIE, signToken } from "../lib/jwt.js";
+import { COOKIE, REMEMBER_SECONDS, SESSION_SECONDS, signToken } from "../lib/jwt.js";
 const attempts =
   globalThis.__loginAttempts || (globalThis.__loginAttempts = new Map());
 export async function login(request) {
@@ -35,7 +35,7 @@ export async function login(request) {
         where _id = ${user._id}`;
     fail(401, "Invalid credentials");
   }
-  const token = await signToken(user);
+  const token = await signToken(user, input.remember ? REMEMBER_SECONDS : SESSION_SECONDS);
   await sql`update pos.users set login_failures = 0, locked_until = null where _id = ${user._id}`;
   attempts.delete(input.username);
   (await cookies()).set(COOKIE, token, {
@@ -43,7 +43,9 @@ export async function login(request) {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: 43200,
+    // Without "Keep me signed in" the cookie also ends with the browser
+    // session; signing out still revokes either kind via token_version.
+    ...(input.remember ? { maxAge: REMEMBER_SECONDS } : {}),
   });
   return ok(publicUser(user), "Signed in");
 }

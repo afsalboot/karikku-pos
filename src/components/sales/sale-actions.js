@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Eye, Printer, Copy, Undo2, Ban } from "lucide-react";
+import { floatingMenu, menuItem } from "@/components/ui/kit";
 
 export default function SaleActions({
   menu,
@@ -56,7 +57,7 @@ export default function SaleActions({
       ref={ref}
       role="menu"
       aria-label="Sale actions"
-      className="sales-action-menu"
+      className={floatingMenu}
       style={{
         top: Math.max(
           8,
@@ -72,6 +73,7 @@ export default function SaleActions({
         <button
           type="button"
           role="menuitem"
+          className={menuItem}
           key={label}
           onClick={() => {
             onClose();

@@ -1,16 +1,19 @@
+/* Backup cards sit inside .settings-modern and reuse its card styles. */
 .backup-settings { min-width: 0; }
-.backup-settings label { display: grid; gap: 7px; margin: 12px 0; font-size: 13px; }
-.backup-settings input, .backup-settings select { width: 100%; min-width: 0; min-height: 42px; }
-.backup-settings small { display: block; color: #6a756c; margin-top: 9px; line-height: 1.5; }
-.backup-label { display: block; margin: 12px 0 7px; font-size: 13px; }
+.backup-settings label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--k-fg-2); }
+.backup-settings input, .backup-settings select { width: 100%; min-width: 0; }
+.backup-settings small { display: block; color: var(--k-fg-2); margin-top: 4px; line-height: 1.5; }
+.backup-label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--k-fg-2); }
 .backup-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.backup-ready { padding: 14px; border: 1px solid #cee0cd; background: #f6faf4; border-radius: 10px; margin-top: 16px; overflow-wrap: anywhere; }
-.backup-ready a { display: block; margin-top: 8px; }
-.backup-settings .backup-check { display: flex; align-items: flex-start; gap: 10px; }
-.backup-settings .backup-check input { width: 18px; min-height: 18px; flex-shrink: 0; }
-.backup-setup { background: #f7f9f5; border-radius: 10px; padding: 14px; margin: 12px 0; line-height: 1.6; font-size: 13px; overflow-wrap: anywhere; }
+.backup-ready { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px dashed var(--k-line-strong); background: var(--k-surface-2); border-radius: 14px; overflow-wrap: anywhere; }
+.backup-ready a, .backup-settings a { color: var(--k-brand-fg); font-weight: 600; }
+.backup-settings .backup-check { flex-direction: row; align-items: flex-start; gap: 10px; min-height: 44px; font-size: 14px; font-weight: 500; color: var(--k-fg); }
+.backup-settings .backup-check input { width: 20px; height: 20px; min-height: 20px; flex-shrink: 0; accent-color: var(--k-brand); }
+.backup-setup { background: var(--k-surface-2); border-radius: 12px; padding: 14px; line-height: 1.6; font-size: 13px; overflow-wrap: anywhere; }
+.backup-setup ul { margin: 6px 0; padding-left: 18px; list-style: disc; }
 .backup-setup code { font-size: 12px; word-break: break-word; }
-.backup-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; }
-.backup-counts div { display: flex; gap: 10px; justify-content: space-between; }
+.backup-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 20px; font-size: 13px; }
+.backup-counts div { display: flex; gap: 10px; justify-content: space-between; border-bottom: 1px solid var(--k-line-soft); padding: 6px 0; }
+.backup-counts dt { color: var(--k-fg-2); }
 .backup-counts dd { margin: 0; font-weight: 600; }
-@media (max-width: 600px) { .backup-counts { grid-template-columns: 1fr; } .backup-actions .button { width: 100%; justify-content: center; } }
+@media (max-width: 600px) { .backup-counts { grid-template-columns: 1fr; } .backup-actions > button { width: 100%; } }

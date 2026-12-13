@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import Modal from "@/components/modal";
 import { api } from "@/lib/client";
 import { movementCategories, validCash } from "@/lib/day-closing";
+import { alert, btn, control, cx, label as fieldLabel, modalBody, modalFooter, textarea } from "@/components/ui/kit";
 export default function MovementModal({ day, onClose, onSaved }) {
   const [type, setType] = useState("IN"),
     [category, setCategory] = useState("Float Added"),
@@ -46,12 +47,12 @@ export default function MovementModal({ day, onClose, onSaved }) {
     }
   }
   return (
-    <Modal title="Add Cash Movement" closable={!pending} onClose={onClose}>
+    <Modal title="Add cash movement" description="Cash put in or taken out of the drawer" closable={!pending} onClose={onClose}>
       <form onSubmit={save}>
-        <div className="modal-body drawer-form">
-          <fieldset disabled={pending}>
-            <label>
-              Movement Type
+        <div className={modalBody}>
+          <fieldset disabled={pending} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+            <label className={fieldLabel}>
+              Movement type
               <Select
                 value={type}
                 onChange={(e) => {
@@ -59,11 +60,11 @@ export default function MovementModal({ day, onClose, onSaved }) {
                   setCategory(movementCategories[e.target.value][0]);
                 }}
               >
-                <option value="IN">Cash In</option>
-                <option value="OUT">Cash Out</option>
+                <option value="IN">Cash in</option>
+                <option value="OUT">Cash out</option>
               </Select>
             </label>
-            <label>
+            <label className={fieldLabel}>
               Category
               <Select
                 aria-label="Category"
@@ -75,7 +76,7 @@ export default function MovementModal({ day, onClose, onSaved }) {
                 ))}
               </Select>
             </label>
-            <label>
+            <label className={fieldLabel}>
               Amount (₹)
               <input
                 type="number"
@@ -83,13 +84,16 @@ export default function MovementModal({ day, onClose, onSaved }) {
                 min="0.01"
                 max="1000000"
                 step="0.01"
+                inputMode="decimal"
+                className={cx(control, "figure h-14 text-[22px] font-semibold")}
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
               />
             </label>
-            <label>
+            <label className={fieldLabel}>
               Note
               <textarea
+                className={textarea}
                 maxLength={500}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
@@ -97,25 +101,25 @@ export default function MovementModal({ day, onClose, onSaved }) {
             </label>
           </fieldset>
           {error && (
-            <p role="alert" className="error-panel">
+            <p role="alert" className={alert("danger")}>
               {error}
             </p>
           )}
         </div>
-        <footer className="modal-footer">
+        <footer className={modalFooter}>
           <button
             type="button"
-            className="button secondary"
+            className={btn("secondary")}
             disabled={pending}
             onClick={onClose}
           >
             Cancel
           </button>
           <button
-            className="button primary"
+            className={btn("primary")}
             disabled={pending || !validCash(amount) || Number(amount) <= 0}
           >
-            {pending ? "Recording…" : "Record Movement"}
+            {pending ? "Recording…" : "Record movement"}
           </button>
         </footer>
       </form>

@@ -1,12 +1,13 @@
 "use client";
 import PageState from "@/components/ui/page-state";
+import { btn } from "@/components/ui/kit";
 export default function ErrorPage({ retry }) {
   return (
     <PageState
       code="Error"
       title="Unable to load this page"
       action={
-        <button className="button primary" onClick={retry}>
+        <button className={btn("primary")} onClick={retry}>
           Try again
         </button>
       }

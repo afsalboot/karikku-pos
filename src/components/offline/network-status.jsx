@@ -83,21 +83,33 @@ export default function NetworkStatus() {
       ? "Cached data could not refresh. Check your connection and retry the failed action."
       : "Browser connectivity is available. Each save still requires server confirmation.";
   const Icon = !state.online ? CloudOff : state.syncing ? RefreshCw : Cloud;
+  const tone = !state.online
+    ? "bg-danger-soft text-danger"
+    : state.error || state.pending
+      ? "bg-warning-soft text-warning"
+      : "bg-brand-soft text-brand-fg";
+  const healthy = state.online && !state.error && !state.syncing && !state.pending;
   return (
-    <div className="connection-status" role="status" aria-live="polite">
+    <div className="contents" role="status" aria-live="polite">
       <span
-        className={`network-status ${!state.online ? "offline" : state.error || state.pending ? "pending" : "online"}`}
+        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12px] font-semibold ${tone}`}
         title={description}
       >
-        <Icon
-          size={15}
-          aria-hidden="true"
-          className={state.syncing ? "network-status-spin" : ""}
-        />
+        {healthy ? (
+          <span className="size-[7px] rounded-full bg-success-dot" aria-hidden="true" />
+        ) : (
+          <Icon
+            size={14}
+            aria-hidden="true"
+            className={state.syncing ? "animate-spin" : ""}
+          />
+        )}
         {label}
       </span>
       {(!state.online || state.error) && (
-        <span className="connection-guidance">{description}</span>
+        <span className="fixed inset-x-3 bottom-[calc(88px+env(safe-area-inset-bottom))] z-50 mx-auto max-w-xl rounded-control border border-danger/25 bg-danger-soft px-4 py-3 text-[13px] leading-snug text-danger-ink shadow-pop sm:inset-x-6 md:bottom-3">
+          {description}
+        </span>
       )}
     </div>
   );

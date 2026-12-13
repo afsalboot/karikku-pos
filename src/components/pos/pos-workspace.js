@@ -1,7 +1,6 @@
 "use client";
 import Select from "@/components/ui/select";
 import { useCallback, useRef, useState } from "react";
-import { ShoppingBasket, ChevronUp } from "lucide-react";
 import ProductBrowser from "./product-browser";
 import CartPanel from "./cart-panel";
 import MobileCartSheet from "./mobile-cart-sheet";
@@ -13,8 +12,9 @@ import { useAuth } from "@/components/layout/app-shell";
 import { useOfflineProducts } from "@/hooks/useOfflineProducts";
 import { api, formatCurrency } from "@/lib/client";
 import { calculateTotals, cents, money } from "@/lib/calculations";
-import { PageHeading, ConfirmModal } from "@/components/ui/shared";
+import { ConfirmModal } from "@/components/ui/shared";
 import Modal from "@/components/modal";
+import { btn, checkbox, label, modalBody, modalFooter } from "@/components/ui/kit";
 import { ReceiptModal, AutomaticReceiptPrint } from "@/components/sales/receipt";
 import { settingsWithDefaults } from "@/lib/settings-config";
 import { customerSchema } from "@/lib/validation";
@@ -152,10 +152,11 @@ function Pos({ duplicateId }) {
     setPaymentError("");
     requestId.current = null;
   }
+  const itemCount = cart.items.reduce((sum, item) => sum + item.quantity, 0);
   return (
-    <div className="pos-workspace w-full min-w-0 max-w-full pb-20 lg:pb-0">
-      <PageHeading title="New Sale" description="Fresh picks. Fast checkout." />
-      <div className="pos-layout grid w-full min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px] min-[1400px]:grid-cols-[minmax(0,1fr)_390px]">
+    <div className="pos-workspace w-full min-w-0 max-w-full pb-[calc(88px+env(safe-area-inset-bottom))] lg:pb-0">
+      <h1 className="mb-3 font-display text-[24px] font-semibold leading-tight md:sr-only">New sale</h1>
+      <div className="pos-layout grid w-full min-w-0 grid-cols-1 items-start gap-6">
         <ProductBrowser
           products={products}
           categories={categories}
@@ -185,24 +186,17 @@ function Pos({ duplicateId }) {
       </div>
       <button
         type="button"
-        className="pos-mobile-summary fixed bottom-4 left-4 right-4 z-20 flex min-h-12 items-center justify-between rounded-xl bg-[#245b3a] px-4 text-sm font-semibold text-white shadow-lg lg:hidden"
+        className="pos-mobile-summary fixed bottom-[calc(88px+env(safe-area-inset-bottom))] left-3 right-3 z-20 flex min-h-15 items-center gap-3 rounded-card bg-brand px-4 text-on-brand shadow-cart transition-transform duration-[120ms] active:scale-[.98] md:bottom-[calc(12px+env(safe-area-inset-bottom))] md:max-lg:left-28 lg:hidden"
         aria-haspopup="dialog"
         aria-expanded={cartOpen}
-        aria-label={`View cart, ${cart.items.reduce((sum, item) => sum + item.quantity, 0)} items, ${formatCurrency(totals?.total)}`}
+        aria-label={`View cart, ${itemCount} items, ${formatCurrency(totals?.total)}`}
         onClick={() => setCartOpen(true)}
       >
-        <span className="flex items-center gap-2">
-          <ShoppingBasket size={18} />
-          {cart.items.reduce((sum, item) => sum + item.quantity, 0)}{" "}
-          {cart.items.reduce((sum, item) => sum + item.quantity, 0) === 1
-            ? "item"
-            : "items"}{" "}
-          · {formatCurrency(totals?.total)}
+        <span key={itemCount} className="grid h-7.5 min-w-7.5 place-items-center rounded-full bg-accent px-2 text-[14px] font-bold text-on-accent animate-badge-pop">
+          {itemCount}
         </span>
-        <span className="flex items-center gap-1">
-          View cart
-          <ChevronUp size={16} />
-        </span>
+        <span className="flex-1 text-left text-[15px] font-semibold">View cart</span>
+        <span className="font-display text-[19px] font-bold tabular-nums">{formatCurrency(totals?.total)}</span>
       </button>
       {cartOpen && <MobileCartSheet onClose={() => setCartOpen(false)} cartProps={{
         cart, user, settings, pending, totals, calculationError,
@@ -236,7 +230,7 @@ function Pos({ duplicateId }) {
       )}
       {paymentOpen && (
         <PaymentModal
-          checkoutSettings={{...preferences,upiId:settings.upiId}}
+          checkoutSettings={{...preferences,upiId:settings.upiId,businessName:settings.businessName}}
           customer={customer}
           setCustomer={setCustomer}
           cart={cart}
@@ -255,8 +249,9 @@ function Pos({ duplicateId }) {
       {printSale && <AutomaticReceiptPrint sale={printSale} onDone={()=>setPrintSale(null)}/>}
       {clearing && (
         <ConfirmModal
-          title="Clear cart"
-          message="Remove all items from this sale?"
+          title="Clear the cart?"
+          message="All items in this sale will be removed."
+          confirmLabel="Clear"
           onClose={() => setClearing(false)}
           onConfirm={() => {
             cart.clearCart();
@@ -282,9 +277,9 @@ function ConfigureProduct({ product, onClose, onAdd }) {
           onAdd(variant, addons);
         }}
       >
-        <div className="modal-body">
+        <div className={modalBody}>
           {product.variantsEnabled && (
-            <label className="field">
+            <label className={label}>
               Choose a variant
               <Select
                 required
@@ -303,12 +298,13 @@ function ConfigureProduct({ product, onClose, onAdd }) {
             </label>
           )}
           {product.addonsEnabled && (
-            <div className="field">
+            <div className={label}>
               Optional add-ons
               {product.addons.map((a) => (
-                <label className="check-line" key={a._id}>
+                <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-line px-3.5 font-normal text-fg transition-colors hover:bg-surface-2 has-checked:border-brand has-checked:bg-brand-soft" key={a._id}>
                   <input
                     type="checkbox"
+                    className={checkbox}
                     checked={addonIds.includes(a._id)}
                     onChange={(e) =>
                       setAddonIds(
@@ -318,18 +314,18 @@ function ConfigureProduct({ product, onClose, onAdd }) {
                       )
                     }
                   />
-                  <span>{a.name}</span>
-                  <strong>+{formatCurrency(a.price)}</strong>
+                  <span className="flex-1">{a.name}</span>
+                  <strong className="text-brand-fg">+{formatCurrency(a.price)}</strong>
                 </label>
               ))}
             </div>
           )}
         </div>
-        <footer className="modal-footer">
-          <button type="button" className="button secondary" onClick={onClose}>
+        <footer className={modalFooter}>
+          <button type="button" className={btn("secondary")} onClick={onClose}>
             Cancel
           </button>
-          <button className="button primary">Add to cart</button>
+          <button className={btn("primary")}>Add to cart</button>
         </footer>
       </form>
     </Modal>

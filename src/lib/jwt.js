@@ -8,14 +8,17 @@ function secret() {
     );
   return new TextEncoder().encode(process.env.JWT_SECRET);
 }
-export const signToken = (user) =>
+// Sessions last 12 hours; "Keep me signed in" extends them to 30 days.
+export const SESSION_SECONDS = 12 * 3600;
+export const REMEMBER_SECONDS = 30 * 86400;
+export const signToken = (user, seconds = SESSION_SECONDS) =>
   new SignJWT({ version: user.tokenVersion })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(String(user._id))
     .setIssuer("karikku-pos")
     .setAudience("karikku-pos")
     .setIssuedAt()
-    .setExpirationTime("12h")
+    .setExpirationTime(`${seconds}s`)
     .sign(secret());
 export async function verifyToken(token) {
   return (

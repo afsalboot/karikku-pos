@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, formatCurrency } from "@/lib/client";
 import { duplicateItems } from "@/lib/duplicate-sale";
 import Modal from "@/components/modal";
+import { btn, modalBody, modalFooter } from "@/components/ui/kit";
 export default function DuplicateSaleModal({ id, onClose, onUse }) {
   const [state, setState] = useState({ data: null, error: "" });
   useEffect(() => {
@@ -29,7 +30,7 @@ export default function DuplicateSaleModal({ id, onClose, onUse }) {
   }, [id]);
   return (
     <Modal title="Duplicate Sale" onClose={onClose}>
-      <div className="modal-body">
+      <div className={modalBody}>
         {state.error ? (
           <p role="alert">{state.error}</p>
         ) : !state.data ? (
@@ -39,10 +40,10 @@ export default function DuplicateSaleModal({ id, onClose, onUse }) {
             <p>
               Copy items from {state.data.sale.invoiceNumber} into a new sale.
             </p>
-            <p className="muted">
+            <p className="text-[13px] text-fg-2">
               Current prices apply. Discount and payment selection start fresh.
             </p>
-            <div className="mt-4 space-y-3">
+            <div className="space-y-3 rounded-xl border border-line bg-surface-2 p-4">
               {state.data.items.map((item, index) => (
                 <div key={index} className="flex justify-between gap-3 text-sm">
                   <span>
@@ -57,12 +58,12 @@ export default function DuplicateSaleModal({ id, onClose, onUse }) {
           </>
         )}
       </div>
-      <footer className="modal-footer">
-        <button className="button secondary" onClick={onClose}>
+      <footer className={modalFooter}>
+        <button className={btn("secondary")} onClick={onClose}>
           Cancel
         </button>
         <button
-          className="button primary"
+          className={btn("primary")}
           disabled={!state.data}
           onClick={() => onUse(state.data)}
         >

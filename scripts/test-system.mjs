@@ -104,6 +104,21 @@ try {
     /Secure/i.test(login.response.headers.get("set-cookie")),
     "Production cookie is secure",
   );
+  check(
+    !/Max-Age|Expires/i.test(login.response.headers.get("set-cookie")),
+    "Without keep-me-signed-in the session cookie ends with the browser",
+  );
+  const remembered = await call("/auth/login", "POST", { username: "testadmin", password, remember: true });
+  const rememberedCookie = remembered.response.headers.get("set-cookie");
+  check(
+    remembered.status === 200 && /Max-Age=2592000/i.test(rememberedCookie) &&
+      (await call("/auth/me", "GET", undefined, rememberedCookie.split(";")[0])).status === 200,
+    "Keep me signed in issues a working 30-day session",
+  );
+  check(
+    (await call("/auth/login", "POST", { username: "testadmin", password, remember: "yes" })).status === 400,
+    "Keep me signed in accepts only true or false",
+  );
   const csrf = await fetch(`${base}/api/categories`, {
     method: "POST",
     headers: {
@@ -763,6 +778,12 @@ try {
     afterRefund.data.items[0].expectedCash === 1230,
     "Closed session snapshot is preserved",
   );
+  const pace = await call("/dashboard", "GET", undefined, cookie);
+  check(
+    Array.isArray(pace.data.busyHours) && typeof pace.data.dailyTarget === "number" &&
+      typeof pace.data.summary.itemsSold === "number" && typeof pace.data.summary.refunds === "number",
+    "Dashboard returns busy hours, daily target and extended totals",
+  );
   console.log(
     `API and database checks passed (${assertions} assertions). Starting browser checks…`,
   );
@@ -778,15 +799,15 @@ try {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL("**/dashboard");
   await page
-    .getByRole("heading", { name: "Recent Sales", exact: true })
+    .getByRole("heading", { name: "Recent sales", exact: true })
     .waitFor();
   check(
     (await page.locator(".dash-primary-grid .dash-stat").count()) === 4,
     "Dashboard has four primary KPI cards",
   );
-  await page.getByRole("button", { name: "7 Days", exact: true }).click();
+  await page.getByRole("button", { name: "7 days", exact: true }).click();
   await page
-    .getByRole("heading", { name: "Recent Sales", exact: true })
+    .getByRole("heading", { name: "Recent sales", exact: true })
     .waitFor();
   check(
     (await page
@@ -797,22 +818,23 @@ try {
   );
   await page.getByRole("button", { name: "Custom", exact: true }).click();
   check(
-    await page.getByLabel("From Date", { exact: true }).isVisible(),
+    await page.getByLabel("From date", { exact: true }).isVisible(),
     "Custom dates appear only on demand",
   );
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await page
-    .getByRole("heading", { name: "Recent Sales", exact: true })
+    .getByRole("heading", { name: "Recent sales", exact: true })
     .waitFor();
   await page.screenshot({
     path: "test-results/dashboard-desktop.png",
     fullPage: true,
   });
   await page.setViewportSize({ width: 390, height: 844 });
+  // Phones use the bottom bar instead of the rail.
   await page.waitForFunction(
     () =>
-      getComputedStyle(document.querySelector("#shop-navigation"))
-        .visibility === "hidden",
+      !document.querySelector("#shop-navigation").getClientRects().length &&
+      document.querySelector(".bottom-bar").getClientRects().length > 0,
   );
   check(
     await page.evaluate(
@@ -825,7 +847,7 @@ try {
     fullPage: true,
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.getByRole("link", { name: "Add Expense", exact: true }).click();
+  await page.getByRole("link", { name: "Add expense", exact: true }).click();
   await page.getByRole("dialog").waitFor();
   check(
     await page.getByRole("dialog").isVisible(),
@@ -833,8 +855,8 @@ try {
   );
   await page.goto(`${base}/dashboard`);
   await page.getByRole("link", { name: "Products", exact: true }).click();
-  await page.getByRole("button", { name: "Add Product", exact: true }).click();
-  const modal = page.getByRole("dialog", { name: "Add Product", exact: true });
+  await page.getByRole("button", { name: "Add product", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "New product", exact: true });
   const imageBytes = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aG2kAAAAASUVORK5CYII=",
     "base64",
@@ -876,16 +898,16 @@ try {
     "Image preview remains square",
   );
   await modal.getByLabel("Product name", { exact: true }).fill("Browser Juice");
-  await modal.getByRole("button", { name: "Add New Category" }).click();
+  await modal.getByRole("button", { name: "Add category" }).click();
   const categoryModal = page.getByRole("dialog", {
-    name: "Create Category",
+    name: "New category",
     exact: true,
   });
   await categoryModal
     .getByLabel("Category name", { exact: true })
     .fill("Browser Category");
   await categoryModal
-    .getByRole("button", { name: "Create Category", exact: true })
+    .getByRole("button", { name: "Create category", exact: true })
     .click();
   await categoryModal.waitFor({ state: "hidden" });
   check(
@@ -910,7 +932,7 @@ try {
     path: "test-results/add-product-desktop.png",
     fullPage: true,
   });
-  await modal.getByRole("button", { name: "Add Product", exact: true }).click();
+  await modal.getByRole("button", { name: "Save product", exact: true }).click();
   await modal.waitFor({ state: "hidden" });
   check(uploaded, "Saving uploads the selected image");
   const savedImage = await call(
@@ -927,10 +949,10 @@ try {
     .getByRole("button", { name: "Actions for Browser Juice", exact: true })
     .click();
   await page
-    .getByRole("menuitem", { name: "Edit Product", exact: true })
+    .getByRole("menuitem", { name: "Edit product", exact: true })
     .click();
   const editModal = page.getByRole("dialog", {
-    name: "Edit Product",
+    name: "Edit product",
     exact: true,
   });
   check(
@@ -969,17 +991,17 @@ try {
     .getByRole("button", { name: "Actions for Browser Juice", exact: true })
     .click();
   await page
-    .getByRole("menuitem", { name: "Duplicate Product", exact: true })
+    .getByRole("menuitem", { name: "Duplicate product", exact: true })
     .click();
   const productCopy = page.getByRole("dialog", {
-    name: "Add Product",
+    name: "New product",
     exact: true,
   });
   check(
     (await productCopy
       .getByLabel("Product name", { exact: true })
       .inputValue()) === "Browser Juice Copy",
-    "Duplicate product opens a prefilled Add Product form",
+    "Duplicate product opens a prefilled New product form",
   );
   check(
     (await productCopy
@@ -1040,7 +1062,7 @@ try {
     .getByRole("heading", { name: "No products found", exact: true })
     .waitFor();
   await page
-    .getByRole("button", { name: "Clear Filters", exact: true })
+    .getByRole("button", { name: "Clear filters", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Browser Juice", exact: true })
@@ -1162,12 +1184,12 @@ try {
   await page.getByLabel("Note for Browser Juice").fill("Less sugar");
   await page.getByLabel("Discount value").fill("20");
   await page
-    .getByRole("button", { name: "Proceed Payment", exact: true })
+    .getByRole("button", { name: /^Charge/ })
     .click();
-  await page.getByRole("dialog", { name: "Checkout", exact: true }).waitFor();
+  await page.getByRole("dialog",{name:"Payment", exact: true }).waitFor();
   check(
     await page
-      .getByRole("button", { name: "Complete Sale · ₹220.00", exact: true })
+      .getByRole("button", { name: "Complete sale · ₹220.00", exact: true })
       .isDisabled(),
     "Checkout requires selecting a payment method",
   );
@@ -1205,19 +1227,19 @@ try {
     "Closing checkout retains the cart",
   );
   await page
-    .getByRole("button", { name: "Proceed Payment", exact: true })
+    .getByRole("button", { name: /^Charge/ })
     .click();
   await page.getByRole("button", { name: "Cash", exact: true }).click();
   const checkoutDialog = page.getByRole("dialog", {
-    name: "Checkout",
+    name: "Payment",
     exact: true,
   });
   const completeSale = checkoutDialog.getByRole("button", {
-    name: /Complete Sale/,
+    name: /Complete sale/,
   });
   check(
     (await checkoutDialog
-      .getByLabel("Amount Received", { exact: true })
+      .getByLabel("Cash received", { exact: true })
       .inputValue()) === "220",
     "Cash received defaults to exact bill total",
   );
@@ -1228,7 +1250,7 @@ try {
     "Checkout removes Other payment",
   );
   await checkoutDialog
-    .getByLabel("Amount Received", { exact: true })
+    .getByLabel("Cash received", { exact: true })
     .fill("100");
   check(
     (await completeSale.isDisabled()) &&
@@ -1238,7 +1260,7 @@ try {
     "Insufficient cash shows remaining and blocks checkout",
   );
   await checkoutDialog
-    .getByLabel("Amount Received", { exact: true })
+    .getByLabel("Cash received", { exact: true })
     .fill("500");
   check(
     (await checkoutDialog.locator(".checkout-change").textContent()).includes(
@@ -1250,10 +1272,10 @@ try {
     path: "test-results/checkout-cash.png",
     fullPage: true,
   });
-  await checkoutDialog.getByLabel("Amount Received", { exact: true }).fill("");
+  await checkoutDialog.getByLabel("Cash received", { exact: true }).fill("");
   check(await completeSale.isDisabled(), "Empty cash tender blocks checkout");
   await checkoutDialog
-    .getByLabel("Amount Received", { exact: true })
+    .getByLabel("Cash received", { exact: true })
     .fill("100000001");
   check(
     await completeSale.isDisabled(),
@@ -1264,7 +1286,7 @@ try {
     .click();
   check(
     (await checkoutDialog
-      .getByLabel("Amount Received", { exact: true })
+      .getByLabel("Cash received", { exact: true })
       .inputValue()) === "220.00",
     "Exact cash helper restores the bill amount",
   );
@@ -1272,12 +1294,12 @@ try {
     .getByRole("button", { name: "Back to cart", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Proceed Payment", exact: true })
+    .getByRole("button", { name: /^Charge/ })
     .click();
   check(
     (await completeSale.isDisabled()) &&
       (await checkoutDialog
-        .getByLabel("Amount Received", { exact: true })
+        .getByLabel("Cash received", { exact: true })
         .count()) === 0,
     "Closing and reopening resets temporary payment state",
   );
@@ -1286,7 +1308,7 @@ try {
     .click();
   check(
     (await checkoutDialog
-      .getByLabel("Amount Received", { exact: true })
+      .getByLabel("Cash received", { exact: true })
       .count()) === 0,
     "Digital payment removes cash tender fields",
   );
@@ -1401,10 +1423,10 @@ try {
     fullPage: true,
   });
   await page
-    .getByRole("button", { name: "Complete Sale · ₹220.00", exact: true })
+    .getByRole("button", { name: "Complete sale · ₹220.00", exact: true })
     .click();
   const success = page.getByRole("dialog", {
-    name: "Payment Successful",
+    name: "Sale complete",
     exact: true,
   });
   await success.waitFor();
@@ -1437,11 +1459,11 @@ try {
     printFrameCreated = true;
   });
   await success
-    .getByRole("button", { name: "Print Bill", exact: true })
+    .getByRole("button", { name:"Print receipt", exact: true })
     .click();
   await page.waitForTimeout(700);
   check(printFrameCreated, "Print action creates a receipt print document");
-  await success.getByRole("button", { name: "New Sale", exact: true }).click();
+  await success.getByRole("button", { name: "New sale", exact: true }).click();
   await page.goto(`${base}/customers`);
   const noPurchaseCustomers = (
     await call("/customers?lastPurchase=none", "GET", undefined, cookie)
@@ -1531,7 +1553,7 @@ try {
     .getByRole("heading", { name: "No customers found", exact: true })
     .waitFor();
   await page
-    .getByRole("button", { name: "Clear Filters", exact: true })
+    .getByRole("button", { name: "Clear filters", exact: true })
     .click();
   await page
     .locator(".customer-name")
@@ -1600,8 +1622,8 @@ try {
     .click();
   await page.getByRole("button", { name: "Clear cart", exact: true }).click();
   await page
-    .getByRole("dialog", { name: "Clear cart", exact: true })
-    .getByRole("button", { name: "Confirm", exact: true })
+    .getByRole("alertdialog", { name: "Clear the cart?", exact: true })
+    .getByRole("button", { name: "Clear", exact: true })
     .click();
   check(
     await page.locator(".pos-cart").isVisible(),
@@ -1654,7 +1676,7 @@ try {
     .click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Print Bill", exact: true })
+    .getByRole("button", { name:"Print receipt", exact: true })
     .waitFor();
   check(
     (await page.getByRole("dialog").locator(".receipt").count()) === 1,
@@ -1706,14 +1728,15 @@ try {
     .click();
   await page.setViewportSize({ width: 1440, height: 1000 });
   for (const [label, heading] of [
-    ["Sales", "Sales History"],
+    ["Sales", "Sales history"],
     ["Expenses", "Expenses"],
-    ["Reports", "Reports & Analytics"],
-    ["Day Closing", "Day Closing"],
-    ["Users", "Users"],
+    ["Reports", "Reports"],
+    ["Day closing", "Day closing"],
     ["Settings", "Settings"],
+    ["Users and roles", "Users and roles"],
   ]) {
-    if (label === "Day Closing") await page.getByLabel("Profile options", { exact: true }).click();
+    // Day closing and Settings live in the profile menu; Users and roles in Settings.
+    if (["Day closing", "Settings"].includes(label)) await page.getByLabel("Profile options", { exact: true }).click();
     await page.getByRole("link", { name: label, exact: true }).click();
     await page
       .getByRole("heading", { name: heading, exact: true, level: 1 })
@@ -1722,13 +1745,15 @@ try {
   }
   await page.getByRole("link", { name: "Expenses", exact: true }).click();
   await page.getByRole("heading", { name: "Expense Records" }).waitFor();
+  // The heading renders before the records load; wait for the row itself.
+  await page.getByRole("button", { name: "Test cash outgoing", exact: true }).waitFor();
   check(
     await page.getByRole("button", { name: "Test cash outgoing", exact: true }).isVisible(),
     "Expenses page renders the upgraded table with existing records",
   );
   await page.getByRole("button", { name: "Custom", exact: true }).click();
   check(
-    await page.getByLabel("From Date", { exact: true }).isVisible(),
+    await page.getByLabel("From date", { exact: true }).isVisible(),
     "Expense custom dates appear only on demand",
   );
   await page
@@ -1736,15 +1761,15 @@ try {
     .click();
   check(
     await page
-      .getByRole("menuitem", { name: "Edit Expense", exact: true })
+      .getByRole("menuitem", { name: "Edit expense", exact: true })
       .isVisible(),
     "Expense actions use a three-dot menu",
   );
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Products", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Add Product", exact: true }).click();
-  await page.getByRole("dialog", { name: "Add Product" }).waitFor();
+  await page.getByRole("button", { name: "Add product", exact: true }).click();
+  await page.getByRole("dialog", { name: "New product" }).waitFor();
   await page.screenshot({
     path: "test-results/add-product-mobile.png",
     fullPage: true,
@@ -1948,6 +1973,29 @@ try {
   check((await call("/products/bulk", "PATCH", { action: "delete", ids: bulkIds }, cookie)).data.count === 2, "Mass delete removes selected products");
   const preserved = await call(`/sales/${splitSale.data._id}`, "GET", undefined, cookie);
   check(preserved.data.items[0].productName === splitSale.data.items[0].productName && preserved.data.total === splitSale.data.total, "Deleting products preserves invoice snapshots and totals");
+  // Runs last: adding a customer changes the directory counts checked above.
+  const addedCustomer = await call("/customers", "POST", { name: "Walk-up Regular", phone: "91234 56789", dateOfBirth: "1990-05-04" }, cookie);
+  check(
+    addedCustomer.status === 200 && addedCustomer.data.phone === "9123456789" &&
+      new Date(addedCustomer.data.dateOfBirth).toISOString().slice(0, 10) === "1990-05-04",
+    "Admins can add a customer with a birthday outside checkout",
+  );
+  check(
+    (await call("/customers", "POST", { name: "Duplicate", phone: "9123456789" }, cookie)).status === 409 &&
+      [401, 403].includes((await call("/customers", "POST", { name: "Cashier add", phone: "9000011111" }, cashierCookie)).status),
+    "Adding a customer rejects duplicate phones and cashier accounts",
+  );
+  const addedDetail = await call(`/customers/${addedCustomer.data._id}`, "GET", undefined, cookie);
+  check(
+    addedDetail.data.program && "visit" in addedDetail.data.program && "birthday" in addedDetail.data.program,
+    "Customer detail includes loyalty program progress",
+  );
+  const rewardList = await call("/customers?type=reward", "GET", undefined, cookie);
+  check(
+    rewardList.status === 200 && !rewardList.data.items.some((c) => c._id === addedCustomer.data._id) &&
+      typeof rewardList.data.summary.walletBalances === "number",
+    "Reward-ready filter excludes customers with nothing to redeem; summary totals wallets",
+  );
   console.log(`PASS: ${assertions} API, database and browser assertions. Screenshots saved in test-results/.`);
 } catch (error) {
   console.error("TEST FAILED:", error.message);

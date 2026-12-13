@@ -71,9 +71,9 @@ try {
   const split = cookie.indexOf("="); await context.addCookies([{ name: cookie.slice(0, split), value: cookie.slice(split + 1), url: base }]);
   const page = await context.newPage(), errors = [];
   page.on("pageerror", e => errors.push(e.message));
-  await page.goto(base + "/settings"); await page.getByRole("button", { name: "Data & Backup", exact: true }).click();
-  await page.getByRole("heading", { name: "Workspace Backup" }).waitFor();
-  check(await page.getByRole("button", { name: "Reset Workspace", exact: true }).isDisabled(), "Reset disabled before saved backup");
+  await page.goto(base + "/settings"); await page.getByRole("button", { name: "Data and backup", exact: true }).click();
+  await page.getByRole("heading", { name: "Workspace backup" }).waitFor();
+  check(await page.getByRole("button", { name: "Reset workspace", exact: true }).isDisabled(), "Reset disabled before saved backup");
   const connect = await context.request.post(base + "/api/backups/google-connect", { headers: { Origin: base }, data: {} });
   const authUrl = new URL((await connect.json()).data.url);
   check(authUrl.searchParams.get("scope") === "https://www.googleapis.com/auth/drive.file", "Google requests only app-file scope");
@@ -86,10 +86,10 @@ try {
   const both = await call("/backups/create", "POST", { password: backupPassword, destination: "both" });
   check(both.status === 200 && both.data.drive.fileId === "test-backup-file" && both.data.content, "Both destinations receive encrypted archive using mock Drive");
   check(!JSON.stringify((await call("/backups")).data).includes(privateConfig.googleToken), "Status never exposes Google credential");
-  await page.reload(); await page.getByRole("button", { name: "Data & Backup", exact: true }).click();
+  await page.reload(); await page.getByRole("button", { name: "Data and backup", exact: true }).click();
   await page.getByLabel("Backup password", { exact: true }).fill(backupPassword);
   await page.getByLabel("Confirm backup password", { exact: true }).fill(backupPassword);
-  const downloadPromise = page.waitForEvent("download"); await page.getByRole("button", { name: "Create Backup", exact: true }).click();
+  const downloadPromise = page.waitForEvent("download"); await page.getByRole("button", { name: "Create backup", exact: true }).click();
   const download = await downloadPromise;
   await mkdir("test-results", { recursive: true });
   const filePath = resolve("test-results/verified.kbackup"); await download.saveAs(filePath);
@@ -100,10 +100,10 @@ try {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "Backup settings fit " + width);
     await page.screenshot({ path: `test-results/backup-settings-${width}.png`, fullPage: true });
   }
-  await page.getByRole("button", { name: "Reset Workspace", exact: true }).click();
+  await page.getByRole("button", { name: "Reset workspace", exact: true }).click();
   await page.getByLabel("Administrator password", { exact: true }).fill(password);
   await page.getByLabel("Type RESET WORKSPACE to confirm", { exact: true }).fill("RESET WORKSPACE");
-  await page.getByRole("button", { name: "Confirm Reset", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm reset", exact: true }).click();
   await page.waitForURL("**/login");
   check((await call("/backups")).status === 401 && (await call("/sales", "GET", undefined, cashierCookie)).status === 401, "Reset invalidates all active sessions");
   for (const name of resetCollections) check(await countRows(name) === 0, name + " cleared");

@@ -2,15 +2,45 @@
 import Select from "@/components/ui/select";
 import { useCallback, useState } from "react";
 import Link from "next/link";
-import { Search, RotateCcw, MoreHorizontal, Users } from "lucide-react";
+import {
+  Search,
+  RotateCcw,
+  MoreHorizontal,
+  Users,
+  SlidersHorizontal,
+  Plus,
+} from "lucide-react";
+import AddCustomer from "./customers/add-customer";
+import { usePhone, useDelayed } from "./ui/use-media";
 import { useData, useDebounce } from "@/hooks/useData";
 import { formatCurrency, formatDate } from "@/lib/client";
-import { PageHeading } from "./ui/shared";
+import { EmptyState, ErrorBanner, PageHeading } from "./ui/shared";
 import RecordPagination from "./ui/record-pagination";
 import Modal from "./modal";
 import CustomerDetails from "./customers/customer-details";
 import CustomerActions from "./customers/customer-actions";
 import SaleDetails from "./sales/sale-details";
+import {
+  btn,
+  cx,
+  iconBtn,
+  pageStack,
+  panel,
+  pill,
+  searchInput,
+  searchWrap,
+  skeleton,
+  statCard,
+  statGrid,
+  statLabel,
+  statValue,
+  table,
+  tableScroll,
+  td,
+  th,
+  tr,
+} from "@/components/ui/kit";
+
 export default function CustomersWorkspace() {
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
@@ -22,11 +52,15 @@ export default function CustomersWorkspace() {
   const [sale, setSale] = useState(null);
   const [version, setVersion] = useState(0);
   const [menu, setMenu] = useState(null);
+  const [expanded, setExpanded] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const phone = usePhone();
   const q = useDebounce(query, 350);
   const result = useData(
     `/customers?${new URLSearchParams({ q, type, lastPurchase, sort, page, limit })}`,
   );
   const data = result.data;
+  const slow = useDelayed(result.loading);
   const closeMenu = useCallback(() => setMenu(null), []);
   function filter(set, value) {
     set(value);
@@ -43,248 +77,410 @@ export default function CustomersWorkspace() {
     setSelected({ id, full });
   }
   const filtered = Boolean(query || type || lastPurchase);
+  const initials = (name) =>
+    (name || "Customer")
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join("");
+  const avatar = (c) => (
+    <span
+      className="inline-grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-[12px] font-bold text-brand-ink"
+      aria-hidden="true"
+    >
+      {initials(c.name)}
+    </span>
+  );
+  const wallet = (c) => c.loyalty?.walletBalance || 0;
+  const moreButton = (c) => (
+    <button
+      className={cx(iconBtn, "customer-more")}
+      aria-label={`Actions for ${c.name || "Customer"}`}
+      aria-haspopup="menu"
+      aria-expanded={menu?.customer._id === c._id}
+      onClick={(e) => {
+        e.stopPropagation();
+        setMenu({
+          customer: c,
+          rect: e.currentTarget.getBoundingClientRect(),
+          trigger: e.currentTarget,
+        });
+      }}
+    >
+      <MoreHorizontal size={19} />
+    </button>
+  );
+  const typeLabels = [
+    ["", "All"],
+    ["returning", "Returning"],
+    ["new", "New"],
+    ["reward", "Reward ready"],
+  ];
+  const typeSelect = (
+    <Select
+      aria-label="Customer type"
+      value={type}
+      onChange={(e) => filter(setType, e.target.value)}
+    >
+      <option value="">All customers</option>
+      <option value="new">New customers</option>
+      <option value="returning">Returning customers</option>
+      <option value="reward">Reward ready</option>
+    </Select>
+  );
+  const lastSelect = (
+    <Select
+      aria-label="Last purchase"
+      value={lastPurchase}
+      onChange={(e) => filter(setLastPurchase, e.target.value)}
+    >
+      <option value="">Bought any time</option>
+      {[
+        ["today", "Bought today"],
+        ["7", "Bought in 7 days"],
+        ["30", "Bought in 30 days"],
+        ["month", "Bought this month"],
+        ["none", "No purchases"],
+      ].map(([v, l]) => (
+        <option value={v} key={v}>
+          {l}
+        </option>
+      ))}
+    </Select>
+  );
+  const sortSelect = (
+    <Select
+      aria-label="Sort customers"
+      value={sort}
+      onChange={(e) => filter(setSort, e.target.value)}
+    >
+      {[
+        ["newest", "Newest first"],
+        ["oldest", "Oldest first"],
+        ["orders", "Most visits"],
+        ["spend", "Highest spend"],
+        ["recent", "Recent purchase"],
+        ["name", "Name A–Z"],
+      ].map(([v, l]) => (
+        <option value={v} key={v}>
+          {l}
+        </option>
+      ))}
+    </Select>
+  );
+  const statBlock = (items) => (
+    <div className={statGrid} aria-label="Customer statistics">
+      {items.map(([label, key]) => (
+        <section
+          key={key}
+          className={cx(statCard, result.loading && "animate-pulse")}
+        >
+          <span className={statLabel}>{label}</span>
+          <strong className={statValue}>
+            {data?.summary
+              ? ["customerSales", "walletBalances"].includes(key)
+                ? formatCurrency(data.summary[key])
+                : data.summary[key]
+              : "—"}
+          </strong>
+        </section>
+      ))}
+    </div>
+  );
+  const stats = [
+    ["Customers", "totalCustomers"],
+    ["Returning", "returningCustomers"],
+    ["New this month", "newCustomers"],
+    ["Wallet balances", "walletBalances"],
+  ].slice(0, phone ? 2 : 4);
   return (
-    <div className="customers-workspace">
+    <div className={pageStack}>
       <PageHeading
         title="Customers"
-        description="Manage customers and view their purchase history."
-      />
-      <div
-        className="product-summary customer-summary"
-        aria-label="Customer statistics"
+        description="Buyers, their visits and rewards"
       >
-        {[
-          ["Total Customers", "totalCustomers", "Saved customers"],
-          [
-            "Returning Customers",
-            "returningCustomers",
-            "More than one paid purchase",
-          ],
-          ["New This Month", "newCustomers", "First saved this month"],
-          ["Customer Sales", "customerSales", "Paid sales this month"],
-        ].map(([label, key, note]) => (
-          <section key={key}>
-            <span>{label}</span>
-            {result.loading ? (
-              <span className="product-skeleton summary-skeleton" />
-            ) : (
-              <strong>
-                {data?.summary
-                  ? key === "customerSales"
-                    ? formatCurrency(data.summary[key])
-                    : data.summary[key]
-                  : "\u2014"}
-              </strong>
+        <button type="button" className={btn("primary")} onClick={() => setAdding(true)}>
+          <Plus size={17} aria-hidden="true" />
+          Add customer
+        </button>
+      </PageHeading>
+      {!phone && statBlock(stats)}
+      <section className={cx(panel, "flex flex-col gap-3")}>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div
+            className={cx(
+              searchWrap,
+              "min-w-[min(100%,220px)] flex-[2_1_260px]",
             )}
-            <small>{note}</small>
-          </section>
-        ))}
-      </div>
-      <section className="products-panel customer-directory">
-        <div className="product-toolbar customer-toolbar">
-          <div className="product-search">
-            <Search size={17} />
+          >
+            <Search size={18} aria-hidden="true" />
             <input
+              className={searchInput}
               type="search"
+              suppressHydrationWarning
               aria-label="Search customers"
-              placeholder="Search customers by name or phone..."
+              placeholder={
+                phone ? "Name or phone number" : "Search by name or phone"
+              }
               value={query}
               onChange={(e) => filter(setQuery, e.target.value)}
             />
           </div>
-          <Select
-            aria-label="Customer type"
-            value={type}
-            onChange={(e) => filter(setType, e.target.value)}
-          >
-            <option value="">All Customers</option>
-            <option value="new">New Customers</option>
-            <option value="returning">Returning Customers</option>
-          </Select>
-          <Select
-            aria-label="Last purchase"
-            value={lastPurchase}
-            onChange={(e) => filter(setLastPurchase, e.target.value)}
-          >
-            <option value="">Last Purchase: Any Time</option>
-            {[
-              ["today", "Today"],
-              ["7", "Last 7 Days"],
-              ["30", "Last 30 Days"],
-              ["month", "This Month"],
-              ["none", "No Purchases"],
-            ].map(([v, l]) => (
-              <option value={v} key={v}>
-                {l}
-              </option>
-            ))}
-          </Select>
-          <Select
-            aria-label="Sort customers"
-            value={sort}
-            onChange={(e) => filter(setSort, e.target.value)}
-          >
-            {[
-              ["newest", "Newest Customers"],
-              ["oldest", "Oldest Customers"],
-              ["orders", "Most Orders"],
-              ["spend", "Highest Spend"],
-              ["recent", "Recent Purchase"],
-              ["name", "Name A-Z"],
-            ].map(([v, l]) => (
-              <option value={v} key={v}>
-                {l}
-              </option>
-            ))}
-          </Select>
-          <button className="button secondary" onClick={reset}>
-            <RotateCcw size={14} />
-            Reset
-          </button>
-        </div>
-        {result.error ? (
-          <div className="product-empty" role="alert">
-            <p>{result.error}</p>
-            <button className="button secondary" onClick={result.refresh}>
-              Retry
+          {phone ? (
+            <button
+              className={cx(
+                "relative inline-flex size-11 items-center justify-center rounded-control border bg-surface text-fg",
+                lastPurchase || sort !== "newest"
+                  ? "border-2 border-brand bg-brand-soft text-brand"
+                  : "border-line",
+              )}
+              aria-label="Filters"
+              aria-expanded={expanded}
+              aria-controls="customer-extra-filters"
+              onClick={() => setExpanded(!expanded)}
+            >
+              <SlidersHorizontal size={17} />
             </button>
+          ) : (
+            <div className="flex flex-[1_1_420px] flex-wrap items-center gap-2.5 [&>*]:min-w-0 [&>*]:flex-1">
+              {typeSelect}
+              {lastSelect}
+              {sortSelect}
+            </div>
+          )}
+          {filtered && !phone && (
+            <button className={btn("dangerText")} onClick={reset}>
+              <RotateCcw size={15} />
+              Clear
+            </button>
+          )}
+        </div>
+        {phone && expanded && (
+          <div id="customer-extra-filters" className="grid grid-cols-2 gap-2.5">
+            {lastSelect}
+            {sortSelect}
           </div>
-        ) : (
-          <div className="customer-table-wrap" aria-busy={result.loading}>
-            <table className="customer-table">
-              <thead>
-                <tr>
-                  {[
-                    "Customer",
-                    "Phone",
-                    "Orders",
-                    "Total Spent",
-                    "Average Order",
-                    "Last Purchase",
-                    "Actions",
-                  ].map((h) => (
-                    <th key={h}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {result.loading
-                  ? Array.from({ length: 5 }, (_, i) => (
+        )}
+        {phone && (
+          <div
+            className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]"
+            role="group"
+            aria-label="Customer type"
+          >
+            {typeLabels.map(([v, l]) => (
+              <button
+                key={v || "all"}
+                type="button"
+                className={cx(pill, "shrink-0")}
+                aria-pressed={type === v}
+                onClick={() => filter(setType, v)}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        )}
+        {phone && statBlock(stats)}
+        <div className="overflow-hidden rounded-card border border-line bg-surface">
+          {result.error ? (
+            <ErrorBanner
+              message={result.error}
+              retry={result.refresh}
+              className="m-3"
+            />
+          ) : result.loading ? (
+            slow ? (
+              <div
+                className="flex flex-col gap-2.5 p-4"
+                role="status"
+                aria-label="Loading customers"
+              >
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <div key={i} className={cx(skeleton, "h-12")} />
+                ))}
+              </div>
+            ) : (
+              <div
+                className="h-40"
+                role="status"
+                aria-label="Loading customers"
+              />
+            )
+          ) : data?.items.length ? (
+            phone ? (
+              <ul
+                className="divide-y divide-line-soft"
+                aria-label="Customers list"
+              >
+                {data.items.map((c) => (
+                  <li
+                    key={c._id}
+                    className="flex min-h-16 items-center gap-3 py-2 pl-3.5 pr-1.5"
+                  >
+                    <button
+                      className="customer-name flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left"
+                      onClick={() => view(c._id)}
+                    >
+                      {avatar(c)}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-semibold">
+                          {c.name || "Customer"}
+                        </span>
+                        <span className="block truncate text-[12px] text-fg-2">
+                          {c.phone} · {c.orders}{" "}
+                          {c.orders === 1 ? "visit" : "visits"}
+                        </span>
+                      </span>
+                      <span className="flex shrink-0 flex-col items-end">
+                        <strong className="text-[15px] tabular-nums">
+                          {formatCurrency(c.totalSpent)}
+                        </strong>
+                        <small className="text-[12px] text-fg-2">
+                          Wallet {formatCurrency(wallet(c))}
+                        </small>
+                      </span>
+                    </button>
+                    {moreButton(c)}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className={tableScroll}>
+                <table className={table}>
+                  <thead>
+                    <tr>
+                      {[
+                        "Customer",
+                        "Phone",
+                        "Visits",
+                        "Spent",
+                        "Wallet",
+                        "Last purchase",
+                        "Actions",
+                      ].map((h) => (
+                        <th
+                          key={h}
+                          className={cx(
+                            th,
+                            ["Visits", "Spent", "Wallet"].includes(h) &&
+                              "text-right",
+                            h === "Last purchase" && "max-xl:hidden",
+                            h === "Actions" && "w-14",
+                          )}
+                        >
+                          {h === "Actions" ? (
+                            <span className="sr-only">{h}</span>
+                          ) : (
+                            h
+                          )}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.items.map((c) => (
                       <tr
-                        className="customer-loading-row"
-                        key={i}
-                        aria-hidden="true"
+                        key={c._id}
+                        className={cx(tr, "cursor-pointer")}
+                        onClick={() => view(c._id)}
                       >
-                        {Array.from({ length: 7 }, (_, j) => (
-                          <td key={j}>
-                            <span className="product-skeleton" />
-                          </td>
-                        ))}
-                      </tr>
-                    ))
-                  : data?.items.map((c) => (
-                      <tr key={c._id} onClick={() => view(c._id)}>
-                        <td className="customer-identity">
+                        <td className={cx(td, "py-2")}>
                           <button
-                            className="customer-name"
+                            className="customer-name flex min-h-11 items-center gap-2.5 text-left"
                             onClick={(e) => {
                               e.stopPropagation();
                               view(c._id);
                             }}
                           >
-                            <span className="customer-avatar">
-                              {(c.name || "Customer").charAt(0).toUpperCase()}
-                            </span>
-                            <span>
-                              <strong>{c.name || "Customer"}</strong>
-                              <small>
-                                {c.orders > 1 ? "Returning" : "New"} customer
+                            {avatar(c)}
+                            <span className="flex flex-col">
+                              <strong className="font-semibold hover:underline">
+                                {c.name || "Customer"}
+                              </strong>
+                              <small className="text-[12px] text-fg-2">
+                                {c.orders > 1 ? "Returning" : "New"}
                               </small>
                             </span>
                           </button>
                         </td>
-                        <td className="customer-phone">{c.phone}</td>
-                        <td data-label="Orders">{c.orders}</td>
-                        <td data-label="Total Spent" className="customer-money">
+                        <td className={cx(td, "tabular-nums text-fg-2")}>
+                          {c.phone}
+                        </td>
+                        <td className={cx(td, "text-right tabular-nums")}>
+                          {c.orders}
+                        </td>
+                        <td
+                          className={cx(
+                            td,
+                            "text-right font-semibold tabular-nums",
+                          )}
+                        >
                           {formatCurrency(c.totalSpent)}
                         </td>
                         <td
-                          data-label="Average Order"
-                          className="customer-average customer-money"
+                          className={cx(
+                            td,
+                            "text-right tabular-nums text-fg-2",
+                          )}
                         >
-                          {formatCurrency(c.averageOrder)}
+                          {formatCurrency(wallet(c))}
                         </td>
-                        <td
-                          data-label="Last Purchase"
-                          className="customer-last"
-                        >
+                        <td className={cx(td, "text-fg-2 max-xl:hidden")}>
                           {c.lastPurchase
                             ? formatDate(c.lastPurchase)
                             : "No purchases"}
                         </td>
-                        <td className="customer-row-actions">
-                          <button
-                            className="customer-mobile-view text-button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              view(c._id);
-                            }}
-                          >
-                            View Customer
-                          </button>
-                          <button
-                            className="icon-button customer-more"
-                            aria-label={`Actions for ${c.name || "Customer"}`}
-                            aria-haspopup="menu"
-                            aria-expanded={menu?.customer._id === c._id}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setMenu({
-                                customer: c,
-                                rect: e.currentTarget.getBoundingClientRect(),
-                                trigger: e.currentTarget,
-                              });
-                            }}
-                          >
-                            <MoreHorizontal size={19} />
-                          </button>
-                        </td>
+                        <td className={cx(td, "py-1.5")}>{moreButton(c)}</td>
                       </tr>
                     ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {!result.loading && !result.error && !data?.items.length && (
-          <div className="product-empty">
-            <Users size={30} />
-            <h3>{filtered ? "No customers found" : "No customers yet"}</h3>
-            <p>
-              {filtered
-                ? "No customers match your search or filters."
-                : "Customers saved during checkout will appear here."}
-            </p>
-            {filtered ? (
-              <button className="button secondary" onClick={reset}>
-                Clear Filters
-              </button>
-            ) : (
-              <Link className="button primary" href="/pos">
-                New Sale
-              </Link>
-            )}
-          </div>
-        )}
-        <RecordPagination
-          data={data}
-          page={page}
-          setPage={setPage}
-          limit={limit}
-          setLimit={setLimit}
-          label="customers"
-          loading={result.loading}
-        />
+                  </tbody>
+                </table>
+              </div>
+            )
+          ) : (
+            <EmptyState
+              icon={Users}
+              message={filtered ? "No customers found" : "No customers yet"}
+              description={
+                filtered
+                  ? "No customers match your search or filters."
+                  : "Add a customer here or save one during checkout."
+              }
+            >
+              {filtered ? (
+                <button className={btn("secondary")} onClick={reset}>
+                  Clear filters
+                </button>
+              ) : (
+                <Link className={btn("primary")} href="/pos">
+                  New sale
+                </Link>
+              )}
+            </EmptyState>
+          )}
+          {data && data.total > 0 && (
+            <RecordPagination
+              data={data}
+              page={page}
+              setPage={setPage}
+              limit={limit}
+              setLimit={setLimit}
+              label="customers"
+              loading={result.loading}
+            />
+          )}
+        </div>
       </section>
+      {adding && (
+        <AddCustomer
+          onClose={() => setAdding(false)}
+          onSaved={(customer) => {
+            result.refresh();
+            view(customer._id);
+          }}
+        />
+      )}
       {menu && (
         <CustomerActions menu={menu} onClose={closeMenu} onView={view} />
       )}

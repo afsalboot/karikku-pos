@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 // Match Oushadhi's roll printing: use the selected sheet from its top edge.
 // The receipt's end mark protects its footer gap from blank-tail trimming.
 export async function printThermalReceipt(iframe) {
@@ -19,8 +20,11 @@ export async function printThermalReceipt(iframe) {
     .receipt .receipt-brand img { display: block !important; width: 100% !important; height: auto !important; max-width: 100% !important; margin: 0 !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
     .receipt-extra-copy { display: block !important; break-before: page; }
     .receipt, .receipt * { animation: none !important; opacity: 1 !important; color: black !important; }
+    .receipt .receipt-invert, .receipt .receipt-invert * { color: white !important; }
   `;
   doc.head.appendChild(style);
+  // The font variables (Inter, Kaushan Script) live on the app's <html>.
+  doc.documentElement.className = document.documentElement.className;
   await doc.fonts?.ready;
   await Promise.all([...doc.images].map(img => img.decode().catch(() => {})));
   // Flatten the existing artwork crop into a self-contained print image.
@@ -56,6 +60,27 @@ export async function printThermalReceipt(iframe) {
       img.replaceWith(label);
     }
   }
+  if (Capacitor.isNativePlatform()) {
+    // Android WebViews ignore print(); hand the prepared receipt to the
+    // system print service instead (Bluetooth/Wi-Fi printer apps plug in there).
+    const { Printer } = await import("@capgo/capacitor-printer");
+    await Printer.printHtml({ name: doc.title || "Receipt", html: standaloneHtml(doc) });
+    return;
+  }
   win.focus();
   win.print();
+}
+
+// The print iframe's styles inlined, so the native printer needs no network.
+function standaloneHtml(doc) {
+  const css = [...doc.styleSheets]
+    .map((sheet) => {
+      try {
+        return [...sheet.cssRules].map((rule) => rule.cssText).join("\n");
+      } catch {
+        return ""; // A cross-origin sheet; the receipt does not rely on one.
+      }
+    })
+    .join("\n");
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${doc.title}</title><style>${css}</style></head><body>${doc.body.innerHTML}</body></html>`;
 }

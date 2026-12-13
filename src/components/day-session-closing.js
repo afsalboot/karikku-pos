@@ -15,9 +15,11 @@ import {
 import {
   DrawerSummary,
   DifferenceBadge,
+  DaySteps,
   MoneyRows,
   sessionLabel,
 } from "./day-session-summary";
+import { alert, btn, cardPad, control, cx, label as fieldLabel, sectionTitle, textarea } from "@/components/ui/kit";
 export default function ClosingFlow({ day, refreshing, onRefresh, onClosed }) {
   const [step, setStep] = useState(1),
     [mode, setMode] = useState("denominations"),
@@ -90,36 +92,29 @@ export default function ClosingFlow({ day, refreshing, onRefresh, onClosed }) {
     }
   }
   return (
-    <section className="panel drawer-closing">
-      {stale && <p className="error-panel" role="alert">Drawer totals changed. Go back to Review Session and review the cash count before closing.</p>}
-      <ol className="drawer-steps" aria-label="Closing progress">
-        {["Review session", "Count cash", "Close session"].map((label, i) => (
-          <li key={label} aria-current={step === i + 1 ? "step" : undefined}>
-            <span>{i + 1}</span>
-            {label}
-          </li>
-        ))}
-      </ol>
+    <section className={cx(cardPad, "flex flex-col gap-4")}>
+      {stale && <p className={alert("danger")} role="alert">Drawer totals changed. Go back to Review session and check the cash count before closing.</p>}
+      <DaySteps current={step + 1} />
       {error && (
-        <p className="error-panel" role="alert">
+        <p className={alert("danger")} role="alert">
           {error}
         </p>
       )}
       {step === 1 && (
         <>
-          <h2>Review Session</h2>
+          <h2 className={cx(sectionTitle, "border-t border-line-soft pt-4")}>Review session</h2>
           <DrawerSummary day={day} />
-          <div className="drawer-actions">
+          <div className="mt-1 flex flex-wrap justify-end gap-2.5 border-t border-line-soft pt-4 max-sm:[&>button]:w-full max-sm:[&>button]:min-h-12">
             <button
-              className="button secondary"
+              className={btn("secondary")}
               disabled={pending || refreshing}
               onClick={onRefresh}
             >
               <RefreshCw size={16} />
-              {refreshing ? "Refreshing…" : "Refresh Totals"}
+              {refreshing ? "Refreshing…" : "Refresh totals"}
             </button>
             <button
-              className="button primary"
+              className={btn("primary")}
               disabled={!canCount}
               onClick={() => {
                 setReviewed({
@@ -129,17 +124,19 @@ export default function ClosingFlow({ day, refreshing, onRefresh, onClosed }) {
                 setStep(2);
               }}
             >
-              Continue to Cash Count
+              Continue to cash count
             </button>
           </div>
         </>
       )}
       {step === 2 && (
         <>
-          <h2>Count Cash</h2>
-          <p className="muted">Count the drawer before removing any cash.</p>
-          <label className="drawer-count-mode">
-            Counting Method
+          <header className="border-t border-line-soft pt-4">
+            <h2 className={sectionTitle}>Count cash</h2>
+            <p className="mt-1 text-[13px] text-fg-2">Count the drawer before removing any cash.</p>
+          </header>
+          <label className={fieldLabel}>
+            Counting method
             <Select value={mode} onChange={(e) => setMode(e.target.value)}>
               <option value="denominations">
                 Denomination count (recommended)
@@ -148,7 +145,7 @@ export default function ClosingFlow({ day, refreshing, onRefresh, onClosed }) {
             </Select>
           </label>
           {mode === "denominations" ? (
-            <div className="denominations">
+            <div className="flex flex-col gap-2 rounded-card bg-surface-2 p-3 sm:p-4 [&>label]:grid [&>label]:grid-cols-[58px_minmax(55px,1fr)_minmax(80px,1fr)] [&>label]:items-center [&>label]:gap-3 [&>label]:text-[14px] [&>label>span]:font-semibold [&_input]:bg-surface [&_input]:text-center [&_b]:text-right [&_b]:tabular-nums [&_b]:[overflow-wrap:anywhere] [&>p]:mt-1 [&>p]:flex [&>p]:items-baseline [&>p]:justify-between [&>p]:border-t [&>p]:border-line [&>p]:pt-3 [&>p]:text-[14px] [&>p]:font-semibold [&>p>strong]:font-display [&>p>strong]:text-[22px]">
               {denominations.map((d) => (
                 <label key={d}>
                   <span>₹{d} ×</span>
@@ -190,13 +187,14 @@ export default function ClosingFlow({ day, refreshing, onRefresh, onClosed }) {
                 <b>{currency(Number(counts.coins || 0))}</b>
               </label>
               <p>
-                Total Counted <strong>{currency(counted)}</strong>
+                Total counted <strong>{currency(counted)}</strong>
               </p>
             </div>
           ) : (
-            <label>
-              Actual Counted Cash (₹)
+            <label className={fieldLabel}>
+              Actual counted cash (₹)
               <input
+                className={cx(control, "figure h-14 text-[22px] font-semibold")}
                 type="number"
                 min="0"
                 max="1000000"
@@ -211,9 +209,9 @@ export default function ClosingFlow({ day, refreshing, onRefresh, onClosed }) {
             <DifferenceBadge day={{ ...day, difference }} />
           )}
           {difference !== null && difference !== 0 && (
-            <div className="difference-reason">
-              <label>
-                Reason for Difference *
+            <div className="flex flex-col gap-3">
+              <label className={fieldLabel}>
+                Reason for difference *
                 <Select
                   required
                   value={reason}
@@ -226,53 +224,57 @@ export default function ClosingFlow({ day, refreshing, onRefresh, onClosed }) {
                 </Select>
               </label>
               {reason === "Other" && (
-                <label>
+                <label className={fieldLabel}>
                   Describe the difference *
                   <textarea
                     required
+                    className={textarea}
                     maxLength={300}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                   />
                 </label>
               )}
-              <small className="muted">
+              <small className="text-xs leading-relaxed text-fg-3">
                 Record normal cash in and cash out separately as drawer
                 movements.
               </small>
             </div>
           )}
-          <div className="drawer-actions">
-            <button className="button secondary" onClick={() => setStep(1)}>
+          <div className="mt-1 flex flex-wrap justify-end gap-2.5 border-t border-line-soft pt-4 max-sm:[&>button]:w-full max-sm:[&>button]:min-h-12">
+            <button className={btn("secondary")} onClick={() => setStep(1)}>
               Back
             </button>
             <button
-              className="button primary"
+              className={btn("primary")}
               disabled={!canContinue}
               onClick={() => setStep(3)}
             >
-              Continue to Closing
+              Continue to closing
             </button>
           </div>
         </>
       )}
       {step === 3 && (
         <>
-          <h2>Close Session</h2>
-          <p>{sessionLabel(day)}</p>
+          <header className="border-t border-line-soft pt-4">
+            <h2 className={sectionTitle}>Close session</h2>
+            <p className="mt-1 text-[13px] text-fg-2">{sessionLabel(day)}</p>
+          </header>
           <MoneyRows
             rows={[
-              ["Expected Cash", reviewed.expectedCash],
-              ["Actual Counted Cash", Number(actual)],
+              ["Expected cash", reviewed.expectedCash],
+              ["Actual counted cash", Number(actual)],
               ["Difference", difference],
             ]}
           />
           <DifferenceBadge day={{ ...day, difference }} />
-          <fieldset disabled={pending}>
-            <h3>Closing Drawer Management</h3>
-            <label>
-              Cash Removed (₹)
+          <fieldset disabled={pending} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+            <h3 className={cx(sectionTitle, "mt-2 text-[16px]")}>Drawer after closing</h3>
+            <label className={fieldLabel}>
+              Cash removed (₹)
               <input
+                className={cx(control, "figure text-[18px] font-semibold md:max-w-[260px]")}
                 type="number"
                 min="0"
                 max={Number(actual)}
@@ -282,45 +284,46 @@ export default function ClosingFlow({ day, refreshing, onRefresh, onClosed }) {
               />
             </label>
             {!validRemoval && (
-              <p className="error-panel">
+              <p className={alert("danger")}>
                 Cash removed must be between zero and actual counted cash.
               </p>
             )}
-            <MoneyRows rows={[["Closing Float", float ?? 0]]} />
-            <small className="muted">
+            <MoneyRows rows={[["Closing float", float ?? 0]]} />
+            <small className="text-xs leading-relaxed text-fg-3">
               Closing float = actual counted cash − cash removed. This becomes
               the suggested opening cash.
             </small>
-            <label>
-              Closing Note
+            <label className={fieldLabel}>
+              Closing note
               <textarea
+                className={textarea}
                 maxLength={500}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
               />
             </label>
           </fieldset>
-          <div className="drawer-actions">
+          <div className="mt-1 flex flex-wrap justify-end gap-2.5 border-t border-line-soft pt-4 max-sm:[&>button]:w-full max-sm:[&>button]:min-h-12">
             <button
-              className="button secondary"
+              className={btn("secondary")}
               disabled={pending}
               onClick={() => setStep(2)}
             >
               Back
             </button>
             <button
-              className="button secondary"
+              className={btn("secondary")}
               disabled={pending}
               onClick={() => setStep(1)}
             >
               Cancel
             </button>
             <button
-              className="button primary"
+              className={btn("primary")}
               disabled={pending || !canContinue || !validRemoval}
               onClick={close}
             >
-              {pending ? "Closing…" : "Confirm & Close Day"}
+              {pending ? "Closing…" : "Confirm & close day"}
             </button>
           </div>
         </>

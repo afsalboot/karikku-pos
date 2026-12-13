@@ -52,8 +52,10 @@ try {
       const card = img.closest('.pos-product-card').getBoundingClientRect();
       return { width: bounds.width, height: bounds.height, cardWidth: card.width, ratio: img.naturalWidth / img.naturalHeight };
     });
-    assert.ok(Math.abs(photo.width - (photo.cardWidth - 2)) < 1, 'Photo spans the card without inset side gaps');
-    assert.ok(Math.abs(photo.width / photo.height - photo.ratio) < .01, 'Full photo keeps its natural proportions without cropping');
+    assert.ok(Math.abs(photo.width - (photo.cardWidth - 18)) < 1, 'Photo fills the card inside its 8px padding');
+    const sizes = await page.locator('.pos-product-card').evaluateAll(cards => cards.map(el => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height }; }));
+    assert.ok(sizes.every(size => Math.abs(size.w - sizes[0].w) < 1 && Math.abs(size.h - sizes[0].h) < 1), `Product cards share one size at ${width}px: ${JSON.stringify(sizes)}`);
+    assert.ok(sizes[0].h > sizes[0].w, 'Product cards are portrait rectangles');
     await page.screenshot({ path: `test-results/product-grid-${width}.png` });
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -62,7 +64,7 @@ try {
   assert.equal(await page.locator("#current-sale").isVisible(), false);
   await bar.click();
   await sheet.waitFor();
-  assert.equal(await sheet.getByRole("button", { name: "Proceed Payment" }).isEnabled(), false);
+  assert.equal(await sheet.getByRole("button", { name: /^Charge/ }).isEnabled(), false);
   await page.keyboard.press("Escape");
   for (let i = 1; i <= 20; i++) {
     await page.getByRole("button", { name: new RegExp(`Juice ${String(i).padStart(2, "0")}`) }).click();
@@ -88,7 +90,8 @@ try {
     assert.deepEqual(scrollAfter, scrollBefore);
     assert.notEqual(await page.evaluate(() => document.body.style.overflow), "hidden");
   }
-  assert.match(await bar.innerText(), /20 items.*1,000/);
+  assert.match(await bar.innerText(), /20\s+View cart\s+₹1,000\.00/);
+  assert.match(await bar.getAttribute("aria-label"), /20 items, ₹1,000\.00/);
   await bar.click();
   await sheet.getByRole('button', { name: 'Add note for Juice 01', exact: true }).click();
   await sheet.getByRole('textbox', { name: 'Note for Juice 01', exact: true }).fill('Less ice');
@@ -96,13 +99,13 @@ try {
   await bar.click();
   assert.equal(await sheet.getByRole('textbox', { name: 'Note for Juice 01', exact: true }).inputValue(), 'Less ice');
   await sheet.getByRole("button", { name: "Increase Juice 01", exact: true }).click();
-  assert.match(await bar.innerText(), /21 items.*1,050/);
+  assert.match(await bar.innerText(), /21\s+View cart\s+₹1,050\.00/);
   await sheet.getByRole("button", { name: "Decrease Juice 01", exact: true }).click();
   await sheet.getByRole("button", { name: "Remove Juice 01", exact: true }).click();
-  assert.match(await bar.innerText(), /19 items.*950/);
+  assert.match(await bar.innerText(), /19\s+View cart\s+₹950\.00/);
   await sheet.getByLabel("Discount value", { exact: true }).fill("50");
-  assert.match(await bar.innerText(), /19 items.*900/);
-  await sheet.getByRole("button", { name: "Proceed Payment" }).click();
+  assert.match(await bar.innerText(), /19\s+View cart\s+₹900\.00/);
+  await sheet.getByRole("button", { name: /^Charge/ }).click();
   await page.locator(".checkout-methods").waitFor();
   assert.equal(await sheet.count(), 0);
   assert.equal(await page.evaluate(() => document.body.style.overflow), "hidden", 'Payment modal retains body lock');

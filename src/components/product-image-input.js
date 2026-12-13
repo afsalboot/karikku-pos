@@ -6,6 +6,7 @@ import {
   MAX_PRODUCT_IMAGE_BYTES,
   PRODUCT_IMAGE_TYPES,
 } from "@/lib/product-images";
+import { alert, label as fieldLabel, textBtn } from "@/components/ui/kit";
 
 export default function ProductImageInput({
   imageUrl,
@@ -40,13 +41,13 @@ export default function ProductImageInput({
     onChange(selected);
   }
   return (
-    <div className="product-image-field">
-      <span className="field">
-        Product image <small className="muted">Optional</small>
+    <div className="flex flex-col items-start gap-2.5">
+      <span className={fieldLabel}>
+        Product image <small className="text-xs leading-relaxed text-fg-3">Optional</small>
       </span>
       <input
         ref={input}
-        className="visually-hidden"
+        className="sr-only"
         type="file"
         accept="image/jpeg,image/png,image/webp"
         aria-label="Choose product image"
@@ -55,24 +56,24 @@ export default function ProductImageInput({
         tabIndex={-1}
       />
       <button
-        className={`product-image-square ${source ? "has-image" : ""}`}
+        className="product-image-square group relative grid aspect-square w-36 place-items-center overflow-hidden rounded-xl border-2 border-dashed border-line-strong bg-surface-2 text-fg-3 transition-colors hover:border-brand hover:text-brand-fg disabled:opacity-50 has-[img]:border-solid"
         type="button"
         disabled={disabled}
         aria-label={source ? "Replace product image" : "Add product image"}
         onClick={() => input.current?.click()}
       >
         {source ? (
-          <img src={source} alt="Product image preview" />
+          <img className="absolute inset-0 size-full object-cover" src={source} alt="Product image preview" />
         ) : (
           <Plus size={34} strokeWidth={1.5} />
         )}
-        {source && <span className="image-replace-hint">Change image</span>}
+        {source && <span className="absolute inset-x-0 bottom-0 bg-black/55 py-1.5 text-center text-xs font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">Change image</span>}
       </button>
-      <small className="muted">JPEG, PNG or WebP · Up to 5 MB</small>
+      <small className="text-xs leading-relaxed text-fg-3">JPEG, PNG or WebP · Up to 5 MB</small>
       {source && (
         <button
           type="button"
-          className="text-button"
+          className={textBtn}
           disabled={disabled}
           onClick={() => {
             setPreview("");
@@ -84,7 +85,7 @@ export default function ProductImageInput({
         </button>
       )}
       {error && (
-        <p className="form-error" role="alert">
+        <p className={alert("danger")} role="alert">
           {error}
         </p>
       )}

@@ -1,5 +1,23 @@
 import { useId, useState } from "react";
 import { useData, useDebounce } from "@/hooks/useData";
+import { Phone, User } from "lucide-react";
+import { control, cx, label as fieldLabel } from "@/components/ui/kit";
+const initials = (name = "") => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+// Marks the typed digits inside a phone number (DESIGN.md 7: Search).
+function Highlight({ text = "", query }) {
+  const digits = query.replace(/\D/g, "");
+  const at = digits ? text.replace(/\D/g, "").indexOf(digits) : -1;
+  if (at < 0) return text;
+  let seen = 0, start = -1, end = -1;
+  [...text].forEach((char, i) => {
+    if (!/\d/.test(char)) return;
+    if (seen === at) start = i;
+    if (seen === at + digits.length - 1) end = i + 1;
+    seen += 1;
+  });
+  if (start < 0 || end < 0) return text;
+  return <>{text.slice(0, start)}<mark className="rounded-[3px] bg-warning-soft text-inherit">{text.slice(start, end)}</mark>{text.slice(end)}</>;
+}
 export default function CustomerPicker({ customer, setCustomer, required = false }) {
   const [active, setActive] = useState(null);
   const [highlight, setHighlight] = useState(0);
@@ -46,19 +64,25 @@ export default function CustomerPicker({ customer, setCustomer, required = false
       }}
     >
       <div>
-        <h3 className="text-sm font-semibold">Customer details</h3>
-        <p className="mt-1 text-xs text-[#6a756c]">
-          Search by name or phone to select a saved customer. {required ? "Customer name and phone are required." : "Optional for walk-ins."}
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-[14px] font-bold">Customer</h3>
+          <span className="text-[12px] font-semibold text-fg-2">{required ? "Required" : "Walk-in if empty"}</span>
+        </div>
+        <p className="mt-0.5 text-[12px] text-fg-2">
+          Type a phone number or name to find a saved customer.
         </p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-2.5">
         {[
-          ["name", "Customer name", "Enter name", 100],
-          ["phone", "Phone number", "Enter phone number", 30],
-        ].map(([field, label, placeholder, maxLength]) => (
-          <label className="field" key={field}>
+          ["phone", "Phone number", "98470 12345", 30, Phone],
+          ["name", "Customer name", "Customer name", 100, User],
+        ].map(([field, label, placeholder, maxLength, Icon]) => (
+          <label className={cx(fieldLabel, "text-[12px] text-fg-2")} key={field}>
             {label}
+            <span className="relative">
+            <Icon size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-2" aria-hidden="true" />
             <input
+              className={cx(control, "min-h-11 pl-9")}
               type={field === "phone" ? "tel" : "text"}
               inputMode={field === "phone" ? "tel" : undefined}
               autoComplete="off"
@@ -91,16 +115,18 @@ export default function CustomerPicker({ customer, setCustomer, required = false
               }}
               onKeyDown={keydown}
             />
+            </span>
           </label>
         ))}
       </div>
       {searching && (
-        <div className="checkout-customer-suggestions">
+        <div className="checkout-customer-suggestions overflow-hidden rounded-[14px] border border-line bg-surface p-1 shadow-pop animate-fade-in [&>p]:px-2 [&>p]:pb-1 [&>p]:pt-1.5 [&>p]:text-[12px] [&>p]:text-fg-2 [&>small]:block [&>small]:px-2 [&>small]:pb-1 [&>small]:pt-1.5 [&>small]:text-[12px] [&>small]:text-fg-2">
           <div
             id={listId}
             role="listbox"
             aria-label="Existing customers"
             aria-busy={Boolean(loading)}
+            className="max-h-56 overflow-y-auto empty:hidden"
           >
             {!loading &&
               items.map((c, i) => (
@@ -114,9 +140,14 @@ export default function CustomerPicker({ customer, setCustomer, required = false
                   onPointerDown={(e) => e.preventDefault()}
                   onClick={() => select(c)}
                   onMouseEnter={() => setHighlight(i)}
+                  className="flex min-h-13 w-full items-center gap-2.5 rounded-[10px] px-2 py-1.5 text-left aria-selected:bg-brand-soft"
                 >
-                  <strong>{c.name}</strong>
-                  <span>{c.phone}</span>
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-soft text-[12px] font-bold text-brand-ink" aria-hidden="true">{initials(c.name)}</span>
+                  <span className="min-w-0 flex-1">
+                    <strong className="block truncate text-[14px] font-bold">{c.name}</strong>
+                    <span className="block truncate text-[12px] text-fg-2"><Highlight text={c.phone} query={active === "phone" ? query : ""} /></span>
+                  </span>
+                  <span className="shrink-0 text-[13px] font-bold text-brand-fg" aria-hidden="true">Use</span>
                 </button>
               ))}
           </div>
@@ -128,8 +159,7 @@ export default function CustomerPicker({ customer, setCustomer, required = false
             </p>
           ) : !items.length ? (
             <p role="status">
-              No matching customer. Enter both fields to save a new customer at
-              checkout.
+              New customer? Type the name too, it is saved with the sale.
             </p>
           ) : (
             <small>Select a customer to fill both fields.</small>

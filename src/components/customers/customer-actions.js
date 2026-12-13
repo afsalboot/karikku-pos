@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { UserRound, History } from "lucide-react";
+import { floatingMenu, menuItem } from "@/components/ui/kit";
 export default function CustomerActions({ menu, onClose, onView }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -34,7 +35,7 @@ export default function CustomerActions({ menu, onClose, onView }) {
   }, [menu, onClose]);
   return createPortal(
     <div
-      className="sales-action-menu"
+      className={floatingMenu}
       ref={ref}
       role="menu"
       aria-label="Customer actions"
@@ -56,6 +57,7 @@ export default function CustomerActions({ menu, onClose, onView }) {
         <button
           type="button"
           role="menuitem"
+          className={menuItem}
           key={label}
           onClick={() => {
             onClose();

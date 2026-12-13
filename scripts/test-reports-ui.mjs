@@ -133,7 +133,8 @@ try {
   await page.reload();
   await expect(page.locator(".report-kpi").first()).toContainText("500.00");
   await expect(page.locator(".report-kpi").nth(2)).toContainText("400.00");
-  await expect(page.locator(".report-kpi").nth(3)).toContainText("1");
+  await expect(page.locator(".report-kpi").first()).toContainText("1 bill");
+  await expect(page.locator(".report-kpi").nth(3)).toContainText("500.00");
   await expect(page.locator(".payment-list")).toContainText("40.0%");
   await expect(page.locator(".payment-list")).toContainText("60.0%");
   await expect(page.locator(".business-summary")).toContainText("11 PM");
@@ -144,12 +145,12 @@ try {
   await expect(page.locator("#report-products tbody tr:visible")).toHaveCount(
     10,
   );
-  await page.getByRole("button", { name: "View All 12 Products" }).click();
+  await page.getByRole("button", { name: "View all 12 products" }).click();
   await expect(page.locator("#report-products tbody tr:visible")).toHaveCount(
     12,
   );
   const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export Report" }).click();
+  await page.getByRole("button", { name: "Export" }).click();
   const download = await downloadPromise;
   await mkdir("test-results", { recursive: true });
   await download.saveAs("test-results/reports-export.csv");
@@ -157,7 +158,7 @@ try {
     path: "test-results/reports-desktop.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Show First 10" }).click();
+  await page.getByRole("button", { name: "Show first 10" }).click();
   await page.emulateMedia({ media: "print" });
   await expect(page.locator("#report-products tbody tr:visible")).toHaveCount(
     12,
@@ -170,12 +171,12 @@ try {
   await page.emulateMedia({ media: "screen" });
   await page.getByLabel("Period", { exact: true }).selectOption("custom");
   await page.getByLabel("From date", { exact: true }).fill("2020-01-01");
-  await page.getByRole("button", { name: "Apply Range" }).click();
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(
     page.locator(".reports-workspace").getByRole("alert"),
   ).toContainText("366 days");
   await page.getByLabel("From date", { exact: true }).fill(today);
-  await page.getByRole("button", { name: "Apply Range" }).click();
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(
     page.locator(".reports-workspace").getByRole("alert"),
   ).toHaveCount(0);
@@ -185,10 +186,16 @@ try {
     path: "test-results/reports-mobile.png",
     fullPage: true,
   });
-  if (
-    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
-  )
-    throw new Error("Reports page overflows on mobile");
+  const overflow = await page.evaluate(() =>
+    document.documentElement.scrollWidth > innerWidth
+      ? [...document.querySelectorAll("body *")]
+          .filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest("[class*=overflow-x-auto]"))
+          .slice(0, 8)
+          .map((e) => `${e.tagName}.${String(e.className).slice(0, 60)} ${Math.round(e.getBoundingClientRect().right)}`)
+      : null,
+  );
+  if (overflow)
+    throw new Error(`Reports page overflows on mobile: ${overflow.join(" | ")}`);
   if (errors.length) throw new Error(errors.join("; "));
   console.log(
     "PASS: Reports real API totals, split allocations, cancelled exclusion, all 24 hours, stable rankings, table expansion, CSV, print, custom dates and mobile layout.",

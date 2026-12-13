@@ -1,14 +1,15 @@
-import { ArrowRight, ShoppingBasket, X } from "lucide-react";
+import { ShoppingBag, X } from "lucide-react";
 import { formatCurrency } from "@/lib/client";
 import CartItem from "./cart-item";
+import { control, cx, iconBtn, label } from "@/components/ui/kit";
 
 function DiscountControl({ discount, setDiscount, settings }) {
   return (
     <div>
-      <span className="mb-2 block text-xs text-[#6a756c]">Discount</span>
-      <div className="flex gap-3">
+      <div className="flex items-center gap-2">
+        <span className="mr-auto text-[14px] text-fg-2">Discount</span>
         <div
-          className="flex rounded-lg border border-[#dfe6d9] p-0.5"
+          className="flex rounded-control bg-surface-3 p-0.5"
           role="group"
           aria-label="Discount type"
         >
@@ -21,7 +22,7 @@ function DiscountControl({ discount, setDiscount, settings }) {
               key={value}
               aria-label={name}
               aria-pressed={discount.type === value}
-              className={`h-9 w-11 rounded-md text-sm font-semibold transition-colors ${discount.type === value ? "bg-[#245b3a] text-white" : "text-[#6a756c] hover:bg-[#eaf2e5]"}`}
+              className={`h-11 w-11 rounded-[10px] text-[15px] font-semibold transition-colors ${discount.type === value ? "bg-surface text-fg shadow-[0_0_0_1px_var(--k-line)]" : "text-fg-2 hover:text-fg"}`}
               onClick={() => setDiscount({ ...discount, type: value })}
             >
               {label}
@@ -29,7 +30,7 @@ function DiscountControl({ discount, setDiscount, settings }) {
           ))}
         </div>
         <input
-          className="min-w-0 flex-1 rounded-lg border border-[#dfe6d9] px-3 text-right text-sm tabular-nums"
+          className={cx(control, "min-h-11 max-w-24 flex-none py-1 text-right tabular-nums")}
           aria-label="Discount value"
           type="number"
           min="0"
@@ -43,7 +44,7 @@ function DiscountControl({ discount, setDiscount, settings }) {
           }
         />
       </div>
-      {settings.discounts?.requireReason && <label className="field">Discount reason<input maxLength={200} value={discount.reason || ""} onChange={e=>setDiscount({...discount,reason:e.target.value})}/></label>}
+      {settings.discounts?.requireReason && <label className={cx(label, "mt-3")}>Discount reason<input className={control} maxLength={200} value={discount.reason || ""} onChange={e=>setDiscount({...discount,reason:e.target.value})}/></label>}
     </div>
   );
 }
@@ -59,57 +60,66 @@ export default function CartPanel({
   onClose,
 }) {
   const count = cart.items.reduce((sum, item) => sum + item.quantity, 0);
+  const sheet = Boolean(onClose);
   return (
     <aside
-      id={onClose ? "mobile-current-sale" : "current-sale"}
+      id={sheet ? "mobile-current-sale" : "current-sale"}
       tabIndex={-1}
       aria-label="Current Sale"
-      className="pos-cart flex min-w-0 scroll-mt-5 flex-col overflow-hidden rounded-[14px] border border-[#e3e8e0] bg-white shadow-sm"
+      className={cx(
+        "pos-cart flex min-w-0 flex-col overflow-hidden bg-surface",
+        sheet
+          ? "min-h-0 w-full flex-1"
+          : "max-lg:hidden lg:fixed lg:bottom-[calc(20px+env(safe-area-inset-bottom))] lg:right-6 lg:top-[calc(4rem+env(safe-area-inset-top)+20px)] lg:z-10 lg:w-[370px] lg:rounded-[18px] lg:border lg:border-line xl:right-8",
+      )}
     >
-      <div className="pos-cart-header flex shrink-0 items-center justify-between gap-3 border-b border-[#e3e8e0] px-5 py-4">
-        <div>
-          <h2>Current Sale</h2>
-          <p className="mt-1 text-xs text-[#6a756c]" aria-live="polite">
+      <div
+        className={cx(
+          "pos-cart-header flex shrink-0 items-center justify-between gap-2",
+          sheet ? "border-b border-line-soft px-4 pb-2.5" : "px-4 pb-1 pt-3",
+        )}
+      >
+        <div className="flex flex-1 items-center gap-2">
+          <h2 className="font-display text-[19px] font-semibold">Current sale</h2>
+          <p className="rounded-full bg-surface-3 px-2.5 py-1 text-[12px] font-semibold text-neutral-ink" aria-live="polite">
             {count} {count === 1 ? "item" : "items"}
           </p>
         </div>
         <button
           type="button"
-          className="min-h-9 rounded-lg px-2 text-xs text-[#a45950] hover:bg-red-50"
+          className="min-h-11 rounded-md px-2 text-[13px] font-semibold text-danger-ink hover:enabled:underline disabled:text-disabled"
           disabled={pending || !cart.items.length}
           onClick={onClear}
         >
           Clear cart
         </button>
-        {onClose && <button type="button" className="mobile-cart-close" aria-label="Close cart" onClick={onClose}><X size={20} /></button>}
+        {sheet && <button type="button" className={cx(iconBtn, "size-11")} aria-label="Close cart" onClick={onClose}><X size={20} /></button>}
       </div>
       <fieldset
         disabled={pending}
         className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
-        <div className="pos-cart-items min-h-[170px] flex-1 overflow-y-auto overscroll-contain px-5 lg:min-h-0">
+        <div className={cx("pos-cart-items min-h-0 flex-1 overflow-y-auto overscroll-contain", "px-4")}>
           {cart.items.length ? (
             cart.items.map((item) => (
               <CartItem key={item.key} item={item} cart={cart} settings={settings.checkout} />
             ))
           ) : (
-            <div className="flex h-full min-h-[170px] flex-col items-center justify-center gap-2 py-8 text-center">
-              <span className="mb-2 grid h-14 w-14 place-items-center rounded-full bg-[#f0f5eb] text-[#799568]">
-                <ShoppingBasket size={26} />
-              </span>
-              <strong className="text-sm text-[#445248]">
-                Your cart is empty
+            <div className="flex h-full min-h-[170px] flex-col items-center justify-center gap-1 py-8 text-center">
+              <span className="mb-2 grid size-14 place-items-center rounded-2xl bg-brand-soft text-brand-ink" aria-hidden="true"><ShoppingBag size={26} strokeWidth={1.8} /></span>
+              <strong className="font-display text-[17px] font-semibold text-fg">
+                Nothing on this sale yet
               </strong>
-              <p className="text-xs text-[#6a756c]">
-                Select a product to start this sale.
+              <p className="max-w-[30ch] text-[13px] text-fg-2">
+                Tap an item on the menu to add it. Tap it again for another one.
               </p>
             </div>
           )}
         </div>
-        <div className="pos-cart-footer shrink-0 space-y-3 border-t border-[#e3e8e0] bg-[#fcfdfb] px-5 py-4">
-          <div className="flex justify-between text-sm">
-            <span className="text-[#6a756c]">Subtotal</span>
-            <strong>{formatCurrency(cart.calculateSubtotal())}</strong>
+        <div className={cx("pos-cart-footer shrink-0 space-y-2.5 border-t border-line-soft px-4 pt-3.5", sheet ? "pb-[calc(12px+env(safe-area-inset-bottom))]" : "pb-4")}>
+          <div className="flex justify-between text-[14px]">
+            <span className="text-fg-2">Subtotal</span>
+            <span className="font-semibold">{formatCurrency(cart.calculateSubtotal())}</span>
           </div>
           {settings.discountEnabled !== false && (
             <DiscountControl
@@ -119,34 +129,33 @@ export default function CartPanel({
             />
           )}
           {totals?.discount.amount > 0 && (
-            <div className="flex justify-between text-xs text-[#6a756c]">
+            <div className="flex justify-between text-[14px] text-fg-2">
               <span>Discount</span>
               <span>−{formatCurrency(totals.discount.amount)}</span>
             </div>
           )}
           {settings.gstEnabled && (
-            <div className="flex justify-between text-xs text-[#6a756c]">
+            <div className="flex justify-between text-[14px] text-fg-2">
               <span>GST ({settings.taxRate}%)</span>
               <span>{formatCurrency(totals?.tax.amount)}</span>
             </div>
           )}
-          <div className="flex justify-between border-t border-[#e3e8e0] pt-3 text-2xl font-bold text-[#245b3a]">
-            <span>Total</span>
-            <span>{formatCurrency(totals?.total)}</span>
+          <div className="flex items-center justify-between gap-3 pt-1 text-fg">
+            <span className="text-[14px] text-fg-2">Total</span>
+            <span className="font-display text-[28px] font-bold leading-none tabular-nums">{formatCurrency(totals?.total)}</span>
           </div>
           {calculationError && (
-            <p className="text-xs text-red-800" role="alert">
+            <p className="text-[13px] text-danger-ink" role="alert">
               {calculationError}
             </p>
           )}
           <button
             type="button"
-            className="flex min-h-[52px] w-full items-center justify-center gap-3 rounded-[10px] bg-[#245b3a] px-4 font-semibold text-white transition-colors hover:bg-[#3d704c] active:bg-[#19452b] disabled:opacity-50"
+            className="flex min-h-[54px] w-full items-center justify-center rounded-[14px] bg-brand shadow-cart disabled:shadow-none px-4 text-[16px] font-bold text-on-brand transition-[background-color,transform] duration-[120ms] hover:enabled:bg-brand-strong active:enabled:scale-[.97] disabled:cursor-not-allowed disabled:bg-disabled"
             disabled={pending || !cart.items.length || !totals}
             onClick={onProceed}
           >
-            Proceed Payment
-            <ArrowRight size={19} aria-hidden="true" />
+            {cart.items.length && totals ? `Charge ${formatCurrency(totals.total)}` : "Charge"}
           </button>
         </div>
       </fieldset>

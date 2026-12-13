@@ -4,17 +4,13 @@ import Select from "@/components/ui/select";
 
 import { useEffect, useRef, useState } from "react";
 import {
-  Calculator,
   Eye,
   SlidersHorizontal,
-  ChevronLeft,
-  ChevronRight,
-  MoreVertical,
+  MoreHorizontal,
   Pencil,
   Plus,
   Receipt,
   Search,
-  Tag,
   Trash2,
   WalletCards,
   X,
@@ -24,7 +20,13 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { useAuth } from "@/components/layout/app-shell";
 import Modal from "@/components/modal";
-import { Notice } from "@/components/ui/shared";
+import {
+  ConfirmModal,
+  EmptyState,
+  ErrorBanner,
+  PageHeading,
+} from "@/components/ui/shared";
+import { usePhone, useDelayed } from "@/components/ui/use-media";
 import { useData, useDebounce } from "@/hooks/useData";
 import { api, formatCurrency } from "@/lib/client";
 import { businessDate } from "@/lib/dates";
@@ -34,7 +36,40 @@ import {
   useExpenseRecords,
 } from "@/components/expense-insights";
 import { filterExpenses, summarizeExpenses } from "@/lib/expense-insights";
-import "./expenses-premium.css";
+import {
+  alert,
+  badge,
+  btn,
+  control,
+  cx,
+  hint,
+  iconBtn,
+  label as fieldLabel,
+  menuItem,
+  modalBody,
+  modalFooter,
+  pageStack,
+  pagerBar,
+  pagerBtn,
+  panel,
+  paymentTone,
+  pill,
+  searchInput,
+  searchWrap,
+  segment,
+  segmented,
+  skeleton,
+  statCard,
+  statGrid,
+  statLabel,
+  statNote,
+  statValue,
+  table,
+  tableScroll,
+  td,
+  th,
+  tr,
+} from "@/components/ui/kit";
 
 const paymentMethods = ["Cash", "UPI", "Card", "Bank Transfer"];
 const defaultCategories = [
@@ -50,8 +85,8 @@ const defaultCategories = [
 const periods = [
   { key: "today", label: "Today" },
   { key: "yesterday", label: "Yesterday" },
-  { key: "week", label: "This Week" },
-  { key: "month", label: "This Month" },
+  { key: "week", label: "This week" },
+  { key: "month", label: "This month" },
   { key: "custom", label: "Custom" },
 ];
 
@@ -104,6 +139,7 @@ export default function ExpensesWorkspace({ initialAdd = false }) {
   );
   const [deleting, setDeleting] = useState(null);
   const [pending, setPending] = useState(false);
+  const phone = usePhone();
   const q = useDebounce(query);
   const records = useExpenseRecords(range);
   const filters = { q, category, payment, createdBy };
@@ -137,6 +173,7 @@ export default function ExpensesWorkspace({ initialAdd = false }) {
           },
   };
   const categories = useData("/expense-categories");
+  const slow = useDelayed(result.loading);
   const filtersActive = Boolean(query || category || payment || createdBy);
   function editExpense(expense) {
     setViewing(null);
@@ -174,61 +211,53 @@ export default function ExpensesWorkspace({ initialAdd = false }) {
     }
   }
 
+  const canManage = user.role === "ADMIN";
+  const periodLabel =
+    periods.find((p) => p.key === period)?.label || "Selected dates";
+  const periodControl = (
+    <ExpensePeriodControl
+      period={period}
+      choosePeriod={choosePeriod}
+      range={range}
+      phone={phone}
+      apply={(value) => {
+        setRange(value);
+        setPage(1);
+      }}
+    />
+  );
   return (
     <>
-      <div className="expense-page">
-        <header className="expense-header">
-          <div>
-            <h1>Expenses</h1>
-            <p>Track, analyze and control business spending.</p>
-            <small className="expense-selected-period">
-              {formatExpenseDate(range.from)} – {formatExpenseDate(range.to)}
-            </small>
-          </div>
+      <div className={pageStack}>
+        <PageHeading title="Expenses" description={rangeLabel(range)}>
+          {!phone && periodControl}
           <button
-            className="expense-add-button"
+            className={btn("primary")}
             onClick={() => setEditor(blankExpense())}
           >
             <Plus size={18} />
-            Add Expense
+            {phone ? "Add" : "Add expense"}
           </button>
-        </header>
-
-        <ExpensePeriodControl
-          period={period}
-          choosePeriod={choosePeriod}
-          range={range}
-          apply={(value) => {
-            setRange(value);
-            setPage(1);
-          }}
-        />
-        {result.loading ? (
-          <ExpenseSkeleton />
-        ) : (
-          !result.error && (
-            <>
-              <ExpenseSummaryCards summary={result.data?.summary} />
-              <ExpenseInsights
-                items={matching}
-                previous={records.previous}
-                filters={filters}
-                range={range}
-              />
-            </>
-          )
-        )}
-
-        <section className="expense-panel">
-          <div className="expense-ledger-heading">
-            <h2>Expense Records</h2>
-            <span>
-              {result.loading
-                ? "Loading records…"
-                : `${matching.length} entries in this period`}
-            </span>
-          </div>
+        </PageHeading>
+        {phone && periodControl}
+        {result.loading
+          ? slow && <ExpenseSkeleton />
+          : !result.error && (
+              <>
+                {phone ? (
+                  <ExpensePhoneSummary
+                    summary={result.data?.summary}
+                    label={periodLabel}
+                  />
+                ) : (
+                  <ExpenseSummaryCards summary={result.data?.summary} />
+                )}
+              </>
+            )}
+        <section className={cx(panel, "flex flex-col gap-3")}>
+          <h2 className="sr-only">Expense Records</h2>
           <ExpenseFilters
+            phone={phone}
             query={query}
             setQuery={(value) => {
               setQuery(value);
@@ -254,69 +283,107 @@ export default function ExpensesWorkspace({ initialAdd = false }) {
             filtersActive={filtersActive}
             clearFilters={clearFilters}
           />
-          {result.loading ? (
-            <ExpenseSkeleton compact />
-          ) : (
-            <Notice {...result} retry={result.refresh}>
-              {result.data?.items.length ? (
-                <>
-                  <ExpenseTable
-                    items={result.data.items}
-                    canManage={user.role === "ADMIN"}
-                    onView={setViewing}
-                    onEdit={(expense) =>
-                      setEditor({
-                        ...expense,
-                        expenseDate: businessDate(
-                          new Date(expense.expenseDate),
-                        ),
-                      })
-                    }
-                    onDelete={setDeleting}
-                  />
-                  <ExpenseMobileList
-                    items={result.data.items}
-                    canManage={user.role === "ADMIN"}
-                    onView={setViewing}
-                    onEdit={(expense) =>
-                      setEditor({
-                        ...expense,
-                        expenseDate: businessDate(
-                          new Date(expense.expenseDate),
-                        ),
-                      })
-                    }
-                    onDelete={setDeleting}
-                  />
-                </>
+          <div className="overflow-hidden rounded-card border border-line bg-surface">
+            {result.error ? (
+              <ErrorBanner
+                message={result.error}
+                retry={result.refresh}
+                className="m-3"
+              />
+            ) : result.loading ? (
+              slow ? (
+                <div
+                  className="flex flex-col gap-2.5 p-4"
+                  role="status"
+                  aria-label="Loading expenses"
+                >
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <div key={i} className={cx(skeleton, "h-12")} />
+                  ))}
+                </div>
               ) : (
-                <ExpenseEmptyState
-                  filtersActive={filtersActive}
-                  clearFilters={clearFilters}
-                  onAdd={() => setEditor(blankExpense())}
+                <div
+                  className="h-40"
+                  role="status"
+                  aria-label="Loading expenses"
                 />
-              )}
-            </Notice>
-          )}
-          {result.data?.total > 0 && (
-            <ExpensePagination
-              data={result.data}
-              page={currentPage}
-              setPage={setPage}
-              limit={limit}
-              setLimit={(value) => {
-                setLimit(value);
-                setPage(1);
-              }}
-            />
-          )}
+              )
+            ) : result.data?.items.length ? (
+              phone ? (
+                <ExpenseMobileList
+                  items={result.data.items}
+                  canManage={canManage}
+                  onView={setViewing}
+                  onEdit={editExpense}
+                  onDelete={setDeleting}
+                />
+              ) : (
+                <ExpenseTable
+                  items={result.data.items}
+                  canManage={canManage}
+                  onView={setViewing}
+                  onEdit={editExpense}
+                  onDelete={setDeleting}
+                />
+              )
+            ) : (
+              <EmptyState
+                icon={WalletCards}
+                message={
+                  filtersActive
+                    ? "No matching expenses"
+                    : "No expenses recorded"
+                }
+                description={
+                  filtersActive
+                    ? "Try changing or clearing your filters."
+                    : "Expenses for these dates appear here."
+                }
+              >
+                {filtersActive ? (
+                  <button className={btn("secondary")} onClick={clearFilters}>
+                    Clear filters
+                  </button>
+                ) : (
+                  <button
+                    className={btn("primary")}
+                    onClick={() => setEditor(blankExpense())}
+                  >
+                    <Plus size={16} />
+                    Add first expense
+                  </button>
+                )}
+              </EmptyState>
+            )}
+            {result.data?.total > 0 && (
+              <ExpensePagination
+                data={result.data}
+                page={currentPage}
+                setPage={setPage}
+                limit={limit}
+                phone={phone}
+                setLimit={(value) => {
+                  setLimit(value);
+                  setPage(1);
+                }}
+              />
+            )}
+          </div>
         </section>
+        {!phone && !result.loading && !result.error && (
+          <ExpenseInsights
+            items={matching}
+            previous={records.previous}
+            filters={filters}
+            range={range}
+          />
+        )}
       </div>
 
       {viewing && (
         <ExpenseDetails
           expense={viewing}
-          canManage={user.role === "ADMIN"}
+          canManage={canManage}
           onClose={() => setViewing(null)}
           onEdit={editExpense}
           onDelete={(expense) => {
@@ -338,9 +405,13 @@ export default function ExpensesWorkspace({ initialAdd = false }) {
         />
       )}
       {deleting && (
-        <DeleteExpenseModal
-          expense={deleting}
+        <ConfirmModal
+          title="Delete this expense?"
+          message={`${deleting.description} · ${formatCurrency(deleting.amount)} will be removed. This cannot be undone.`}
+          icon={<Trash2 size={22} />}
           pending={pending}
+          confirmLabel="Delete expense"
+          pendingLabel="Deleting…"
           onClose={() => setDeleting(null)}
           onConfirm={remove}
         />
@@ -349,37 +420,66 @@ export default function ExpensesWorkspace({ initialAdd = false }) {
   );
 }
 
+function rangeLabel(range) {
+  const from = new Date(`${range.from}T12:00:00`);
+  const to = new Date(`${range.to}T12:00:00`);
+  if (range.from === range.to) return format(from, "d MMM yyyy");
+  if (format(from, "MMM yyyy") === format(to, "MMM yyyy"))
+    return `${format(from, "d")}–${format(to, "d MMM yyyy")}`;
+  return `${format(from, "d MMM")} – ${format(to, "d MMM yyyy")}`;
+}
+
+function shortAmount(value) {
+  return `₹${Math.round(value).toLocaleString("en-IN")}`;
+}
+
+function ExpensePhoneSummary({ summary, label }) {
+  const pay = (m) => summary?.payments?.find((p) => p._id === m)?.amount || 0;
+  const parts = [
+    `${summary?.transactions || 0} ${summary?.transactions === 1 ? "entry" : "entries"}`,
+  ];
+  if (pay("Cash")) parts.push(`Cash ${shortAmount(pay("Cash"))}`);
+  if (pay("UPI")) parts.push(`UPI ${shortAmount(pay("UPI"))}`);
+  return (
+    <section
+      className="flex flex-col gap-1 rounded-[18px] bg-rail p-4 text-white"
+      aria-label="Expense summary"
+    >
+      <span className="text-[13px] text-rail-fg">
+        Spent {label.toLowerCase()}
+      </span>
+      <strong className="expense-summary-card font-display text-[32px] font-bold leading-tight tabular-nums">
+        {formatCurrency(summary?.amount || 0)}
+      </strong>
+      <span className="expense-summary-card text-[12px] text-rail-fg">
+        {parts.join(" · ")}
+      </span>
+    </section>
+  );
+}
+
 function ExpenseSummaryCards({ summary }) {
+  const cash = summary?.payments?.find((p) => p._id === "Cash")?.amount || 0;
   const cards = [
+    { label: "Total spent", value: formatCurrency(summary?.amount || 0) },
     {
-      label: "Total Expenses",
-      value: formatCurrency(summary?.amount || 0),
-      meta: "Selected period",
-      icon: WalletCards,
-    },
-    {
-      label: "Transactions",
+      label: "Entries",
       value: summary?.transactions || 0,
-      meta: "Expense entries",
-      icon: Receipt,
+      meta: summary?.transactions
+        ? `Average ${formatCurrency(summary.average)}`
+        : "",
     },
     {
-      label: "Average Expense",
-      value: formatCurrency(summary?.average || 0),
-      meta: "Per transaction",
-      icon: Calculator,
-    },
-    {
-      label: "Top Category",
-      value: summary?.topCategory?._id || "-",
+      label: "Biggest",
+      value: summary?.topCategory?._id || "—",
       meta: summary?.topCategory
-        ? `${formatCurrency(summary.topCategory.amount)} spent · ${((summary.topCategory.amount / summary.amount) * 100).toFixed(1)}% of total`
+        ? `${formatCurrency(summary.topCategory.amount)} · ${Math.round((summary.topCategory.amount / summary.amount) * 100)}%`
         : "No spending yet",
-      icon: Tag,
     },
+    { label: "Paid in cash", value: formatCurrency(cash) },
   ];
   return (
-    <div className="expense-summary-grid">
+    <div className={statGrid}>
       {cards.map((card) => (
         <ExpenseSummaryCard key={card.label} {...card} />
       ))}
@@ -387,74 +487,96 @@ function ExpenseSummaryCards({ summary }) {
   );
 }
 
-function ExpenseSummaryCard({ label, value, meta, icon: Icon }) {
+function ExpenseSummaryCard({ label, value, meta }) {
   return (
-    <article className="expense-summary-card">
-      <div>
-        <span>{label}</span>
-        <Icon size={18} />
-      </div>
-      <strong>{value}</strong>
-      <small>{meta}</small>
+    <article className={cx("expense-summary-card", statCard)}>
+      <span className={statLabel}>{label}</span>
+      <strong className={cx(statValue, "truncate")}>{value}</strong>
+      {meta && <small className={statNote}>{meta}</small>}
     </article>
   );
 }
 
-function ExpensePeriodControl({ period, choosePeriod, range, apply }) {
+function ExpensePeriodControl({ period, choosePeriod, range, apply, phone }) {
   const [draft, setDraft] = useState(range);
   return (
-    <div className="expense-period-control">
-      <div className="expense-periods" aria-label="Expense period">
-        {periods.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            aria-pressed={period === item.key}
-            className={period === item.key ? "active" : ""}
-            onClick={() => {
-              setDraft(range);
-              choosePeriod(item.key);
-            }}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+    <div className={cx("flex flex-col gap-3", phone && "-mb-2")}>
+      {phone ? (
+        <div
+          className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]"
+          role="group"
+          aria-label="Expense period"
+        >
+          {periods.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              aria-pressed={period === item.key}
+              className={cx(pill, "shrink-0")}
+              onClick={() => {
+                setDraft(range);
+                choosePeriod(item.key);
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className={segmented} role="group" aria-label="Expense period">
+          {periods.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              aria-pressed={period === item.key}
+              className={segment}
+              onClick={() => {
+                setDraft(range);
+                choosePeriod(item.key);
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
       {period === "custom" && (
         <form
-          className="expense-date-filters"
+          className="flex flex-wrap items-end gap-2.5 [&>label]:min-w-36 [&>label]:flex-1"
           onSubmit={(event) => {
             event.preventDefault();
             apply(draft);
           }}
         >
-          <label>
-            From Date
+          <label className={fieldLabel}>
+            From date
             <DateInput
               type="date"
               required
               value={draft.from}
-              rangeStart={draft.from} rangeEnd={draft.to}
+              rangeStart={draft.from}
+              rangeEnd={draft.to}
               max={draft.to}
               onChange={(event) =>
                 setDraft({ ...draft, from: event.target.value })
               }
             />
           </label>
-          <label>
-            To Date
+          <label className={fieldLabel}>
+            To date
             <DateInput
               type="date"
               required
               value={draft.to}
-              rangeStart={draft.from} rangeEnd={draft.to}
+              rangeStart={draft.from}
+              rangeEnd={draft.to}
               min={draft.from}
               onChange={(event) =>
                 setDraft({ ...draft, to: event.target.value })
               }
             />
           </label>
-          <button className="button primary" type="submit">
+          <button className={btn("primary")} type="submit">
             Apply
           </button>
         </form>
@@ -464,6 +586,7 @@ function ExpensePeriodControl({ period, choosePeriod, range, apply }) {
 }
 
 function ExpenseFilters({
+  phone,
   query,
   setQuery,
   category,
@@ -479,91 +602,120 @@ function ExpenseFilters({
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const count = [category, payment, createdBy].filter(Boolean).length;
-  const choices = (
-    <>
-      <label>
-        Category
-        <Select
-          aria-label="Expense category"
-          value={category}
-          onChange={(event) => setCategory(event.target.value)}
-        >
-          <option value="">All Categories</option>
-          {categories.map((item) => (
-            <option key={item._id} value={item._id}>
-              {item.name}
-            </option>
-          ))}
-        </Select>
-      </label>
-      <label>
-        Payment
-        <Select
-          aria-label="Expense payment"
-          value={payment}
-          onChange={(event) => setPayment(event.target.value)}
-        >
-          <option value="">All Payments</option>
-          {paymentMethods.map((method) => (
-            <option key={method} value={method}>
-              {paymentLabel(method)}
-            </option>
-          ))}
-        </Select>
-      </label>
-      <label>
-        Added By
-        <Select
-          aria-label="Created by"
-          value={createdBy}
-          onChange={(event) => setCreatedBy(event.target.value)}
-        >
-          <option value="">All Users</option>
-          {creators.map((creator) => (
-            <option key={creator._id} value={creator._id}>
-              {creator.name || "Unknown user"}
-            </option>
-          ))}
-        </Select>
-      </label>
-      {filtersActive && (
-        <button className="expense-clear-button" onClick={clearFilters}>
-          <X size={15} />
-          Reset Filters
-        </button>
-      )}
-    </>
-  );
+  const selects = [
+    <Select
+      key="c"
+      aria-label="Expense category"
+      value={category}
+      onChange={(event) => setCategory(event.target.value)}
+    >
+      <option value="">All categories</option>
+      {categories.map((item) => (
+        <option key={item._id} value={item._id}>
+          {item.name}
+        </option>
+      ))}
+    </Select>,
+    <Select
+      key="p"
+      aria-label="Expense payment"
+      value={payment}
+      onChange={(event) => setPayment(event.target.value)}
+    >
+      <option value="">All payments</option>
+      {paymentMethods.map((method) => (
+        <option key={method} value={method}>
+          {paymentLabel(method)}
+        </option>
+      ))}
+    </Select>,
+    <Select
+      key="u"
+      aria-label="Created by"
+      value={createdBy}
+      onChange={(event) => setCreatedBy(event.target.value)}
+    >
+      <option value="">Anyone</option>
+      {creators.map((creator) => (
+        <option key={creator._id} value={creator._id}>
+          {creator.name || "Unknown user"}
+        </option>
+      ))}
+    </Select>,
+  ];
   return (
-    <div className="expense-filters">
-      <div className="expense-filter-row">
-        <label className="expense-search">
-          <Search size={16} />
-          <input
-            aria-label="Search description, category, amount or user"
-            placeholder="Search description, category, amount or user…"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-        <div className="expense-desktop-filters">{choices}</div>
+    <div className="flex flex-wrap items-center gap-2.5">
+      <label
+        className={cx(searchWrap, "min-w-[min(100%,220px)] flex-[2_1_260px]")}
+      >
+        <Search size={18} aria-hidden="true" />
+        <input
+          type="search"
+          className={searchInput}
+          aria-label="Search expenses"
+          placeholder={
+            phone
+              ? "Search expenses"
+              : "Search description, category, amount or person"
+          }
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      {phone ? (
         <button
-          className="button secondary expense-mobile-filter-toggle"
+          className={cx(
+            "relative inline-flex size-11 items-center justify-center rounded-control border bg-surface text-fg",
+            count
+              ? "border-2 border-brand bg-brand-soft text-brand"
+              : "border-line",
+          )}
+          aria-label="Filters"
           onClick={() => setMobileOpen(true)}
         >
-          <SlidersHorizontal size={16} />
-          Filters{count > 0 ? ` (${count})` : ""}
+          <SlidersHorizontal size={17} />
+          {count > 0 && (
+            <span className="absolute -right-1.5 -top-1.5 grid min-w-5.5 place-items-center rounded-full bg-brand px-1.5 text-[12px] font-bold leading-5.5 text-on-brand">
+              {count}
+            </span>
+          )}
         </button>
-      </div>
+      ) : (
+        <div className="flex flex-[1_1_420px] flex-wrap items-center gap-2.5 [&>*]:min-w-0 [&>*]:flex-1">
+          {selects}
+        </div>
+      )}
+      {filtersActive && !phone && (
+        <button className={btn("dangerText")} onClick={clearFilters}>
+          <X size={15} />
+          Clear
+        </button>
+      )}
       {mobileOpen && (
-        <Modal title="Expense Filters" onClose={() => setMobileOpen(false)}>
-          <div className="modal-body expense-mobile-filters">{choices}</div>
-          <footer className="modal-footer">
+        <Modal title="Filters" onClose={() => setMobileOpen(false)}>
+          <div className={modalBody}>
+            {[
+              ["Category", selects[0]],
+              ["Payment", selects[1]],
+              ["Added by", selects[2]],
+            ].map(([text, control]) => (
+              <div className={fieldLabel} key={text}>
+                {text}
+                {control}
+              </div>
+            ))}
+          </div>
+          <footer className={modalFooter}>
+            {filtersActive && (
+              <button className={btn("dangerText")} onClick={clearFilters}>
+                Clear all
+              </button>
+            )}
             <button
-              className="button primary"
+              className={btn("primary")}
               onClick={() => setMobileOpen(false)}
             >
-              Show Expenses
+              Show expenses
             </button>
           </footer>
         </Modal>
@@ -574,34 +726,40 @@ function ExpenseFilters({
 
 function ExpenseTable({ items, canManage, onEdit, onDelete, onView }) {
   return (
-    <div className="expense-table-scroll">
-      <table className="expense-table">
+    <div className={cx("expense-table-scroll", tableScroll)}>
+      <table className={cx("expense-table", table)}>
         <thead>
           <tr>
-            <th>Date & Time</th>
-            <th>Category</th>
-            <th>Description</th>
-            <th>Amount</th>
-            <th>Payment</th>
-            <th>Added By</th>
-            <th>Actions</th>
+            <th className={th}>Date</th>
+            <th className={th}>Description</th>
+            <th className={th}>Category</th>
+            <th className={th}>Payment</th>
+            <th className={cx(th, "max-xl:hidden")}>Added by</th>
+            <th className={cx(th, "text-right")}>Amount</th>
+            <th className={cx(th, "w-14")}>
+              <span className="sr-only">Actions</span>
+            </th>
           </tr>
         </thead>
         <tbody>
           {items.map((expense) => (
-            <tr key={expense._id} onClick={() => onView(expense)}>
-              <td>
-                {formatExpenseDate(expense.expenseDate)}
-                <small title="Time this entry was recorded">
-                  {recordedTime(expense.createdAt)} · recorded
+            <tr
+              key={expense._id}
+              className={cx(tr, "cursor-pointer")}
+              onClick={() => onView(expense)}
+            >
+              <td className={cx(td, "whitespace-nowrap text-fg-2")}>
+                {format(new Date(expense.expenseDate), "d MMM")}
+                <small
+                  className="block text-[12px] text-fg-3"
+                  title="Time this entry was recorded"
+                >
+                  {recordedTime(expense.createdAt)}
                 </small>
               </td>
-              <td>
-                <ExpenseCategoryBadge category={expense.categoryName} />
-              </td>
-              <td>
+              <td className={td}>
                 <button
-                  className="expense-description expense-view-link"
+                  className="max-w-72 truncate text-left font-semibold hover:underline"
                   onClick={(event) => {
                     event.stopPropagation();
                     onView(expense);
@@ -609,25 +767,32 @@ function ExpenseTable({ items, canManage, onEdit, onDelete, onView }) {
                 >
                   {expense.description}
                 </button>
-                {expense.note && <small>{expense.note}</small>}
+                {expense.note && (
+                  <small className="block max-w-72 truncate text-[12px] text-fg-2">
+                    {expense.note}
+                  </small>
+                )}
               </td>
-              <td className="expense-amount">
-                {formatCurrency(expense.amount)}
+              <td className={td}>
+                <ExpenseCategoryBadge category={expense.categoryName} />
               </td>
-              <td>
+              <td className={td}>
                 <PaymentBadge method={expense.paymentMethod} />
               </td>
-              <td>{expense.createdBy?.name || "Unknown"}</td>
-              <td>
-                {
-                  <ExpenseActionMenu
-                    expense={expense}
-                    canManage={canManage}
-                    onView={onView}
-                    onEdit={onEdit}
-                    onDelete={onDelete}
-                  />
-                }
+              <td className={cx(td, "text-fg-2 max-xl:hidden")}>
+                {expense.createdBy?.name || "Unknown"}
+              </td>
+              <td className={cx(td, "text-right font-semibold tabular-nums")}>
+                {formatCurrency(expense.amount)}
+              </td>
+              <td className={cx(td, "py-1.5")}>
+                <ExpenseActionMenu
+                  expense={expense}
+                  canManage={canManage}
+                  onView={onView}
+                  onEdit={onEdit}
+                  onDelete={onDelete}
+                />
               </td>
             </tr>
           ))}
@@ -637,51 +802,59 @@ function ExpenseTable({ items, canManage, onEdit, onDelete, onView }) {
   );
 }
 
+const payTile = {
+  info: "bg-info-soft text-info",
+  warning: "bg-warning-soft text-warning",
+  neutral: "bg-surface-3 text-neutral-ink",
+};
+
 function ExpenseMobileList({ items, canManage, onEdit, onDelete, onView }) {
   return (
-    <div className="expense-mobile-list">
+    <ul className="divide-y divide-line-soft" aria-label="Expenses list">
       {items.map((expense) => (
-        <article className="expense-mobile-card" key={expense._id}>
-          <div>
-            <ExpenseCategoryBadge category={expense.categoryName} />
-            {
-              <ExpenseActionMenu
-                expense={expense}
-                canManage={canManage}
-                onView={onView}
-                onEdit={onEdit}
-                onDelete={onDelete}
-              />
-            }
-          </div>
-          <button className="expense-view-link" onClick={() => onView(expense)}>
-            {expense.description}
+        <li
+          className="expense-mobile-card flex min-h-16 items-center gap-3 py-2 pl-3.5 pr-1.5"
+          key={expense._id}
+        >
+          <button
+            className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left"
+            onClick={() => onView(expense)}
+          >
+            <span
+              className={cx(
+                "grid size-10 shrink-0 place-items-center rounded-control",
+                payTile[paymentTone[expense.paymentMethod] || "neutral"],
+              )}
+              aria-hidden="true"
+            >
+              <Receipt size={19} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] font-semibold">
+                {expense.description}
+              </span>
+              <span className="block truncate text-[12px] text-fg-2">
+                {format(new Date(expense.expenseDate), "d MMM")} ·{" "}
+                {expense.categoryName || "Other"}
+              </span>
+            </span>
+            <span className="flex shrink-0 flex-col items-end gap-1">
+              <strong className="text-[15px] tabular-nums">
+                {formatCurrency(expense.amount)}
+              </strong>
+              <PaymentBadge method={expense.paymentMethod} />
+            </span>
           </button>
-          {expense.note && <small>{expense.note}</small>}
-          <dl>
-            <div>
-              <dt>Date</dt>
-              <dd>
-                {formatExpenseDate(expense.expenseDate)}
-                <small>{recordedTime(expense.createdAt)} · recorded</small>
-              </dd>
-            </div>
-            <div>
-              <dt>Amount</dt>
-              <dd>{formatCurrency(expense.amount)}</dd>
-            </div>
-            <div>
-              <dt>Payment</dt>
-              <dd>{paymentLabel(expense.paymentMethod)}</dd>
-            </div>
-            <div>
-              <dt>Created by</dt>
-              <dd>{expense.createdBy?.name || "Unknown"}</dd>
-            </div>
-          </dl>
-        </article>
+          <ExpenseActionMenu
+            expense={expense}
+            canManage={canManage}
+            onView={onView}
+            onEdit={onEdit}
+            onDelete={onDelete}
+          />
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
@@ -734,7 +907,7 @@ function ExpenseActionMenu({ expense, canManage, onView, onEdit, onDelete }) {
     <>
       <button
         ref={buttonRef}
-        className="expense-more-button"
+        className={cx(iconBtn, "ml-auto shrink-0")}
         aria-label={`Open actions for ${expense.description}`}
         aria-haspopup="menu"
         aria-expanded={Boolean(position)}
@@ -743,12 +916,12 @@ function ExpenseActionMenu({ expense, canManage, onView, onEdit, onDelete }) {
           toggle();
         }}
       >
-        <MoreVertical size={18} />
+        <MoreHorizontal size={20} />
       </button>
       {position &&
         createPortal(
           <div
-            className="expense-action-menu"
+            className="expense-action-menu fixed z-[100] flex w-[190px] flex-col rounded-xl border border-line bg-surface p-1.5 shadow-float animate-fade-in"
             role="menu"
             ref={(node) =>
               node?.querySelector("button")?.focus({ preventScroll: true })
@@ -781,36 +954,38 @@ function ExpenseActionMenu({ expense, canManage, onView, onEdit, onDelete }) {
           >
             <button
               role="menuitem"
+              className={menuItem}
               onClick={() => {
                 setPosition(null);
                 onView(expense);
               }}
             >
               <Eye size={15} />
-              View Details
+              View details
             </button>
             {canManage && (
               <>
                 <button
                   role="menuitem"
+                  className={menuItem}
                   onClick={() => {
                     setPosition(null);
                     onEdit(expense);
                   }}
                 >
                   <Pencil size={15} />
-                  Edit Expense
+                  Edit expense
                 </button>
                 <button
                   role="menuitem"
-                  className="danger"
+                  className={cx(menuItem, "text-danger")}
                   onClick={() => {
                     setPosition(null);
                     onDelete(expense);
                   }}
                 >
                   <Trash2 size={15} />
-                  Delete Expense
+                  Delete expense
                 </button>
               </>
             )}
@@ -822,49 +997,18 @@ function ExpenseActionMenu({ expense, canManage, onView, onEdit, onDelete }) {
 }
 
 function ExpenseCategoryBadge({ category }) {
-  const key = (category || "Other").toLowerCase();
-  const tone =
-    ["purchase", "utilities", "salary", "transport", "maintenance"].find(
-      (item) => key.includes(item),
-    ) || "other";
+  return <span className={badge("neutral")}>{category || "Other"}</span>;
+}
+
+function PaymentBadge({ method }) {
   return (
-    <span className={`expense-category-badge ${tone}`}>
-      {category || "Other"}
+    <span className={badge(paymentTone[method] || "neutral")}>
+      {paymentLabel(method)}
     </span>
   );
 }
 
-function PaymentBadge({ method }) {
-  return <span className="expense-payment-badge">{paymentLabel(method)}</span>;
-}
-
-function ExpenseEmptyState({ filtersActive, clearFilters, onAdd }) {
-  return (
-    <div className="expense-empty">
-      <div>
-        <Receipt size={28} />
-      </div>
-      <h2>{filtersActive ? "No matching expenses" : "No expenses recorded"}</h2>
-      <p>
-        {filtersActive
-          ? "Try changing or clearing your filters."
-          : "Expenses for the selected period will appear here."}
-      </p>
-      {filtersActive ? (
-        <button className="button secondary" onClick={clearFilters}>
-          Clear Filters
-        </button>
-      ) : (
-        <button className="button primary" onClick={onAdd}>
-          <Plus size={16} />
-          Add First Expense
-        </button>
-      )}
-    </div>
-  );
-}
-
-function ExpensePagination({ data, page, setPage, limit, setLimit }) {
+function ExpensePagination({ data, page, setPage, limit, setLimit, phone }) {
   const total = data?.total || 0;
   const pages = Math.max(1, data?.pages || 1);
   const start = total ? (page - 1) * limit + 1 : 0;
@@ -874,38 +1018,39 @@ function ExpensePagination({ data, page, setPage, limit, setLimit }) {
     .sort((a, b) => a - b);
 
   return (
-    <footer className="expense-pagination">
+    <footer className={pagerBar}>
       <span>
-        Showing {start}-{end} of {total} expenses
+        Showing {start}–{end} of {total} expenses
       </span>
-      <label className="expense-page-size">
-        Rows per page
-        <Select
-          value={limit}
-          onChange={(event) => setLimit(Number(event.target.value))}
-        >
-          {[10, 25, 50].map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </Select>
-      </label>
-      <div>
+      {!phone && (
+        <label className="flex items-center gap-2 [&>*:last-child]:w-24">
+          Rows per page
+          <Select
+            value={limit}
+            onChange={(event) => setLimit(Number(event.target.value))}
+          >
+            {[10, 25, 50].map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </Select>
+        </label>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5">
         <button
-          className="button secondary"
+          className={cx(pagerBtn, "gap-1")}
           disabled={page <= 1}
           onClick={() => setPage(page - 1)}
         >
-          <ChevronLeft size={15} />
           Previous
         </button>
         {pageNumbers.map((item, index) => (
-          <span className="expense-page-step" key={item}>
+          <span className="inline-flex items-center gap-1.5" key={item}>
             {index > 0 && item - pageNumbers[index - 1] > 1 && <span>…</span>}
             <button
               key={item}
-              className="expense-page-number"
+              className={pagerBtn}
               aria-current={page === item ? "page" : undefined}
               onClick={() => setPage(item)}
             >
@@ -914,12 +1059,11 @@ function ExpensePagination({ data, page, setPage, limit, setLimit }) {
           </span>
         ))}
         <button
-          className="button secondary"
+          className={cx(pagerBtn, "gap-1")}
           disabled={page >= pages}
           onClick={() => setPage(page + 1)}
         >
           Next
-          <ChevronRight size={15} />
         </button>
       </div>
     </footer>
@@ -1001,44 +1145,112 @@ function ExpenseFormModal({
     }
   }
 
-  function handleCategoryChange(value) {
-    if (value === "__new__") {
-      setCategoryOpen(true);
-      return;
-    }
-    update("categoryId", value);
-  }
-
+  const chip =
+    "inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-[14px] font-semibold text-fg transition-colors hover:bg-surface-2 aria-pressed:border-2 aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:px-[15px] aria-pressed:text-brand";
+  const errorText = (key) =>
+    errors[key] && (
+      <small className="text-[12px] font-normal text-danger" role="alert">
+        {errors[key]}
+      </small>
+    );
   return (
     <>
       <Modal
-        title={isEdit ? "Edit Expense" : "Add Expense"}
-        description={
-          isEdit
-            ? "Update this business expense."
-            : "Record a new business expense."
-        }
+        title={isEdit ? "Edit expense" : "Add expense"}
         onClose={pending ? () => {} : onClose}
       >
-        <form className="expense-form" onSubmit={submit}>
-          <fieldset className="modal-body" disabled={pending}>
-            <div className="expense-field-grid">
-              <ExpenseField label="Amount *" error={errors.amount}>
-                <div className="expense-amount-input">
-                  <span>₹</span>
-                  <input
-                    name="amount"
-                    type="number"
-                    min="0.01"
-                    max="1000000"
-                    step="0.01"
-                    placeholder="0.00"
-                    value={form.amount}
-                    onChange={(event) => update("amount", event.target.value)}
-                  />
-                </div>
-              </ExpenseField>
-              <ExpenseField label="Expense Date *" error={errors.expenseDate}>
+        <form onSubmit={submit} noValidate>
+          <fieldset
+            className={cx(modalBody, "m-0 gap-4 border-0")}
+            disabled={pending}
+          >
+            <label className={fieldLabel}>
+              Amount
+              <span className="relative">
+                <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-display text-[24px] font-semibold text-fg-2">
+                  ₹
+                </span>
+                <input
+                  className={cx(
+                    control,
+                    "h-[60px] pl-10 font-display text-[28px] font-semibold tabular-nums",
+                  )}
+                  name="amount"
+                  type="number"
+                  inputMode="decimal"
+                  min="0.01"
+                  max="1000000"
+                  step="0.01"
+                  placeholder="0"
+                  autoFocus={!isEdit}
+                  value={form.amount}
+                  onChange={(event) => update("amount", event.target.value)}
+                />
+              </span>
+              {errorText("amount")}
+            </label>
+            <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+              <legend className="mb-2 text-[13px] font-semibold">
+                Category
+              </legend>
+              <div className="flex flex-wrap gap-2">
+                {choices
+                  .filter((c) => c.active || c._id === form.categoryId)
+                  .map((c) => (
+                    <button
+                      type="button"
+                      key={c._id}
+                      className={chip}
+                      aria-pressed={form.categoryId === c._id}
+                      onClick={() => update("categoryId", c._id)}
+                    >
+                      {c.name}
+                    </button>
+                  ))}
+                <button
+                  type="button"
+                  className={cx(chip, "border-dashed text-brand-fg")}
+                  onClick={() => setCategoryOpen(true)}
+                >
+                  <Plus size={16} className="-ml-1 mr-1" />
+                  New category
+                </button>
+              </div>
+              {errorText("categoryId")}
+            </fieldset>
+            <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+              <legend className="mb-2 text-[13px] font-semibold">
+                Paid by
+              </legend>
+              <div className="flex flex-wrap gap-2">
+                {paymentMethods.map((method) => (
+                  <button
+                    type="button"
+                    key={method}
+                    className={chip}
+                    aria-pressed={form.paymentMethod === method}
+                    onClick={() => update("paymentMethod", method)}
+                  >
+                    {paymentLabel(method)}
+                  </button>
+                ))}
+              </div>
+              {errorText("paymentMethod")}
+            </fieldset>
+            <label className={fieldLabel}>
+              What was it for?
+              <input
+                name="description"
+                placeholder="e.g. Tender coconuts, 40 pcs"
+                maxLength={200}
+                value={form.description}
+                onChange={(event) => update("description", event.target.value)}
+              />
+              {errorText("description")}
+            </label>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className={fieldLabel}>
+                Date
                 <DateInput
                   name="expenseDate"
                   type="date"
@@ -1047,92 +1259,42 @@ function ExpenseFormModal({
                     update("expenseDate", event.target.value)
                   }
                 />
-              </ExpenseField>
+                {errorText("expenseDate")}
+              </label>
+              <label className={fieldLabel}>
+                <span>
+                  Note <span className="font-normal text-fg-2">(optional)</span>
+                </span>
+                <input
+                  name="note"
+                  placeholder="Bill number, supplier…"
+                  maxLength={500}
+                  value={form.note}
+                  onChange={(event) => update("note", event.target.value)}
+                />
+              </label>
             </div>
-            <ExpenseField label="Category *" error={errors.categoryId}>
-              <Select
-                name="categoryId"
-                value={form.categoryId}
-                onChange={(event) => handleCategoryChange(event.target.value)}
-              >
-                <option value="" disabled>
-                  Select Category
-                </option>
-                {choices.map((category) => (
-                  <option
-                    key={category._id}
-                    value={category._id}
-                    disabled={!category.active}
-                  >
-                    {category.name}
-                  </option>
-                ))}
-                <option value="__new__">+ Add New Category</option>
-              </Select>
-            </ExpenseField>
-            <ExpenseField label="Description *" error={errors.description}>
-              <input
-                name="description"
-                placeholder="Enter expense description"
-                maxLength={200}
-                value={form.description}
-                onChange={(event) => update("description", event.target.value)}
-              />
-            </ExpenseField>
-            <fieldset className="expense-field expense-payment-field">
-              <legend>Payment Method *</legend>
-              <div className="expense-payment-options">
-                {paymentMethods.map((method) => (
-                  <button
-                    type="button"
-                    key={method}
-                    className={form.paymentMethod === method ? "active" : ""}
-                    aria-pressed={form.paymentMethod === method}
-                    onClick={() => update("paymentMethod", method)}
-                  >
-                    {paymentLabel(method)}
-                  </button>
-                ))}
-              </div>
-              {errors.paymentMethod && (
-                <small className="expense-field-error" role="alert">
-                  {errors.paymentMethod}
-                </small>
-              )}
-            </fieldset>
-            <ExpenseField label="Notes" error={errors.note}>
-              <textarea
-                name="note"
-                placeholder="Optional notes"
-                maxLength={500}
-                value={form.note}
-                onChange={(event) => update("note", event.target.value)}
-              />
-            </ExpenseField>
-            <p className="expense-form-note">
-              Created by{" "}
-              {isEdit
-                ? initial.createdBy?.name || "current user"
-                : "logged-in user"}
-              .
-            </p>
-            {errors.form && <p className="form-error">{errors.form}</p>}
+            {isEdit && (
+              <p className={hint}>
+                Added by {initial.createdBy?.name || "unknown user"}.
+              </p>
+            )}
+            {errors.form && <p className={alert("danger")}>{errors.form}</p>}
           </fieldset>
-          <footer className="modal-footer">
+          <footer className={modalFooter}>
             <button
               type="button"
-              className="button secondary"
+              className={btn("secondary")}
               disabled={pending}
               onClick={onClose}
             >
               Cancel
             </button>
-            <button className="button primary" disabled={pending}>
-              {pending
-                ? "Saving..."
-                : isEdit
-                  ? "Update Expense"
-                  : "Save Expense"}
+            <button
+              className={cx(btn("primary"), "flex-[2]")}
+              disabled={pending}
+            >
+              {pending ? "Saving…" : isEdit ? "Save changes" : "Save expense"}
             </button>
           </footer>
         </form>
@@ -1154,10 +1316,12 @@ function ExpenseFormModal({
 
 function ExpenseField({ label, error, children }) {
   return (
-    <label className="expense-field">
+    <label className={fieldLabel}>
       <span>{label}</span>
       {children}
-      {error && <small className="expense-field-error">{error}</small>}
+      {error && (
+        <small className="text-xs font-normal text-danger">{error}</small>
+      )}
     </label>
   );
 }
@@ -1186,14 +1350,10 @@ function ExpenseCategoryModal({ onClose, onCreated }) {
   }
 
   return (
-    <Modal
-      title="Create Expense Category"
-      compact
-      onClose={pending ? () => {} : onClose}
-    >
+    <Modal title="New expense category" onClose={pending ? () => {} : onClose}>
       <form onSubmit={submit}>
-        <div className="modal-body">
-          <label className="expense-field">
+        <div className={modalBody}>
+          <label className={fieldLabel}>
             <span>Category name</span>
             <input
               autoFocus
@@ -1203,10 +1363,11 @@ function ExpenseCategoryModal({ onClose, onCreated }) {
               onChange={(event) => setName(event.target.value)}
             />
           </label>
-          <div className="expense-category-suggestions">
+          <div className="flex flex-wrap gap-2">
             {defaultCategories.map((category) => (
               <button
                 type="button"
+                className={pill}
                 key={category}
                 onClick={() => setName(category)}
               >
@@ -1214,60 +1375,22 @@ function ExpenseCategoryModal({ onClose, onCreated }) {
               </button>
             ))}
           </div>
-          {error && <p className="form-error">{error}</p>}
+          {error && <p className={alert("danger")}>{error}</p>}
         </div>
-        <footer className="modal-footer">
+        <footer className={modalFooter}>
           <button
             type="button"
-            className="button secondary"
+            className={btn("secondary")}
             disabled={pending}
             onClick={onClose}
           >
             Cancel
           </button>
-          <button className="button primary" disabled={pending}>
+          <button className={btn("primary")} disabled={pending}>
             {pending ? "Creating..." : "Create"}
           </button>
         </footer>
       </form>
-    </Modal>
-  );
-}
-
-function DeleteExpenseModal({ expense, pending, onClose, onConfirm }) {
-  return (
-    <Modal
-      title="Delete Expense?"
-      compact
-      onClose={pending ? () => {} : onClose}
-    >
-      <div className="modal-body">
-        <div className="expense-delete-icon">
-          <Trash2 size={24} />
-        </div>
-        <p className="expense-delete-copy">
-          Are you sure you want to delete this expense of{" "}
-          {formatCurrency(expense.amount)}? This action cannot be undone.
-        </p>
-        <strong>{expense.description}</strong>
-        <small>{formatCurrency(expense.amount)}</small>
-      </div>
-      <footer className="modal-footer">
-        <button
-          className="button secondary"
-          disabled={pending}
-          onClick={onClose}
-        >
-          Cancel
-        </button>
-        <button
-          className="button danger"
-          disabled={pending}
-          onClick={onConfirm}
-        >
-          {pending ? "Deleting..." : "Delete Expense"}
-        </button>
-      </footer>
     </Modal>
   );
 }
@@ -1293,25 +1416,26 @@ function ExpenseDetails({ expense, canManage, onClose, onEdit, onDelete }) {
         }).format(new Date(value))
       : "Not recorded";
   const fields = [
-    ["Category", expense.categoryName],
-    ["Description", expense.description],
-    ["Payment Method", paymentLabel(expense.paymentMethod)],
-    ["Expense Date", formatExpenseDate(expense.expenseDate)],
-    ["Expense Time", "Not recorded separately"],
-    ["Created By", expense.createdBy?.name || "Unknown"],
-    ["Notes", expense.note || "No notes added"],
-    ["Receipt / Attachment", "Not available for this record"],
-    ["Created At", timestamp(expense.createdAt)],
-    ["Last Updated", timestamp(expense.updatedAt)],
+    ["Paid by", paymentLabel(expense.paymentMethod)],
+    ["Date", formatExpenseDate(expense.expenseDate)],
+    ["Added by", expense.createdBy?.name || "Unknown"],
+    ["Note", expense.note || "No note"],
+    ["Recorded", timestamp(expense.createdAt)],
+    ["Last updated", timestamp(expense.updatedAt)],
   ];
   return (
     <Modal title="Expense Details" drawer onClose={onClose}>
-      <div className="modal-body expense-details">
-        <div className="expense-detail-total">
-          <span>Expense Amount</span>
-          <strong>{formatCurrency(expense.amount)}</strong>
-        </div>
-        <dl>
+      <div className="flex flex-col gap-4 p-4 sm:p-5">
+        <section className="flex flex-col gap-1 rounded-[18px] bg-rail p-4 text-white">
+          <span className="text-[13px] text-rail-fg">
+            {expense.categoryName || "Other"}
+          </span>
+          <strong className="font-display text-[32px] font-bold leading-tight tabular-nums">
+            {formatCurrency(expense.amount)}
+          </strong>
+          <span className="text-[14px]">{expense.description}</span>
+        </section>
+        <dl className="rounded-card border border-line bg-surface px-4 [&>div]:flex [&>div]:min-h-12 [&>div]:items-center [&>div]:justify-between [&>div]:gap-4 [&>div]:border-b [&>div]:border-line-soft [&>div]:py-2.5 [&>div:last-child]:border-0 [&>div]:text-[14px] [&_dt]:shrink-0 [&_dt]:text-fg-2 [&_dd]:m-0 [&_dd]:text-right [&_dd]:font-medium [&_dd]:[overflow-wrap:anywhere]">
           {fields.map(([label, value]) => (
             <div key={label}>
               <dt>{label}</dt>
@@ -1321,14 +1445,17 @@ function ExpenseDetails({ expense, canManage, onClose, onEdit, onDelete }) {
         </dl>
       </div>
       {canManage && (
-        <footer className="modal-footer">
-          <button className="button secondary" onClick={() => onEdit(expense)}>
-            <Pencil size={16} />
-            Edit Expense
-          </button>
-          <button className="button danger" onClick={() => onDelete(expense)}>
+        <footer className={modalFooter}>
+          <button
+            className={btn("dangerText")}
+            onClick={() => onDelete(expense)}
+          >
             <Trash2 size={16} />
-            Delete Expense
+            Delete expense
+          </button>
+          <button className={btn("primary")} onClick={() => onEdit(expense)}>
+            <Pencil size={16} />
+            Edit expense
           </button>
         </footer>
       )}

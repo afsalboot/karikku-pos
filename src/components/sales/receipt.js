@@ -3,94 +3,131 @@
 import { useEffect, useRef } from "react";
 import { receiptDefaults } from "@/lib/settings-config";
 import { useReactToPrint } from "react-to-print";
-import { Printer, Plus, MapPin, Phone } from "lucide-react";
+import { CalendarCheck, Check, Gift, Plus, Printer, Stamp, WalletCards } from "lucide-react";
 import { formatCurrency } from "@/lib/client";
 import Modal from "@/components/modal";
-import PaymentBreakdown from "./payment-breakdown";
+import { salePayments, paymentLabel } from "@/lib/payments";
 import { useData } from "@/hooks/useData";
 import { printThermalReceipt } from "@/lib/receipt-print";
 import ThermalReceiptPrinter from "./thermal-receipt-printer";
+import { btn, cx, modalFooter } from "@/components/ui/kit";
+// The receipt is paper (DESIGN.md 11): pure black on white in both themes,
+// sized in mm for 80mm and 58mm thermal rolls. Solid black parts (printer
+// mark, TOTAL bar, reward band) use print-color-adjust so they print even
+// when the browser leaves out background graphics. react-to-print copies the
+// compiled Tailwind CSS into the print frame.
+const ink = "[print-color-adjust:exact] [-webkit-print-color-adjust:exact]";
+const invert = cx("receipt-invert bg-black text-white", ink);
+const cols = "grid grid-cols-[minmax(0,1fr)_2.2em_4.2em_4.6em] gap-x-1 [&>:nth-child(2)]:text-center [&>:nth-child(3)]:text-right [&>:nth-child(4)]:text-right";
+const thick = "border-0 border-t-2 border-solid border-black";
+const line = "flex justify-between gap-2";
+const amount = (value) => (Number(value) || 0).toFixed(2);
+const rewardNames = { STAMP: "Free drink", BIRTHDAY_WALLET: "Birthday wallet credit", BIRTHDAY: "Birthday reward", VISIT: "Visit streak reward" };
 export function Receipt({ sale, contentRef, loyaltyEnabled = false }) {
   const preferences = { ...receiptDefaults, ...sale.business.receipt };
-  const showLoyalty = preferences.showLoyalty && loyaltyEnabled;
+  const width = sale.business.receiptSize || "80mm";
+  const narrow = width === "58mm";
   const createdAt = new Date(sale.createdAt);
-  const receiptDate = createdAt.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric" });
-  const receiptTime = createdAt.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: true });
+  const when = createdAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
+  const customer = preferences.showCustomer && sale.customer;
+  const summary = preferences.showLoyalty && loyaltyEnabled && sale.customer ? sale.loyaltySummary : null;
+  const unlocked = summary?.rewardsUnlocked || [];
+  const quantity = sale.items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+  const payments = salePayments(sale);
+  const footer = sale.business.footer?.trim();
+  const customFooter = footer && !/^Thank you[.!]?\s*Visit again[.!]?$/i.test(footer);
   return (
     <article
       ref={contentRef}
-      className="receipt"
-      style={{ width: sale.business.receiptSize || "80mm" }}
+      className={cx("receipt mx-auto box-border flex max-w-full flex-col gap-1 bg-white px-[3mm] leading-[1.3] text-black tabular-nums [overflow-wrap:anywhere] print:mx-auto print:border-0 print:shadow-none", narrow ? "text-[10.5px]" : "text-[12.5px]")}
+      style={{ width, fontFamily: "var(--font-inter, Arial), Arial, sans-serif" }}
     >
-      <header className="receipt-header">
-        {preferences.showLogo && <div className="receipt-brand"><img src="/receipt-logo.jpeg" alt="Karikku Juice Shop" width="1024" height="1536" /></div>}
-        {!preferences.showLogo && <h2>Karikku Juice Shop</h2>}
-        <p className="receipt-address"><MapPin size={17} aria-hidden="true" /><span>Thrissur Rd, near Mars Theatre,<br />Changaramkulam, Kerala 679591, India</span></p>
-        <p className="receipt-phone"><Phone size={17} aria-hidden="true" /><span>Ph 9526532437</span></p>
+      <header className="receipt-header flex flex-col items-center gap-1 text-center print:break-inside-avoid">
+        <span className={cx("receipt-mark block size-[5mm] rounded-full border-[2.5mm] border-solid border-black bg-black", ink)} role="img" aria-label="Printer mark" />
+        {preferences.showLogo
+          ? <div className={cx("receipt-brand mx-auto aspect-[900/622] overflow-hidden", narrow ? "w-[72%]" : "w-[62%]")}><img className="block h-auto w-[113.778%] max-w-none object-contain -mt-[26.333%] -ml-[7.222%]" src="/receipt-logo.jpeg" alt="Karikku Juice Shop" width="1024" height="1536" /></div>
+          : <h2 className="my-0.5 text-[1.4em] font-extrabold">Karikku Juice Shop</h2>}
+        <p className="receipt-address text-[0.92em]">Thrissur Rd, near Mars Theatre,<br />Changaramkulam, Kerala 679591</p>
+        <p className="receipt-phone font-bold">Ph 95265 32437</p>
       </header>
-      <hr />
-      <p className="receipt-number">No: {sale.invoiceNumber}</p>
-      {sale.status !== "COMPLETED" && <p className="receipt-status">{sale.status}</p>}
-      <p className="receipt-date">Date <span>: {receiptDate}</span></p>
-      <p className="receipt-date">Time <span>: {receiptTime}</span></p>
-      {preferences.showCustomer && sale.customer && (
-        <>
-          <p>Customer: {sale.customer.name}</p>
-          <p>Phone: {sale.customer.phone}</p>
-        </>
-      )}
-      {preferences.showCashier && sale.cashier?.name && <p className="receipt-date">Cashier <span>: {sale.cashier.name}</span></p>}
-      <div className="receipt-columns"><span>NO.</span><span>ITEM / QTY × RATE</span><span>AMOUNT</span></div>
-      {sale.items.map((item, index) => (
-        <section className="receipt-item" key={index}>
-          <span className="receipt-item-number">{index + 1}</span>
-          <div className="receipt-item-description"><strong>{item.productName}</strong>
-          {item.variant && <p>{item.variant.name}</p>}
-          <div className="receipt-item-pricing">
-            <span>
-              {item.quantity} × {formatCurrency(item.unitPrice)}
-            </span>
-          </div>
-          {(item.addons || []).map((addon, i) => (
-            <div className="receipt-item-addon" key={i}>
-              <span>
-                + {addon.name} ({item.quantity})
-              </span>
-              <span>{formatCurrency(addon.price)} each</span>
-            </div>
-          ))}
-          {item.note && <p>Note: {item.note}</p>}</div>
-          <span className="receipt-item-amount">{formatCurrency(item.lineTotal ?? item.quantity * (item.unitPrice + (item.addons || []).reduce((sum, addon) => sum + addon.price, 0)))}</span>
-        </section>
-      ))}
-      <hr />
-      <div className="receipt-total">
-        <span>Subtotal</span>
-        <span>{formatCurrency(sale.subtotal)}</span>
+      <hr className={cx(thick, "my-0.5")} />
+      <div className="receipt-number">
+        <p className="text-[0.8em] font-bold tracking-[0.04em]">BILL NO.</p>
+        <p className="text-[1.2em] font-extrabold leading-tight">{sale.invoiceNumber}</p>
       </div>
-      {sale.discount.amount > 0 && <div className="receipt-total">
-        <span>Discount</span>
-        <span>−{formatCurrency(sale.discount.amount)}</span>
-      </div>}
-      {sale.loyaltyDiscount > 0 && <div className="receipt-total"><span>Rewards discount</span><span>−{formatCurrency(sale.loyaltyDiscount)}</span></div>}
-      {sale.tax?.enabled && (
-        <div className="receipt-total">
-          <span>GST ({sale.tax.rate}%)</span>
-          <span>{formatCurrency(sale.tax.amount)}</span>
+      {sale.status !== "COMPLETED" && <p className="receipt-status border-2 border-solid border-black py-0.5 text-center text-[1.1em] font-extrabold">{sale.status}</p>}
+      <dl className="receipt-date grid grid-cols-[auto_1fr] gap-x-[2.5mm] text-[0.95em] [&_dd]:m-0">
+        <dt>Date</dt><dd>{when}</dd>
+        {preferences.showCashier && sale.cashier?.name && <><dt>Cashier</dt><dd>{sale.cashier.name}</dd></>}
+        {customer && <><dt>Customer</dt><dd className="font-bold">{sale.customer.name}</dd></>}
+        {customer && sale.customer.phone && <><dt>Phone</dt><dd>{sale.customer.phone}</dd></>}
+      </dl>
+      <div className={cx("receipt-columns border-y-2 border-solid border-black py-[3px] font-bold", cols)}><span>Item</span><span>Qty</span><span>Price</span><span>Amount</span></div>
+      <div className="flex flex-col">
+        {sale.items.map((item, index) => {
+          const addonEach = (item.addons || []).reduce((sum, addon) => sum + (Number(addon.price) || 0), 0);
+          const total = item.lineTotal ?? item.quantity * (item.unitPrice + addonEach);
+          return (
+            <section className="receipt-item py-[2px] print:break-inside-avoid" key={index}>
+              <div className={cols}>
+                <span className="font-semibold">{item.productName}{item.variant && ` (${item.variant.name})`}</span>
+                <span>{item.quantity}</span>
+                <span>{amount(item.unitPrice)}</span>
+                <span className="font-semibold">{amount(total)}</span>
+              </div>
+              {(item.addons || []).map((addon, i) => (
+                <div className={cx(cols, "[&>span]:text-[0.88em]")} key={i}><span className="pl-[2mm]">+ {addon.name}</span><span>{item.quantity}</span><span>{amount(addon.price)}</span><span /></div>
+              ))}
+              {item.note && <p className="pl-[2mm] text-[0.88em] italic">Note: {item.note}</p>}
+            </section>
+          );
+        })}
+      </div>
+      <div className={cx("receipt-subtotal border-t-2 border-solid border-black py-[3px] font-bold", cols)}>
+        <span>Total Qty: {quantity}</span>
+        <span className="col-span-2 !text-right">Sub Total</span>
+        <span>{amount(sale.subtotal)}</span>
+      </div>
+      <div className={cx("receipt-total", line)}><span>Discount</span><span>{sale.discount?.amount > 0 ? "−" : ""}{formatCurrency(sale.discount?.amount || 0)}</span></div>
+      {sale.loyaltyDiscount > 0 && <div className={cx("receipt-total", line)}><span>Rewards discount</span><span>−{formatCurrency(sale.loyaltyDiscount)}</span></div>}
+      {sale.tax?.enabled && <div className={cx("receipt-total", line)}><span>GST ({sale.tax.rate}%)</span><span>{formatCurrency(sale.tax.amount)}</span></div>}
+      <div className={cx("receipt-total grand flex items-center justify-between gap-2 rounded-[4px] border-b-[3px] border-solid border-black px-2 py-[5px] font-extrabold print:break-inside-avoid", invert)}>
+        <strong>TOTAL</strong>
+        <strong className="whitespace-nowrap text-[1.55em] leading-none">{formatCurrency(sale.total)}</strong>
+      </div>
+      {preferences.showPayment && (
+        <div className="receipt-payment sale-payment-breakdown flex flex-col">
+          <div className={cx(line, "font-bold")}><span>Paid by</span><span>{paymentLabel(sale.paymentMethod)}</span></div>
+          {sale.paymentMethod === "Split" && payments.map((p) => <div className={cx(line, "pl-[2mm]")} key={p.method}><span>{paymentLabel(p.method)}</span><span>{formatCurrency(p.amount)}</span></div>)}
+          {sale.cashReceived !== undefined && sale.cashReceived !== null && (
+            <>
+              <div className={line}><span>Cash received</span><span>{formatCurrency(sale.cashReceived)}</span></div>
+              <div className={cx(line, "font-bold")}><span>Change returned</span><span>{formatCurrency(sale.changeGiven)}</span></div>
+            </>
+          )}
         </div>
       )}
-      <hr />
-      <div className="receipt-total grand">
-        <strong>TOTAL</strong>
-        <strong>{formatCurrency(sale.total)}</strong>
-      </div>
-      {preferences.showPayment && <PaymentBreakdown sale={sale} showAmountPaid />}
-      {showLoyalty && sale.loyaltySummary && <section className="receipt-loyalty">{sale.loyaltySummary.cashbackEarned > 0 && <p>Cashback earned: {formatCurrency(sale.loyaltySummary.cashbackEarned)}</p>}{sale.loyaltySummary.stampEarned > 0 && <p>Stamps earned: {sale.loyaltySummary.stampEarned}</p>}{sale.loyaltySummary.walletRedeemed > 0 && <p>Wallet used: {formatCurrency(sale.loyaltySummary.walletRedeemed)}</p>}{sale.loyaltySummary.rewardsUnlocked?.length > 0 && <p>Rewards earned: {sale.loyaltySummary.rewardsUnlocked.join(", ")}</p>}</section>}
-      <hr />
-      <footer>{sale.business.footer && !/^Thank you[.!]?\s*Visit again[.!]?$/i.test(sale.business.footer.trim())
-        ? <span>{sale.business.footer}</span>
-        : <><strong>Thank you!</strong><span>Visit again</span></>}
-        <div className="receipt-cut-space" aria-hidden="true"><span className="receipt-end-mark" /></div>
+      {summary && (
+        <section className="receipt-loyalty mt-1 flex flex-col gap-[3px] rounded-[6px] border-[1.5px] border-solid border-black px-2 py-1.5 print:break-inside-avoid">
+          <p className="text-[0.85em] font-extrabold tracking-[0.04em]">YOUR REWARDS</p>
+          {summary.cashbackEarned > 0 && <div className={cx(line, "font-bold")}><span>Cashback earned</span><span>+{formatCurrency(summary.cashbackEarned)}</span></div>}
+          {summary.walletRedeemed > 0 && <div className={line}><span>Wallet used</span><span>−{formatCurrency(summary.walletRedeemed)}</span></div>}
+          {Number.isFinite(summary.walletBalance) && <div className={line}><span>Wallet balance</span><span>{formatCurrency(summary.walletBalance)}</span></div>}
+          {(Number.isFinite(summary.stampCount) && summary.stampRequired ? true : summary.stampEarned > 0) && (Number.isFinite(summary.stampCount) && summary.stampRequired
+            ? <div className={cx(line, "items-center")}><span>Stamps {summary.stampCount}/{summary.stampRequired}</span><span className="inline-flex flex-wrap justify-end gap-[3px]">{Array.from({ length: summary.stampRequired }, (_, i) => <span key={i} className={cx("inline-block size-[1.05em] rounded-full border-[1.5px] border-solid border-black", i < summary.stampCount && cx("bg-black", ink))} />)}</span></div>
+            : <div className={line}><span>Stamps earned</span><span>{summary.stampEarned}</span></div>)}
+          {unlocked.includes("STAMP") && <p className={cx("rounded-[4px] px-1 py-[3px] text-center font-extrabold", invert)}>FREE DRINK ON NEXT VISIT</p>}
+          {unlocked.filter((r) => r !== "STAMP").map((r) => <div className={line} key={r}><span>Reward unlocked</span><span>{rewardNames[r] || r}</span></div>)}
+          {Number.isFinite(summary.visitCount) && summary.visitRequired && <div className={line}><span>Visit streak</span><span>{summary.visitCount} of {summary.visitRequired}{summary.visitDeadline && summary.visitCount < summary.visitRequired && ` · by ${new Date(summary.visitDeadline).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" })}`}</span></div>}
+          {!summary.cashbackEarned && !summary.walletRedeemed && !summary.stampEarned && !unlocked.length && !Number.isFinite(summary.walletBalance) && <p>No rewards on this bill</p>}
+        </section>
+      )}
+      <footer className="mt-1 flex flex-col items-center text-center print:break-inside-avoid">
+        <strong className="block text-[1.9em] font-normal leading-[1.25]" style={{ fontFamily: "var(--font-kaushan, 'Segoe Script'), 'Segoe Script', 'Brush Script MT', cursive" }}>Thank you!</strong>
+        <span className="block font-bold">Visit again · Stay fresh</span>
+        <hr className="my-1.5 w-full border-0 border-t border-dashed border-black" />
+        <span className="receipt-footer-line block whitespace-pre-line text-[0.8em]">{customFooter ? footer : sale.customer || !loyaltyEnabled ? "Keep this bill for exchanges and rewards" : "Share your phone number next time to earn rewards"}</span>
+        <div className="receipt-cut-space flex h-[10mm] min-h-[10mm] w-full items-end justify-center break-inside-avoid" aria-hidden="true"><span className="receipt-end-mark block w-[4mm] border-b-[0.25mm] border-solid border-black" /></div>
       </footer>
     </article>
   );
@@ -117,37 +154,85 @@ export function ReceiptModal({ sale, onClose, success = false, autoPrint = false
   useEffect(()=>{if(autoPrint && !settings.loading && !started.current){started.current=true;print();}},[autoPrint,print,settings.loading]);
   const renderReceipt = invoice => <>
     <Receipt sale={invoice} loyaltyEnabled={settings.data?.loyaltyEnabled === true} />
-    {Array.from({length:Math.max(0,Math.min(5,invoice.business.receipt?.copies||1)-1)},(_,i)=><div className="receipt-extra-copy" key={i}><Receipt sale={invoice} loyaltyEnabled={settings.data?.loyaltyEnabled === true}/></div>)}
+    {Array.from({length:Math.max(0,Math.min(5,invoice.business.receipt?.copies||1)-1)},(_,i)=><div className="receipt-extra-copy mt-4 print:mt-0 print:break-before-page" key={i}><Receipt sale={invoice} loyaltyEnabled={settings.data?.loyaltyEnabled === true}/></div>)}
   </>;
   return (
     <Modal
-      title={success ? "Payment Successful" : sale.invoiceNumber}
+      title={success ? "Sale complete" : sale.invoiceNumber}
       fullscreen={success}
       onClose={onClose}
+      hideHeader={success}
     >
       <div
-        className={`receipt-preview ${success ? "payment-success-preview" : ""}`}
+        className={cx("receipt-preview", success ? "payment-success-preview mx-auto grid min-h-0 w-full max-w-[920px] flex-1 content-start gap-5 overflow-y-auto px-4 pb-4 pt-[calc(1.75rem+env(safe-area-inset-top))] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-center md:gap-8 md:px-8" : "overflow-auto bg-surface-3 px-3 py-6 [&_.receipt]:shadow-card")}
       >
         {success
-          ? <><ThermalReceiptPrinter key={sale._id || sale.invoiceNumber} invoice={sale}><Receipt sale={sale} loyaltyEnabled={settings.data?.loyaltyEnabled === true}/></ThermalReceiptPrinter><div className="receipt-print-source" aria-hidden="true"><div ref={contentRef}>{renderReceipt(sale)}</div></div></>
+          ? <><SaleComplete sale={sale} loyaltyEnabled={settings.data?.loyaltyEnabled === true} /><div className="flex h-[min(620px,75dvh)] min-w-0 justify-center md:h-[min(780px,calc(100dvh-140px))]"><ThermalReceiptPrinter key={sale._id || sale.invoiceNumber} invoice={sale}><Receipt sale={sale} loyaltyEnabled={settings.data?.loyaltyEnabled === true}/></ThermalReceiptPrinter></div><div className="receipt-print-source fixed -left-[10000px] top-0" aria-hidden="true"><div ref={contentRef}>{renderReceipt(sale)}</div></div></>
           : <div ref={contentRef}>{renderReceipt(sale)}</div>}
       </div>
-      <footer className={success ? "payment-success-actions" : "modal-footer"}>
+      <footer className={success ? "flex shrink-0 items-center justify-center gap-2.5 border-t border-line-soft bg-surface px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 md:pt-4" : modalFooter}>
         <button
-          className="button secondary"
-          aria-label="Print Bill"
-          title="Print invoice"
+          className={cx(btn("secondary"), success && "min-h-14 rounded-[14px] max-md:w-14 max-md:px-0 md:min-w-44")}
+          aria-label="Print receipt"
+          title="Print receipt"
           disabled={settings.loading}
           onClick={() => print()}
         >
           <Printer size={20} />
-          {success ? "Print receipt" : "Print Bill"}
+          <span className={success ? "max-md:sr-only" : ""}>Print receipt</span>
         </button>
-        <button className="button primary" onClick={onClose}>
+        <button className={cx(btn("primary"), success && "min-h-14 flex-1 rounded-[14px] text-[17px] font-bold md:max-w-72")} onClick={onClose} autoFocus={success}>
           {success && <Plus size={18} />}
-          {success ? "New Sale" : "Close"}
+          {success ? "New sale" : "Close"}
         </button>
       </footer>
     </Modal>
+  );
+}
+
+// The top of the success screen (TabletPaySuccess, PhonePaySuccess): a tick,
+// what was paid, the change to give back and what the customer earned.
+function SaleComplete({ sale, loyaltyEnabled }) {
+  const change = Number(sale.changeGiven) || 0;
+  const method = sale.paymentMethod === "Split" ? "split payment" : sale.paymentMethod === "UPI" ? "GPay / UPI" : String(sale.paymentMethod || "").toLowerCase();
+  const earned = loyaltyEnabled ? sale.loyaltySummary : null;
+  const rewards = earned ? [
+    earned.cashbackEarned > 0 && { icon: WalletCards, tone: "bg-brand-soft text-brand", title: `+${formatCurrency(earned.cashbackEarned)} cashback`, note: Number.isFinite(earned.walletBalance) ? `Wallet balance ${formatCurrency(earned.walletBalance)}` : "Added to the wallet" },
+    earned.stampEarned > 0 && { icon: Stamp, tone: "bg-warning-soft text-warning", title: `${earned.stampEarned} ${earned.stampEarned === 1 ? "stamp" : "stamps"} earned`, note: earned.stampRequired ? `${earned.stampCount} of ${earned.stampRequired} on the stamp card` : "On the stamp card" },
+    earned.rewardsUnlocked?.length > 0 && { icon: Gift, tone: "bg-warning-soft text-warning", title: "Reward unlocked", note: earned.rewardsUnlocked.join(", ") },
+    earned.visitRequired > 0 && earned.visitCount > 0 && { icon: CalendarCheck, tone: "bg-info-soft text-info", title: `Visit ${earned.visitCount} of ${earned.visitRequired}`, note: "Visit streak" },
+    earned.walletRedeemed > 0 && { icon: WalletCards, tone: "bg-surface-3 text-neutral-ink", title: `${formatCurrency(earned.walletRedeemed)} wallet used`, note: "Taken off this bill" },
+  ].filter(Boolean) : [];
+  return (
+    <section className="flex min-w-0 flex-col items-center gap-4 text-center animate-pop-in" aria-label="Sale summary">
+      <span className="grid size-[72px] place-items-center rounded-full bg-brand text-on-brand md:size-16" aria-hidden="true">
+        <Check size={36} strokeWidth={2.5} />
+      </span>
+      <div>
+        <p className="font-display text-[28px] font-semibold leading-tight md:text-[26px]" aria-hidden="true">Sale complete</p>
+        <p className="mt-1 text-[15px] text-fg-2">{formatCurrency(sale.total)} paid {method && `by ${method}`}</p>
+      </div>
+      {sale.cashReceived !== undefined && change > 0 && (
+        <div className="rounded-card bg-brand-soft px-5 py-3 text-brand-ink">
+          <p className="text-[13px] font-semibold">Give back</p>
+          <p className="font-display text-[34px] font-bold leading-tight tabular-nums">{formatCurrency(change)}</p>
+        </div>
+      )}
+      <p className="text-[12px] text-fg-2">{[sale.invoiceNumber, sale.customer?.name].filter(Boolean).join(" · ")}</p>
+      {rewards.length > 0 && (
+        <div className="w-full max-w-md rounded-card border border-line bg-surface px-3.5 py-1 text-left">
+          <p className="pb-1.5 pt-2.5 text-[12px] font-bold text-fg-2">{sale.customer?.name ? `${sale.customer.name.split(" ")[0]} earned` : "Rewards earned"}</p>
+          {rewards.map(({ icon: Icon, tone, title, note }) => (
+            <div key={title} className="flex items-center gap-3 border-t border-line-soft py-3 first-of-type:border-t-0">
+              <span className={cx("grid size-10 shrink-0 place-items-center rounded-control", tone)} aria-hidden="true"><Icon size={20} /></span>
+              <div className="min-w-0">
+                <p className="text-[14px] font-bold">{title}</p>
+                <p className="text-[13px] text-fg-2">{note}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

@@ -1,8 +1,14 @@
-import { useState } from "react";
-import { Banknote, Smartphone, CreditCard, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { qrMatrix, qrPath, upiLink } from "@/lib/qr";
+import { Banknote, Smartphone, CreditCard, Split, X } from "lucide-react";
 import { cents, money } from "@/lib/calculations";
 import { normalizePayment, saleMethods, paymentLabel } from "@/lib/payments";
 import { formatCurrency as currency } from "@/lib/client";
+import { alert, btn, control, cx, iconBtn, label as fieldLabel, textBtn } from "@/components/ui/kit";
+
+const panel = "flex flex-col gap-3 rounded-card border border-line bg-surface p-4";
+const summaryRows = "flex flex-col gap-1.5 text-[13px] text-fg-2 [&>div]:flex [&>div]:justify-between [&>div]:gap-3 [&_strong]:text-fg";
+const quick = "flex flex-wrap gap-2";
 const icons = { Cash: Banknote, UPI: Smartphone, Card: CreditCard };
 const displayNumber = (value) =>
   Number.isFinite(Number(value)) ? Number(value) : 0;
@@ -93,13 +99,14 @@ export function usePaymentDraft(total, methods, settings = {}) {
     setReceived,
   };
 }
-function MoneyInput({ label, value, onChange }) {
+function MoneyInput({ label, value, onChange, large = false }) {
   return (
-    <label className="field checkout-money-field">
+    <label className={fieldLabel}>
       {label}
-      <div>
-        <span aria-hidden="true">₹</span>
+      <div className="relative">
+        <span aria-hidden="true" className={cx("pointer-events-none absolute top-1/2 -translate-y-1/2 text-fg-2", large ? "left-[18px] font-display text-[26px] font-semibold" : "left-3.5")}>₹</span>
         <input
+          className={cx(control, "tabular-nums", large ? "min-h-16 rounded-[14px] pl-11 font-display text-[32px] font-semibold" : "pl-8 text-[16px] font-semibold")}
           type="text"
           inputMode="decimal"
           autoComplete="off"
@@ -120,17 +127,28 @@ function MoneyInput({ label, value, onChange }) {
     </label>
   );
 }
+// Quick cash amounts (TabletPayCash): Exact, the next round 50 and 100, then
+// common notes, without repeats.
+function quickAmounts(due) {
+  const up = (step) => Math.ceil((due + 0.001) / step) * step;
+  return [...new Set([up(50), up(100), up(500), 2000])]
+    .filter((value) => value > due)
+    .slice(0, 4);
+}
+const tile =
+  "flex min-h-15 flex-col items-center justify-center gap-1 rounded-[14px] border border-line bg-surface px-1 text-center text-[13px] font-bold leading-tight sm:text-[14px] text-fg transition-colors duration-150 hover:border-fg-3 aria-pressed:border-2 aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand-ink aria-checked:border-2 aria-checked:border-brand aria-checked:bg-brand-soft aria-checked:text-brand-ink disabled:opacity-40";
 export default function CheckoutPayment({ draft: d, total }) {
   const difference = Number.isFinite(Number(d.cashValue))
     ? cents(Number(d.cashValue)) - cents(d.cash)
     : -cents(d.cash);
+  const splitAllowed = d.settings.splitPayment !== false;
+  const received = Number(d.cashValue);
   return (
-    <section className="checkout-payment">
-      <h3>Payment</h3>
-      {!d.split && (
+    <section className="checkout-payment flex flex-col gap-4" aria-label="Payment">
+      {d.enabled.length > 0 && (
         <div
-          className="checkout-methods"
-          style={{ gridTemplateColumns: `repeat(${Math.max(1, d.enabled.length)}, minmax(0, 1fr))` }}
+          className="checkout-methods grid gap-2"
+          style={{ gridTemplateColumns: `repeat(${d.enabled.length + (splitAllowed ? 1 : 0)}, minmax(0, 1fr))` }}
           role="group"
           aria-label="Payment method"
         >
@@ -140,41 +158,53 @@ export default function CheckoutPayment({ draft: d, total }) {
               <button
                 type="button"
                 key={m}
-                aria-pressed={d.method === m}
-                onClick={() => d.choose(m)}
+                aria-pressed={!d.split && d.method === m}
+                className={tile}
+                onClick={() => {
+                  if (d.split) d.toggleSplit(false);
+                  d.choose(m);
+                }}
               >
-                <Icon size={20} />
+                <Icon size={20} aria-hidden="true" />
                 {paymentLabel(m)}
               </button>
             );
           })}
+          {splitAllowed && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={d.split}
+              aria-label="Split payment"
+              disabled={d.enabled.length < 2}
+              className={tile}
+              onClick={() => d.toggleSplit(!d.split)}
+            >
+              <Split size={20} aria-hidden="true" />
+              Split
+            </button>
+          )}
         </div>
       )}
       {!d.enabled.length && (
-        <p role="alert">
+        <p role="alert" className={alert("warning")}>
           Enable Cash, GPay / UPI or Card in Settings to take payment.
         </p>
       )}
-      {d.settings.splitPayment !== false && <label className="option-toggle checkout-split-toggle">
-        <strong>Split payment</strong>
-        <input
-          type="checkbox"
-          role="switch"
-          aria-label="Split payment"
-          disabled={d.enabled.length < 2}
-          checked={d.split}
-          onChange={(e) => d.toggleSplit(e.target.checked)}
-        />
-      </label>}
+      {!d.method && !d.split && d.enabled.length > 0 && (
+        <p className="rounded-card border border-dashed border-line-strong px-4 py-6 text-center text-[14px] text-fg-2">
+          Choose how the customer is paying.
+        </p>
+      )}
       {d.split && (
-        <div className="checkout-split-rows">
+        <div className="flex flex-col gap-3">
           {d.rows.map((r) => (
-            <section className="checkout-split-row" key={r.method}>
-              <div className="checkout-row-heading">
-                <strong>{paymentLabel(r.method)}</strong>
+            <section className={cx("checkout-split-row", panel)} key={r.method}>
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-[14px]">{paymentLabel(r.method)}</strong>
                 <button
                   type="button"
-                  className="icon-button"
+                  className={cx(iconBtn, "border border-line bg-surface")}
                   aria-label={`Remove ${paymentLabel(r.method)} payment`}
                   onClick={() => d.remove(r.method)}
                 >
@@ -189,7 +219,7 @@ export default function CheckoutPayment({ draft: d, total }) {
               {d.remaining > 0 && (
                 <button
                   type="button"
-                  className="text-button"
+                  className={textBtn}
                   onClick={() =>
                     d.amount(
                       r.method,
@@ -204,12 +234,12 @@ export default function CheckoutPayment({ draft: d, total }) {
               )}
             </section>
           ))}
-          <div className="checkout-quick">
+          <div className={quick}>
             {d.enabled
               .filter((m) => !d.rows.some((r) => r.method === m))
               .map((m) => (
                 <button
-                  className="button secondary"
+                  className={btn("secondary")}
                   type="button"
                   key={m}
                   onClick={() => d.add(m)}
@@ -218,123 +248,130 @@ export default function CheckoutPayment({ draft: d, total }) {
                 </button>
               ))}
           </div>
-          <div className="checkout-payment-totals" aria-live="polite">
+          <div className={cx(summaryRows, "rounded-card border border-line bg-surface px-4 py-3")} aria-live="polite">
             <div>
               <span>Paid</span>
               <strong>{currency(money(d.paid))}</strong>
             </div>
             <div>
               <span>{d.remaining < 0 ? "Overallocated" : "Remaining"}</span>
-              <strong>{currency(money(Math.abs(d.remaining)))}</strong>
+              <strong className={d.remaining > 0 ? "text-warning!" : ""}>{currency(money(Math.abs(d.remaining)))}</strong>
             </div>
           </div>
           {d.remaining < 0 && (
-            <p className="form-error" role="alert">
+            <p className={alert("danger")} role="alert">
               Split payment exceeds the amount due.
             </p>
           )}
         </div>
       )}
       {d.hasCash && d.settings.cashAmountEntry !== false && (
-        <section className="checkout-cash-panel">
-          <h4>Cash Payment</h4>
-          <div
-            className={`checkout-change ${difference < 0 ? "insufficient" : ""}`}
-            aria-live="polite"
-          >
-            <span>
-              {difference < 0 ? "Remaining cash" : "Change to return"}
-            </span>
-            <strong>{currency(money(Math.abs(difference)))}</strong>
-          </div>
+        <section className="flex flex-col gap-3" aria-label="Cash">
           <MoneyInput
-            label={d.split ? "Cash received" : "Amount Received"}
+            large
+            label="Cash received"
             value={d.cashValue}
             onChange={d.setReceived}
           />
-          <div className="checkout-due">
-            <span>{d.split ? "Cash amount applied" : "Amount due"}</span>
-            <strong>{currency(d.cash)}</strong>
-          </div>
-          <div className="checkout-quick">
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => d.setReceived(d.cash.toFixed(2))}
-            >
-              Exact
-            </button>
-            {[500, 1000, 2000]
-              .filter((v) => v > d.cash)
-              .map((v) => (
+          {d.split && (
+            <p className="-mt-1 text-[13px] text-fg-2">Cash amount applied {currency(d.cash)}</p>
+          )}
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+            {[
+              ["Exact", d.cash, `Exact ${currency(d.cash).replace(/\.00$/, "")}`],
+              ...quickAmounts(d.cash).map((v) => [currency(v), v, currency(v).replace(/\.00$/, "")]),
+            ].map(([name, value, text]) => {
+              const active = Number.isFinite(received) && cents(received) === cents(value) && d.cashValue !== "";
+              return (
                 <button
                   type="button"
-                  className="button secondary"
-                  key={v}
-                  onClick={() => d.setReceived(v.toFixed(2))}
+                  key={name}
+                  aria-label={name}
+                  className={cx(
+                    "min-h-12 rounded-control border px-2 text-[15px] font-semibold tabular-nums transition-colors",
+                    active ? "border-fg bg-fg text-surface" : "border-line bg-surface text-fg hover:border-fg-3",
+                    name === "Exact" && "max-sm:col-span-3",
+                  )}
+                  onClick={() => d.setReceived(Number(value).toFixed(2))}
                 >
-                  {currency(v)}
+                  {text}
                 </button>
-              ))}
+              );
+            })}
+          </div>
+          <div
+            className={cx("checkout-change flex items-center justify-between gap-3 rounded-card px-5 py-4", difference < 0 ? "bg-warning-soft text-warning" : "bg-brand-soft text-brand-ink")}
+            aria-live="polite"
+          >
+            <span className="text-[15px] font-semibold">
+              {difference < 0 ? "Remaining cash" : "Change to return"}
+            </span>
+            <strong key={difference} className="font-display text-[34px] font-bold leading-none tabular-nums animate-fade-in">{currency(money(Math.abs(difference)))}</strong>
           </div>
         </section>
       )}
-      {!d.split && d.method && d.method !== "Cash" && (
-        <div className="checkout-digital">
-          <strong>{paymentLabel(d.method)} Payment</strong>
-          {d.method === "UPI" && d.settings.upiId && <span>Pay to: {d.settings.upiId}</span>}
-          <span>Amount to collect</span>
-          <b>{currency(total)}</b>
+      {!d.split && d.method === "UPI" && (
+        <UpiPayment upiId={d.settings.upiId} name={d.settings.businessName} amount={total} />
+      )}
+      {!d.split && d.method && d.method !== "Cash" && d.method !== "UPI" && (
+        <div className={cx("checkout-digital", panel, "items-center py-6 text-center")}>
+          <span className="grid size-14 place-items-center rounded-2xl bg-info-soft text-info" aria-hidden="true">
+            {(() => { const Icon = icons[d.method] || CreditCard; return <Icon size={26} />; })()}
+          </span>
+          <strong className="text-[15px]">{paymentLabel(d.method)} payment</strong>
+          {d.method === "UPI" && d.settings.upiId && <span className="text-[13px] text-fg-2">Pay to: {d.settings.upiId}</span>}
+          <span className="text-[12px] text-fg-2">Amount to collect</span>
+          <b className="font-display text-[34px] font-bold leading-none text-fg tabular-nums">{currency(total)}</b>
         </div>
       )}
-      {(d.method || d.split) && (
-        <section className="checkout-payment-summary">
-          <h4>Payment Summary</h4>
-          <div>
-            <span>Total</span>
-            <strong>{currency(total)}</strong>
-          </div>
-          {(d.split
-            ? d.rows.map((r) => ({
-                method: r.method,
-                amount: Number(r.value || 0),
-              }))
-            : [{ method: d.method, amount: total }]
-          ).map((r) => (
-            <div key={r.method}>
-              <span>{paymentLabel(r.method)}</span>
-              <span>{currency(Number.isFinite(r.amount) ? r.amount : 0)}</span>
-            </div>
-          ))}
-          {d.hasCash && (
-            <>
-              <div>
-                <span>Cash received</span>
-                <span>{currency(Number(d.cashValue) || 0)}</span>
-              </div>
-              <div>
-                <span>{difference < 0 ? "Remaining cash" : "Change"}</span>
-                <span>{currency(money(Math.abs(difference)))}</span>
-              </div>
-            </>
-          )}
-          {d.split && (
-            <>
-              <div>
-                <span>Paid</span>
-                <span>{currency(money(d.paid))}</span>
-              </div>
-              <div>
-                <span>{d.remaining < 0 ? "Overallocated" : "Remaining"}</span>
-                <span>{currency(money(Math.abs(d.remaining)))}</span>
-              </div>
-            </>
-          )}
-        </section>
-      )}
       {(d.method || d.split) && d.validation && d.remaining >= 0 && (
-        <p className="checkout-validation">{d.validation}</p>
+        <p className="text-[13px] text-warning">{d.validation}</p>
       )}
     </section>
+  );
+}
+
+// UPI: a scannable QR for the exact amount, a gentle waiting ring and a
+// reminder to check the shop's UPI app. Payment is never detected
+// automatically; the cashier confirms it with the Complete button.
+function UpiPayment({ upiId, name, amount }) {
+  const qr = useMemo(() => (upiId && amount > 0 ? qrPath(qrMatrix(upiLink({ upiId, name, amount })).grid) : null), [upiId, name, amount]);
+  return (
+    <div className={cx("checkout-upi", panel, "items-center gap-2.5 py-5 text-center")}>
+      {qr ? (
+        <>
+          <div className="relative p-1.5">
+            <span className="pointer-events-none absolute inset-0 rounded-[18px] border-[3px] border-accent animate-qr-wait motion-reduce:animate-none" aria-hidden="true" />
+            <svg
+              viewBox={`0 0 ${qr.size} ${qr.size}`}
+              className="block size-[200px] rounded-[14px] bg-white max-sm:size-[184px]"
+              role="img"
+              aria-label={`UPI QR code for ${currency(amount)}`}
+              shapeRendering="crispEdges"
+            >
+              <path d={qr.d} fill="#000" />
+            </svg>
+          </div>
+          <strong className="text-[15px]">Scan with any UPI app</strong>
+          <span className="break-all text-[13px] text-fg-2">Pay to {upiId}</span>
+          <b className="font-display text-[28px] font-bold leading-none tabular-nums text-fg">{currency(amount)}</b>
+          <span className="inline-flex items-center gap-2 rounded-full bg-warning-soft px-3 py-2 text-[13px] font-semibold text-warning" role="status">
+            <span className="size-2 rounded-full bg-accent animate-qr-wait motion-reduce:animate-none" aria-hidden="true" />
+            Waiting for payment
+          </span>
+          <p className="text-[13px] text-fg-2">Check the payment shows in your UPI app before you confirm.</p>
+        </>
+      ) : (
+        <>
+          <span className="grid size-14 place-items-center rounded-2xl bg-info-soft text-info" aria-hidden="true">
+            <Smartphone size={26} />
+          </span>
+          <strong className="text-[15px]">{paymentLabel("UPI")} payment</strong>
+          <span className="text-[12px] text-fg-2">Amount to collect</span>
+          <b className="font-display text-[34px] font-bold leading-none tabular-nums text-fg">{currency(amount)}</b>
+          <p className="text-[13px] text-fg-2">Add the shop’s UPI ID in Settings › Payments to show a QR code here.</p>
+        </>
+      )}
+    </div>
   );
 }

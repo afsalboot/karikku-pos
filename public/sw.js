@@ -1,4 +1,5 @@
-const CACHE = "karikku-static-v2";
+// Bump the version to drop every older cache on activate.
+const CACHE = "karikku-static-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -40,11 +41,16 @@ self.addEventListener("fetch", (event) => {
     );
     return;
   }
+  // Only content-hashed build files are safe to serve cache-first: their
+  // names change whenever their contents do. Everything else (dev chunks,
+  // /logo.png, uploads) goes to the network so a redesign is never hidden
+  // behind a stale copy.
   const cacheable =
     request.method === "GET" &&
     url.origin === self.location.origin &&
-    (url.pathname.startsWith("/_next/static/") ||
-      ["style", "script", "font", "image"].includes(request.destination));
+    url.pathname.startsWith("/_next/static/") &&
+    !url.pathname.startsWith("/_next/static/development/") &&
+    !url.search;
   if (!cacheable) return;
   event.respondWith(
     caches.match(request).then(async (cached) => {

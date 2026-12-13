@@ -67,16 +67,16 @@ try {
   await page.goto(`${base}/pos`);
   await page.getByRole("button", { name: "Special", exact: true }).click();
   await page.getByRole("button", { name: /Special Mango/ }).click();
-  await page.getByRole("button", { name: /Proceed Payment/ }).click();
+  await page.getByRole("button", { name: /^Charge/ }).click();
   const methods = page.locator(".checkout-methods");
   await methods.waitFor();
-  assert.equal(await methods.locator("button").count(), 2);
-  const widths = await methods.evaluate(el => ({ total: el.clientWidth, gap: parseFloat(getComputedStyle(el).gap), buttons: [...el.children].map(b => b.getBoundingClientRect().width) }));
-  assert.ok(Math.abs(widths.buttons.reduce((x, y) => x + y, 0) + widths.gap - widths.total) < 2);
+  assert.equal(await methods.locator("button:not([role=switch])").count(), 2);
+  const widths = await methods.evaluate(el => { const box = el.getBoundingClientRect(), kids = [...el.children].map(b => b.getBoundingClientRect()); return { left: kids[0].left - box.left, right: box.right - kids.at(-1).right, heights: kids.map(k => Math.round(k.top)) }; });
+  assert.ok(widths.left < 2 && widths.right < 2 && new Set(widths.heights).size === 1, `Method tiles fill one row: ${JSON.stringify(widths)}`);
   await mkdir("test-results", { recursive: true });
   await page.screenshot({ path: "test-results/checkout-two-methods.png", fullPage: true });
   await page.getByRole("button", { name: "GPay / UPI", exact: true }).click();
-  await page.getByRole("button", { name: /Complete Sale/ }).click();
+  await page.getByRole("button", { name: /Complete sale/ }).click();
   await page.locator(".receipt").first().waitFor();
   assert.equal(checkoutRequests.length, 1, "One checkout submission creates one sale request");
   const printer = page.locator(".thermal-printer");
@@ -90,7 +90,7 @@ try {
   await printer.screenshot({path:'test-results/thermal-feed-completed.png',animations:'allow'});
   assert.match(await printer.innerText(), /Special Mango/);
   assert.deepEqual(await page.locator('.thermal-printer-body').boundingBox(), bodyBox, 'Printer remains fixed');
-  await page.getByRole('button', {name:'Print Bill',exact:true}).click();
+  await page.getByRole('button', {name:"Print receipt",exact:true}).click();
   await page.waitForFunction(() => window.__printedReceipt?.pageRule?.includes('@page'));
   const earlyPrint = await page.evaluate(() => {
     const doc = new DOMParser().parseFromString(window.__printedReceipt.html,'text/html');
@@ -110,13 +110,13 @@ try {
   assert.doesNotMatch(await page.locator(".receipt").first().innerText(), /Cashback earned|Stamps earned|Wallet used/);
   assert.doesNotMatch(await page.locator(".receipt").first().innerText(), /Juice POS/);
   assert.doesNotMatch(await page.locator(".receipt").first().innerText(), /Powered by/);
-  assert.match(await page.locator(".receipt").first().innerText(), /Date\s+:.*\s+Time\s+:/);
-  assert.match(await page.locator(".receipt").first().innerText(), /Ph 9526532437/);
+  assert.match(await page.locator(".receipt").first().innerText(), /Date\s+\d{1,2} \w{3} \d{4}, \d{1,2}:\d{2}\s?[ap]m/i);
+  assert.match(await page.locator(".receipt").first().innerText(), /Ph 95265 32437/);
   assert.equal(await page.locator(".receipt-brand img").first().getAttribute("src"), "/receipt-logo.jpeg");
-  assert.match(await page.locator(".receipt").first().innerText(), /PAYMENT\s+Method\s+GPay \/ UPI/);
+  assert.match(await page.locator(".receipt").first().innerText(), /Paid by\s+GPay \/ UPI/);
   assert.match(await page.locator(".receipt").first().innerText(), /Thank you!\s+Visit again/);
   await page.screenshot({ path: "test-results/receipt-redesign.png", fullPage: true, animations: "disabled" });
-  await page.getByRole("button", { name: "Print Bill", exact: true }).click();
+  await page.getByRole("button", { name:"Print receipt", exact: true }).click();
   await page.waitForFunction(() => window.__printedReceipt?.pageRule?.includes("@page"));
   const printed = await page.evaluate(() => window.__printedReceipt);
   assert.match(printed.pageRule, /@page\s*\{ size: auto; margin: 0;/);
@@ -125,7 +125,8 @@ try {
   await page.emulateMedia({ media: "print" });
   assert.equal(await page.locator(".receipt").first().evaluate(el => getComputedStyle(el).color), "rgb(0, 0, 0)");
   const printPage = await context.newPage();
-  await printPage.goto(`${base}/login`);
+  // Let the login page finish hydrating first, or it can overwrite the receipt.
+  await printPage.goto(`${base}/login`, { waitUntil: "networkidle" });
   await printPage.setContent(printed.html);
   await printPage.emulateMedia({ media: "print" });
   const contrast = await printPage.locator('.receipt').first().evaluate(async el => {
@@ -183,7 +184,8 @@ try {
       markWidth: mark.getBoundingClientRect().width * 25.4 / 96,
       ink: getComputedStyle(mark).borderBottomColor,
       thickness: parseFloat(getComputedStyle(mark).borderBottomWidth) * 25.4 / 96,
-      logoTop: el.querySelector('.receipt-brand').getBoundingClientRect().top,
+      markTop: el.querySelector('.receipt-mark').getBoundingClientRect().top,
+      markInk: getComputedStyle(el.querySelector('.receipt-mark')).backgroundColor,
     };
   });
   assert.ok(footerGap.distance >= 9.5, 'Cut mark preserves about 10mm below the final footer line');
@@ -191,7 +193,8 @@ try {
   assert.ok(Math.abs(footerGap.markWidth - 4) < 0.1);
   assert.equal(footerGap.ink, 'rgb(0, 0, 0)');
   assert.ok(footerGap.thickness > 0, 'Trailing space is protected by actual printed ink');
-  assert.equal(footerGap.logoTop, 0, 'Logo begins at the selected sheet top');
+  assert.equal(footerGap.markTop, 0, 'Printer mark begins at the selected sheet top');
+  assert.equal(footerGap.markInk, 'rgb(0, 0, 0)', 'Printer mark is solid black');
   console.log(`Thermal PDF: ${(Number(mediaBoxes[0][1]) * 25.4 / 72).toFixed(1)}mm wide, ${(Number(mediaBoxes[0][2]) * 25.4 / 72).toFixed(1)}mm high`);
   const sales = (await call("/sales")).data.items;
   assert.equal(sales.length, 1);
@@ -199,15 +202,15 @@ try {
   const longInvoice = { ...storedSale, invoiceNumber: 'ANIMATION-PREVIEW', business: { ...storedSale.business, footer: 'Thanks for visiting Karikku.' }, items: Array.from({length: 40}, (_, i) => ({ ...storedSale.items[0], productName: `Receipt line ${i + 1}` })) };
   await page.emulateMedia({ media: 'screen', reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 820, height: 1180 });
-  await page.getByRole('button', { name: 'New Sale', exact: true }).click();
+  await page.getByRole('button', { name: 'New sale', exact: true }).click();
   await page.getByRole('button', { name: /Special Mango/ }).click();
   await page.locator('.pos-mobile-summary').click();
-  await page.getByRole('button', { name: /Proceed Payment/ }).click();
+  await page.getByRole('button', { name: /^Charge/ }).click();
   await page.getByRole('button', { name: 'GPay / UPI', exact: true }).click();
   // Browser-only response fixture to test long paper without storing a test sale.
   await page.route('**/api/sales', route => route.request().method() === 'POST'
     ? route.fulfill({ status: 201, json: { success: true, data: longInvoice } }) : route.continue());
-  await page.getByRole('button', { name: /Complete Sale/ }).click();
+  await page.getByRole('button', { name: /Complete sale/ }).click();
   await page.waitForFunction(() => document.querySelector('.thermal-printer')?.dataset.state === 'completed');
   assert.equal(await page.locator('.thermal-paper').evaluate(el => el.getAnimations().length), 0);
   const feed = page.locator('.thermal-feed-window');
@@ -219,7 +222,7 @@ try {
   assert.ok(await page.locator('.thermal-printer').evaluate(el => el.scrollWidth <= el.clientWidth));
   await feed.evaluate(el => { el.scrollTop = el.scrollHeight; });
   await page.screenshot({ path: 'test-results/thermal-mobile-long-receipt.png' });
-  await page.getByRole('button', { name: 'New Sale', exact: true }).click();
+  await page.getByRole('button', { name: 'New sale', exact: true }).click();
   await page.unroute('**/api/sales');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -234,21 +237,21 @@ try {
   assert.equal(preserved.total, 95);
   await page.emulateMedia({ media: "screen" });
   await page.goto(`${base}/settings`);
-  await page.getByRole("heading", { name: "Invoice Numbering", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Invoice numbering", exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "General", exact: true }).count(), 0);
   assert.equal(await page.locator('input[type="file"]').count(), 0);
   assert.equal(await page.getByLabel("Business Name", { exact: true }).count(), 0);
-  await page.getByLabel("Invoice Prefix", { exact: true }).fill("INV-");
-  await page.getByRole("button", { name: "Save Changes", exact: true }).click();
-  await page.getByRole("button", { name: "Save Changes", exact: true }).isDisabled();
-  await page.waitForFunction(() => [...document.querySelectorAll("button")].some(b => b.textContent.includes("Save Changes") && b.disabled));
+  await page.getByLabel("Invoice prefix", { exact: true }).fill("INV-");
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await page.getByRole("button", { name: "Save changes", exact: true }).isDisabled();
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].some(b => b.textContent.includes("Save changes") && b.disabled));
   assert.equal((await call("/settings")).data.invoicePrefix, "INV-");
   await page.screenshot({ path: "test-results/settings-without-business.png", fullPage: true });
-  await page.getByLabel("Receipt Size", { exact: true }).selectOption("58mm");
-  await page.getByRole("button", { name: "Preview Receipt", exact: true }).click();
+  await page.getByLabel("Receipt size", { exact: true }).selectOption("58mm");
+  await page.getByRole("button", { name: "Preview receipt", exact: true }).click();
   await page.locator(".receipt").first().waitFor();
   await page.evaluate(() => { window.__printedReceipt = null; });
-  await page.getByRole("button", { name: "Print Bill", exact: true }).click();
+  await page.getByRole("button", { name:"Print receipt", exact: true }).click();
   await page.waitForFunction(() => window.__printedReceipt?.pageRule?.includes("width: 58mm"));
   const narrowPrinted = await page.evaluate(() => window.__printedReceipt);
   await printPage.setContent(narrowPrinted.html);

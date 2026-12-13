@@ -19,6 +19,15 @@ import {
   previousExpenseRange,
   expenseDays,
 } from "@/lib/expense-insights";
+import {
+  badge,
+  cardPad,
+  chartAxis,
+  chartTooltip,
+  cx,
+  sectionTitle,
+  skeleton,
+} from "@/components/ui/kit";
 
 // Read every API page before showing totals; never infer analytics from one table page.
 export function useExpenseRecords(range) {
@@ -78,16 +87,18 @@ export function ExpenseInsights({ items, previous, filters, range }) {
   }));
   const previousRange = previousExpenseRange(range);
   return (
-    <div className="expense-analytics-grid">
-      <section className="expense-insight-card expense-spending">
-        <header>
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
+      <section className={cx(cardPad, "flex min-w-0 flex-col gap-4")}>
+        <header className="flex items-start justify-between gap-3">
           <div>
-            <h2>Spending Overview</h2>
-            <p>Daily expenses across your selected period</p>
+            <h2 className={sectionTitle}>Spending by day</h2>
+            <p className="mt-1 text-[13px] text-fg-2">
+              Each day in the selected dates
+            </p>
           </div>
-          <WalletCards size={18} />
+          <WalletCards size={18} className="text-fg-3" />
         </header>
-        <div className="expense-comparison">
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-3 [&>div]:flex [&>div]:flex-col [&>div]:gap-0.5 [&_strong]:font-display [&_strong]:text-[22px] [&_strong]:font-semibold [&_strong]:tabular-nums [&_small]:text-[12px] [&_small]:text-fg-2">
           <div>
             <strong>{formatCurrency(summary.amount)}</strong>
             <small>Current period</small>
@@ -96,7 +107,12 @@ export function ExpenseInsights({ items, previous, filters, range }) {
             <strong>{formatCurrency(previousTotal)}</strong>
             <small>Previous {daily.length}-day period</small>
           </div>
-          <span className="expense-change">
+          <span
+            className={cx(
+              badge(change > 0 ? "warning" : change < 0 ? "brand" : "neutral"),
+              "ml-auto",
+            )}
+          >
             {change === null
               ? summary.amount
                 ? "No prior spending"
@@ -104,12 +120,12 @@ export function ExpenseInsights({ items, previous, filters, range }) {
               : `${change > 0 ? "+" : ""}${change.toFixed(1)}%`}
           </span>
         </div>
-        <p className="expense-comparison-dates">
+        <p className="text-[12px] text-fg-2">
           Compared with {previousRange.from} – {previousRange.to}. Same filters
           applied.
         </p>
         {items.length ? (
-          <div className="expense-daily-chart">
+          <div className="h-64 min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={daily}
@@ -118,7 +134,7 @@ export function ExpenseInsights({ items, previous, filters, range }) {
               >
                 <CartesianGrid
                   vertical={false}
-                  stroke="#e9eee8"
+                  stroke="var(--k-chart-grid)"
                   strokeDasharray="3 3"
                 />
                 <XAxis
@@ -129,22 +145,18 @@ export function ExpenseInsights({ items, previous, filters, range }) {
                       month: "short",
                     })
                   }
-                  axisLine={false}
-                  tickLine={false}
+                  {...chartAxis}
                   minTickGap={35}
-                  tick={{ fontSize: 11, fill: "#66756e" }}
                 />
                 <YAxis
                   width={58}
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fontSize: 11, fill: "#66756e" }}
+                  {...chartAxis}
                   tickFormatter={(value) =>
                     `₹${value >= 1000 ? `${+(value / 1000).toFixed(1)}k` : value}`
                   }
                 />
                 <Tooltip
-                  cursor={{ fill: "#edf5e8" }}
+                  {...chartTooltip}
                   formatter={(value) => [formatCurrency(value), "Expenses"]}
                   labelFormatter={(value) =>
                     new Date(`${value}T12:00:00`).toLocaleDateString("en-IN", {
@@ -156,7 +168,7 @@ export function ExpenseInsights({ items, previous, filters, range }) {
                 />
                 <Bar
                   dataKey="amount"
-                  fill="#145a3a"
+                  fill="var(--k-chart-1)"
                   radius={[4, 4, 0, 0]}
                   maxBarSize={28}
                   isAnimationActive={false}
@@ -165,21 +177,23 @@ export function ExpenseInsights({ items, previous, filters, range }) {
             </ResponsiveContainer>
           </div>
         ) : (
-          <div className="expense-chart-empty">
-            <Receipt size={28} />
-            <p>No spending in this period</p>
-            <small>Your daily expense trend will appear here.</small>
+          <div className="flex h-64 flex-col items-center justify-center gap-1.5 rounded-control bg-surface-2 text-center">
+            <Receipt size={28} className="text-fg-3" />
+            <p className="text-sm font-semibold">No spending in this period</p>
+            <small className="text-xs text-fg-3">
+              Your daily expense trend will appear here.
+            </small>
           </div>
         )}
       </section>
-      <div className="expense-insight-side">
+      <div className="flex min-w-0 flex-col gap-4">
         <ExpenseDistribution
-          title="Expenses by Category"
+          title="By category"
           rows={summary.categories}
           total={summary.amount}
         />
         <ExpenseDistribution
-          title="Payment Breakdown"
+          title="By payment"
           rows={summary.payments.map((row) => ({
             ...row,
             _id: row._id === "UPI" ? "GPay / UPI" : row._id,
@@ -193,28 +207,35 @@ export function ExpenseInsights({ items, previous, filters, range }) {
 
 function ExpenseDistribution({ title, rows, total }) {
   return (
-    <section className="expense-insight-card expense-distribution">
-      <h2>{title}</h2>
+    <section className={cx(cardPad, "flex flex-col gap-3")}>
+      <h2 className={sectionTitle}>{title}</h2>
       {rows.length ? (
-        <div className="expense-distribution-list">
+        <div className="flex flex-col gap-3">
           {rows.map((row) => {
             const percent = total ? (row.amount / total) * 100 : 0;
             return (
-              <div key={row._id} className="expense-distribution-row">
-                <div>
-                  <span>{row._id}</span>
-                  <strong>{formatCurrency(row.amount)}</strong>
-                  <small>{percent.toFixed(1)}%</small>
+              <div key={row._id} className="flex flex-col gap-1.5">
+                <div className="flex items-baseline gap-2 text-[13px]">
+                  <span className="mr-auto truncate">{row._id}</span>
+                  <strong className="font-semibold tabular-nums">
+                    {formatCurrency(row.amount)}
+                  </strong>
+                  <small className="w-12 text-right text-[12px] tabular-nums text-fg-2">
+                    {percent.toFixed(1)}%
+                  </small>
                 </div>
-                <div className="expense-track">
-                  <i style={{ width: `${percent}%` }} />
+                <div className="h-2 overflow-hidden rounded-full bg-surface-3">
+                  <i
+                    className="block h-full rounded-full bg-[var(--k-chart-1)]"
+                    style={{ width: `${percent}%` }}
+                  />
                 </div>
               </div>
             );
           })}
         </div>
       ) : (
-        <p className="expense-muted">No expenses to break down yet.</p>
+        <p className="text-[13px] text-fg-2">No expenses to break down yet.</p>
       )}
     </section>
   );
@@ -223,13 +244,20 @@ function ExpenseDistribution({ title, rows, total }) {
 export function ExpenseSkeleton({ compact = false }) {
   return (
     <div
-      className={`expense-loading ${compact ? "compact" : ""}`}
+      className={
+        compact
+          ? "flex flex-col gap-2.5 p-5"
+          : "grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+      }
       role="status"
       aria-label="Loading expenses"
     >
       <span className="sr-only">Loading expenses</span>
       {Array.from({ length: compact ? 5 : 4 }, (_, i) => (
-        <i key={i} />
+        <i
+          key={i}
+          className={cx(skeleton, "block", compact ? "h-12" : "h-28")}
+        />
       ))}
     </div>
   );

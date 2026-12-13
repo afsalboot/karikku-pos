@@ -2,6 +2,7 @@
 import SettingsAdministration from "@/components/settings/settings-page";
 import { useData } from "@/hooks/useData";
 import { Notice } from "@/components/ui/shared";
+import { alert, btn, cardPad, cx, textBtn } from "@/components/ui/kit";
 export default function SettingsWorkspace() {
   const result = useData("/settings");
   const loyalty = useData("/loyalty/settings");
@@ -53,7 +54,7 @@ function SettingsForm({ initial, initialLoyalty }) {
   }
   function toggle(key, label) {
     return (
-      <label key={key} className="check-line">
+      <label key={key} className="flex items-center gap-3">
         <input
           type="checkbox"
           checked={form[key]}
@@ -77,20 +78,20 @@ function SettingsForm({ initial, initialLoyalty }) {
   return (
     <form onSubmit={submit}>
       <fieldset disabled={pending} className="settings-grid">
-        <section className="panel">
+        <section className={cx(cardPad, "mb-5")}>
           <h2>Business information</h2>
           {field("businessName", "Business name (optional with logo)", "text", {
             maxLength: 100,
           })}
-          <p className="muted">
+          <p className="text-xs leading-relaxed text-fg-3">
             Add a business name or receipt logo. Either one is enough.
           </p>
           {field("address", "Address", "text", { maxLength: 300 })}
-          <div className="field-grid">
+          <div className="grid gap-4 sm:grid-cols-2">
             {field("phone", "Phone", "tel", { maxLength: 30 })}
             {field("email", "Email", "email")}
           </div>
-          <div className="field-grid">
+          <div className="grid gap-4 sm:grid-cols-2">
             {field("gstin", "GSTIN (optional)")}
             <Field label="Currency">
               <select
@@ -118,7 +119,7 @@ function SettingsForm({ initial, initialLoyalty }) {
               />
               <button
                 type="button"
-                className="text-button"
+                className={textBtn}
                 onClick={() => set("logo", "")}
               >
                 Remove logo
@@ -126,9 +127,9 @@ function SettingsForm({ initial, initialLoyalty }) {
             </div>
           )}
         </section>
-        <section className="panel">
+        <section className={cx(cardPad, "mb-5")}>
           <h2>Invoice & printing</h2>
-          <div className="field-grid">
+          <div className="grid gap-4 sm:grid-cols-2">
             {field("invoicePrefix", "Invoice prefix", "text", {
               required: true,
               maxLength: 12,
@@ -150,13 +151,13 @@ function SettingsForm({ initial, initialLoyalty }) {
               <option>58mm</option>
             </select>
           </Field>
-          <p className="muted">
+          <p className="text-xs leading-relaxed text-fg-3">
             Saved receipts retain the business details and prices recorded at
             checkout.
           </p>
           <h2>Payment methods</h2>
           {["Cash", "UPI", "Card"].map((m) => (
-            <label className="check-line" key={m}>
+            <label className="flex items-center gap-3" key={m}>
               <input
                 type="checkbox"
                 checked={form.paymentMethods.includes(m)}
@@ -173,7 +174,7 @@ function SettingsForm({ initial, initialLoyalty }) {
             </label>
           ))}
         </section>
-        <section className="panel">
+        <section className={cx(cardPad, "mb-5")}>
           <h2>Cashier permissions</h2>
           {toggle("allowCashierDiscount", "Allow cashier discounts")}
           {field(
@@ -187,12 +188,12 @@ function SettingsForm({ initial, initialLoyalty }) {
             "allowCashierDayClosing",
             "Allow cashier day opening / closing",
           )}
-          <p className="muted">
+          <p className="text-xs leading-relaxed text-fg-3">
             Users, product management, reports, and sensitive settings remain
             administrator-only.
           </p>
         </section>
-        <section className="panel">
+        <section className={cx(cardPad, "mb-5")}>
           <h2>Tax</h2>
           {toggle("gstEnabled", "Enable GST")}
           {field("taxRate", "GST rate (%)", "number", {
@@ -201,19 +202,19 @@ function SettingsForm({ initial, initialLoyalty }) {
             step: 0.01,
             required: true,
           })}
-          <p className="muted">
+          <p className="text-xs leading-relaxed text-fg-3">
             When enabled, GST is added to the bill after discounts. Prices are
             tax-exclusive.
           </p>
         </section>
       </fieldset>
       {error && (
-        <p className="form-error" role="alert">
+        <p className={alert("danger")} role="alert">
           {error}
         </p>
       )}
       <div className="settings-save">
-        <button className="button primary" disabled={pending}>
+        <button className={btn("primary")} disabled={pending}>
           {pending ? "Saving…" : "Save settings"}
         </button>
       </div>

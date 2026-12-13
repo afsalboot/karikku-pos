@@ -1,4 +1,4 @@
-import { ArrowRight, LoaderCircle, ShieldCheck } from "lucide-react";
+import { ArrowLeft, LoaderCircle, ShieldCheck } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import Modal from "@/components/modal";
 import { api, formatCurrency } from "@/lib/client";
@@ -7,7 +7,7 @@ import { customerSchema } from "@/lib/validation";
 import CustomerPicker from "./customer-picker";
 import { useData } from "@/hooks/useData";
 import LoyaltyPanel from "./loyalty-panel";
-import "./loyalty-panel.css";
+import { alert, btn, cx, modalFooter } from "@/components/ui/kit";
 import { applyLoyaltyPreview, walletLimit, walletInputError } from "@/lib/loyalty-checkout";
 
 export default function PaymentModal({
@@ -53,17 +53,22 @@ export default function PaymentModal({
   const customerValid =
     (checkoutSettings.customerPrompt !== "REQUIRED" && !customer.name.trim() && !customer.phone.trim()) ||
     customerSchema.safeParse(customer).success;
-  return <div className="checkout-modal-layer">
-    <Modal
+  const breakdown = [
+    totals?.discount.amount > 0 && ["Discount", -totals.discount.amount],
+    preview.data?.promotional > 0 && ["Loyalty reward", -preview.data.promotional],
+    preview.data?.wallet > 0 && ["Wallet used", -preview.data.wallet],
+    totals?.tax.enabled && [`GST (${totals.tax.rate}%)`, checkoutTotals.tax.amount],
+  ].filter(Boolean);
+  const showCustomer = checkoutSettings.customerPrompt !== "NEVER";
+  return <Modal
       closable={!pending}
-      title="Checkout"
-      description="Review this sale and collect payment."
+      title="Payment"
       onClose={onClose}
+      className="bg-bg md:w-[min(880px,calc(100%-32px))]"
     >
-      <div className={loyaltyEnabled ? "checkout-with-loyalty" : "checkout-single"}>
       <form
         id={formId}
-        className="checkout-form"
+        className="checkout-layout checkout-form grid min-w-0 gap-4 p-4 sm:p-5 md:grid-cols-[300px_minmax(0,1fr)] md:items-start md:gap-5"
         onSubmit={async (event) => {
           event.preventDefault();
           if (!draft.payload || !customerValid || pending || loyaltyBlocked || submitLock.current || !cart.items.length || !checkoutTotals) return;
@@ -72,85 +77,60 @@ export default function PaymentModal({
           finally { submitLock.current = false; }
         }}
       >
-        <fieldset disabled={pending} className="modal-body checkout-body">
-          <div className="rounded-xl border border-[#e3e8e0] bg-[#f5f8f0] p-5 text-center">
-            <p className="text-xs text-[#6a756c]">
-              Amount to collect · {count} {count === 1 ? "item" : "items"}
-            </p>
-            <strong className="mt-2 block text-3xl text-[#245b3a]">
+        <fieldset disabled={pending} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0 max-md:contents">
+          <section className="order-1 rounded-card bg-rail px-[18px] py-4 text-white in-data-[theme=dark]:bg-surface-2" aria-label="Amount due">
+            <p className="text-[13px] text-rail-muted">Amount due</p>
+            <strong key={checkoutTotals?.total} className="block font-display text-[40px] font-bold leading-tight tabular-nums animate-fade-in">
               {formatCurrency(checkoutTotals?.total)}
             </strong>
-          </div>
-          <div className="max-h-36 space-y-2 overflow-y-auto text-sm">
-            {cart.items.map((item) => (
-              <div className="flex justify-between gap-4" key={item.key}>
-                <span>
-                  {item.name} × {item.quantity}
-                  {item.variantName && (
-                    <small className="block text-[#6a756c]">
-                      {item.variantName}
-                    </small>
-                  )}
-                  {item.addonNames.length > 0 && (
-                    <small className="block text-[#6a756c]">
-                      + {item.addonNames.join(", ")}
-                    </small>
-                  )}
-                </span>
-                <strong className="shrink-0">
-                  {formatCurrency(item.unitTotal * item.quantity)}
-                </strong>
-              </div>
-            ))}
-          </div>
-          <div className="space-y-2 border-t border-[#e3e8e0] pt-3 text-xs text-[#6a756c]">
-            <div className="flex justify-between">
-              <span>Subtotal</span>
-              <span>{formatCurrency(cart.calculateSubtotal())}</span>
+            <p className="text-[12px] text-rail-muted">
+              {count} {count === 1 ? "item" : "items"} · Subtotal {formatCurrency(cart.calculateSubtotal())}
+            </p>
+            {breakdown.length > 0 && (
+              <dl className="mt-3 space-y-1 border-t border-white/10 pt-2.5 text-[13px] text-rail-muted">
+                {breakdown.map(([name, value]) => (
+                  <div key={name} className="flex justify-between gap-3">
+                    <dt>{name}</dt>
+                    <dd className="tabular-nums text-white">{value < 0 ? `−${formatCurrency(-value)}` : formatCurrency(value)}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </section>
+          {showCustomer && (
+            <div ref={customerPicker} className="order-3 rounded-card border border-line bg-surface p-3.5">
+              <CustomerPicker customer={customer} setCustomer={changeCustomer} required={checkoutSettings.customerPrompt === "REQUIRED"} />
             </div>
-            {totals?.discount.amount > 0 && (
-              <div className="flex justify-between">
-                <span>Discount</span>
-                <span>−{formatCurrency(totals.discount.amount)}</span>
-              </div>
-            )}
-            {preview.data?.promotional > 0 && <div className="flex justify-between text-[#245b3a]"><span>Loyalty reward</span><span>−{formatCurrency(preview.data.promotional)}</span></div>}
-            {preview.data?.wallet > 0 && <div className="flex justify-between text-[#245b3a]"><span>Wallet used</span><span>−{formatCurrency(preview.data.wallet)}</span></div>}
-            {totals?.tax.enabled && (
-              <div className="flex justify-between">
-                <span>GST ({totals.tax.rate}%)</span>
-                <span>{formatCurrency(checkoutTotals.tax.amount)}</span>
-              </div>
-            )}
-          </div>
-          {checkoutSettings.customerPrompt !== "NEVER" && <div ref={customerPicker}><CustomerPicker customer={customer} setCustomer={changeCustomer} required={checkoutSettings.customerPrompt === "REQUIRED"} /></div>}
+          )}
+          {loyaltyEnabled && <div className="order-4 min-w-0"><LoyaltyPanel key={customer.customerId || "walk-in"} customer={customer} member={member} configResult={configResult} selection={selection} setLoyalty={setLoyalty} preview={preview} maximum={maximum} walletError={walletError} totals={totals} checkoutTotals={checkoutTotals} subtotal={subtotal} pending={pending} clearLoyalty={clearLoyalty} onSelectCustomer={showCustomer ? focusCustomer : null} /></div>}
+        </fieldset>
+        <fieldset disabled={pending} className="order-2 m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
           <CheckoutPayment draft={draft} total={checkoutTotals?.total || 0} />
-          <p className="flex items-center gap-2 text-xs text-[#6a756c]">
-            <ShieldCheck size={16} />
+          <p className="flex items-center gap-2 text-[12px] text-fg-2">
+            <ShieldCheck size={16} aria-hidden="true" />
             Confirm payment has been received before completing the sale.
           </p>
           {error && (
-            <p className="text-sm text-red-800" role="alert">
+            <p className={cx(alert("danger"), "animate-shake")} role="alert">
               {error}
             </p>
           )}
         </fieldset>
       </form>
-      {loyaltyEnabled && <LoyaltyPanel key={customer.customerId || "walk-in"} customer={customer} member={member} configResult={configResult} selection={selection} setLoyalty={setLoyalty} preview={preview} maximum={maximum} walletError={walletError} totals={totals} checkoutTotals={checkoutTotals} subtotal={subtotal} pending={pending} clearLoyalty={clearLoyalty} onSelectCustomer={checkoutSettings.customerPrompt !== "NEVER" ? focusCustomer : null} />}
-      </div>
-        <footer className="modal-footer checkout-submit-footer">
+        <footer className={cx(modalFooter, "flex-nowrap")}>
           <button
             type="button"
-            className="button secondary"
+            className={cx(btn("secondary"), "min-h-13")}
             disabled={pending}
             onClick={onClose}
           >
+            <ArrowLeft size={18} aria-hidden="true" />
             Back to cart
           </button>
           <button
             type="submit"
             form={formId}
-            className="button primary"
+            className={cx(btn("primary", "lg"), "min-w-0 flex-1 shadow-cart disabled:shadow-none md:flex-none md:px-6.5")}
             disabled={
               pending ||
               !cart.items.length ||
@@ -170,14 +150,12 @@ export default function PaymentModal({
               </>
             ) : (
               <>
-                Complete Sale · {formatCurrency(checkoutTotals?.total)}
-                <ArrowRight size={17} />
+                Complete sale · {formatCurrency(checkoutTotals?.total)}
               </>
             )}
           </button>
         </footer>
-    </Modal>
-  </div>;
+    </Modal>;
 }
 
 function useLoyaltyPreview({ customerId, subtotalAfterDiscount, loyalty, enabled }) {

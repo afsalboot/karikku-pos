@@ -1,72 +1,108 @@
 "use client";
+// App frame (DESIGN.md 6). Tablet and desktop: a 96px rail and a white top
+// bar whose profile menu holds Your account, Settings, Day closing, theme and
+// Log out. Phone (< 768px): no rail or top bar; a bottom bar (Home, Sales,
+// New sale, Products, More) and a More panel for everything else.
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { MotionConfig, motion } from "framer-motion";
 import {
-  LayoutDashboard,
-  ShoppingBasket,
-  ReceiptText,
-  Package,
-  WalletCards,
-  PanelLeftClose,
-  PanelLeftOpen,
-  ChartNoAxesCombined,
   CalendarCheck,
+  ChartNoAxesCombined,
   ChevronDown,
-  Users,
+  ChevronRight,
   ContactRound,
-  Settings,
+  House,
+  LayoutDashboard,
   LogOut,
-  Menu,
-  X,
+  Moon,
+  MoreHorizontal,
+  Package,
+  Plus,
+  ReceiptText,
+  Settings,
+  Sun,
+  UserRound,
+  WalletCards,
 } from "lucide-react";
-import { Toaster, toast } from "sonner";
+import { toast } from "sonner";
 import { api } from "@/lib/client";
 import NetworkStatus from "@/components/offline/network-status";
+import ThemeToggle, { setTheme, useTheme } from "@/components/ui/theme-toggle";
+import Toasts from "@/components/ui/toasts";
+import { cx, iconBtn, overline } from "@/components/ui/kit";
+
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
-const navigation = [
-  {
-    label: "Workspace",
-    items: [
-      ["Dashboard", "/dashboard", LayoutDashboard],
-      ["Sales", "/sales", ReceiptText],
-      ["Products", "/products", Package],
-      ["Customers", "/customers", ContactRound],
-    ],
-  },
-  {
-    label: "Finance",
-    items: [
-      ["Expenses", "/expenses", WalletCards],
-      ["Reports", "/reports", ChartNoAxesCombined],
-    ],
-  },
-  {
-    label: "Management",
-    items: [
-      ["Users", "/users", Users],
-      ["Settings", "/settings", Settings],
-    ],
-  },
+
+// Rail order: Dashboard, Sales, Products, Customers, a gap, Expenses, Reports.
+const railGroups = [
+  [
+    ["Dashboard", "/dashboard", LayoutDashboard],
+    ["Sales", "/sales", ReceiptText],
+    ["Products", "/products", Package],
+    ["Customers", "/customers", ContactRound],
+  ],
+  [
+    ["Expenses", "/expenses", WalletCards],
+    ["Reports", "/reports", ChartNoAxesCombined],
+  ],
 ];
-const links = [
-  ["New Sale", "/pos", ShoppingBasket],
-  ["Day Closing", "/day-closing", CalendarCheck],
-  ...navigation.flatMap((group) => group.items),
+// Phone "More": the screens without a bottom-bar tab, then the account group.
+const moreLinks = [
+  ["Customers", "/customers", ContactRound, "Buyers and their history"],
+  ["Expenses", "/expenses", WalletCards, "Money going out"],
+  ["Reports", "/reports", ChartNoAxesCombined, "Sales, expenses and profit"],
+  ["Day closing", "/day-closing", CalendarCheck, "Open and close the counter"],
+];
+const accountLinks = [
+  ["Your account", "/account", UserRound, "Name and password"],
+  ["Settings", "/settings", Settings, "Billing, payments, rewards, users and roles"],
+];
+// Profile menu (tablet and desktop): Your account, Settings, Day closing.
+const profileLinks = [
+  accountLinks[0],
+  ["Settings", "/settings", Settings, "Billing, payments, rewards, users"],
+  moreLinks[3],
+];
+// Breadcrumb titles.
+const titles = [
+  ["New sale", "/pos"],
+  ["Day closing", "/day-closing"],
+  ["Users and roles", "/users"],
+  ["Your account", "/account"],
+  ["Settings", "/settings"],
+  ...railGroups.flat(),
 ];
 const isActive = (pathname, href) =>
   pathname === href || pathname.startsWith(`${href}/`);
+
+const subscribeOnline = (onChange) => {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+};
+const useOnline = () =>
+  useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
+
 export default function AppShell({ user, settings, children }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const theme = useTheme();
   const [pending, setPending] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const sidebarRef = useRef(null);
-  const triggerRef = useRef(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreAt, setMoreAt] = useState(pathname);
   const profileRef = useRef(null);
+  // Any navigation closes the More panel.
+  if (moreAt !== pathname) {
+    setMoreAt(pathname);
+    setMoreOpen(false);
+  }
   useEffect(() => {
     function dismiss(event) {
       const profile = profileRef.current;
@@ -88,50 +124,14 @@ export default function AppShell({ user, settings, children }) {
       document.removeEventListener("keydown", dismiss);
     };
   }, []);
-  useEffect(() => {
-    if (!open) return;
-    const sidebar = sidebarRef.current;
-    const trigger = triggerRef.current;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    sidebar.querySelector("a, button")?.focus();
-    function keydown(event) {
-      if (event.key === "Escape") setOpen(false);
-      if (event.key !== "Tab") return;
-      const controls = [
-        ...sidebar.querySelectorAll("a, button:not(:disabled)"),
-      ].filter((element) => element.getClientRects().length);
-      const first = controls[0],
-        last = controls.at(-1);
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    }
-    const media = window.matchMedia("(min-width: 768px)");
-    const closeOnDesktop = () => {
-      if (media.matches) setOpen(false);
-    };
-    document.addEventListener("keydown", keydown);
-    media.addEventListener("change", closeOnDesktop);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", keydown);
-      media.removeEventListener("change", closeOnDesktop);
-      trigger?.focus();
-    };
-  }, [open]);
   const permitted = ([, path]) =>
     user.role === "ADMIN" ||
-    ["/pos", "/sales"].includes(path) ||
+    ["/pos", "/sales", "/account"].includes(path) ||
     (path === "/expenses" && settings.allowCashierExpenses) ||
     (path === "/day-closing" && settings.allowCashierDayClosing);
-  const groups = navigation
-    .map((group) => ({ ...group, items: group.items.filter(permitted) }))
-    .filter((group) => group.items.length);
+  const groups = railGroups
+    .map((items) => items.filter(permitted))
+    .filter((items) => items.length);
   async function logout() {
     setPending(true);
     try {
@@ -144,157 +144,345 @@ export default function AppShell({ user, settings, children }) {
     }
   }
   const title =
-    links.find(([, path]) => isActive(pathname, path))?.[0] || "Karikku POS";
+    titles.find(([, path]) => isActive(pathname, path))?.[0] || "Karikku POS";
+  const role = user.role === "ADMIN" ? "Admin" : "Cashier";
+  const initial = user.name.slice(0, 1).toUpperCase();
+  const closeProfile = () => {
+    if (profileRef.current) profileRef.current.open = false;
+  };
   return (
     <AuthContext.Provider value={{ user, settings }}>
-      <Toaster richColors position="top-right" />
-      <div className={`pos-app ${expanded ? "sidebar-expanded" : ""}`}>
-        <aside
-          id="shop-navigation"
-          ref={sidebarRef}
-          aria-label="Shop navigation"
-          role={open ? "dialog" : undefined}
-          aria-modal={open ? true : undefined}
-          className={`sidebar ${open ? "sidebar-open" : ""}`}
-        >
-          <Link
-            className="brand brand-with-logo"
-            href={user.role === "ADMIN" ? "/dashboard" : "/pos"}
-            onClick={() => setOpen(false)}
+      <MotionConfig reducedMotion="user">
+        <Toasts theme={theme} />
+        <div className="pos-app group/app flex min-h-dvh bg-bg">
+          <aside
+            id="shop-navigation"
+            aria-label="Shop navigation"
+            className="sidebar fixed inset-y-0 left-0 z-40 hidden w-24 flex-col items-center overflow-y-auto overscroll-contain bg-rail pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pt-[calc(18px+env(safe-area-inset-top))] text-rail-fg [scrollbar-width:none] md:flex"
           >
-            <Image
-              src="/logo.png"
-              alt="Karikku Juice Shop"
-              width={108}
-              height={108}
-              className="app-brand-logo"
-              priority
-            />
-          </Link>
-          <button
-            className="icon-button close-nav"
-            aria-label="Close navigation"
-            onClick={() => setOpen(false)}
-          >
-            <X />
-          </button>
-          <Link
-            href="/pos"
-            className="new-sale-action"
-            aria-label="New Sale"
-            title="New Sale"
-            aria-current={isActive(pathname, "/pos") ? "page" : undefined}
-            onClick={() => setOpen(false)}
-          >
-            <ShoppingBasket size={20} aria-hidden="true" />
-            <span className="nav-label">New Sale</span>
-          </Link>
-          <nav aria-label="Main navigation">
-            {groups.map((group) => (
-              <div className="nav-group" key={group.label}>
-                <h2 className="nav-group-heading">{group.label}</h2>
-                {group.items.map(([label, href, Icon]) => (
-                  <Link
-                    key={href}
-                    href={href}
-                    className={isActive(pathname, href) ? "selected" : ""}
-                    aria-current={isActive(pathname, href) ? "page" : undefined}
-                    aria-label={label}
-                    title={label}
-                    onClick={() => setOpen(false)}
-                  >
-                    <Icon size={19} aria-hidden="true" />
-                    <span className="nav-label">{label}</span>
-                  </Link>
-                ))}
-              </div>
-            ))}
-          </nav>
-        </aside>
-        {open && (
-          <button
-            className="nav-scrim"
-            aria-label="Close navigation"
-            onClick={() => setOpen(false)}
-          />
-        )}
-        <div className="app-content" inert={open ? true : undefined}>
-          <header className="app-header">
-            <button
-              className="icon-button mobile-nav"
-              ref={triggerRef}
-              aria-label="Open navigation"
-              aria-expanded={open}
-              aria-controls="shop-navigation"
-              onClick={() => setOpen(true)}
+            <Link
+              className="shrink-0 rounded-full"
+              href={user.role === "ADMIN" ? "/dashboard" : "/pos"}
+              aria-label="Karikku home"
             >
-              <Menu />
-            </button>
-            <button
-              className="icon-button tablet-nav"
-              aria-label={
-                expanded ? "Collapse navigation" : "Expand navigation"
-              }
-              aria-expanded={expanded}
-              aria-controls="shop-navigation"
-              onClick={() => setExpanded((value) => !value)}
+              <Image
+                src="/logo.png"
+                alt="Karikku Juice Shop"
+                width={96}
+                height={96}
+                className="size-12 rounded-full bg-rail-2 object-contain"
+                priority
+              />
+            </Link>
+            <Link
+              href="/pos"
+              className="mb-2.5 mt-3 flex h-[68px] w-18 flex-col items-center justify-center gap-1 rounded-2xl bg-accent px-1 text-[11px] font-bold leading-none text-on-accent transition hover:text-on-accent hover:brightness-105 focus-visible:outline-white aria-[current=page]:ring-[3px] aria-[current=page]:ring-accent/35"
+              aria-label="New Sale"
+              title="New sale"
+              aria-current={isActive(pathname, "/pos") ? "page" : undefined}
             >
-              {expanded ? (
-                <PanelLeftClose size={20} />
-              ) : (
-                <PanelLeftOpen size={20} />
-              )}
-            </button>
-            <strong>{pathname === "/pos" ? "Point of Sale" : title}</strong>
-            <details
-              className="profile-dropdown"
-              ref={profileRef}
-              key={pathname}
-            >
-              <summary className="current-user" aria-label="Profile options">
-                <span>
-                  {user.name}
-                  <small>
-                    {user.role === "ADMIN" ? "Administrator" : "Cashier"}
-                  </small>
-                </span>
-                <span className="avatar">{user.name.slice(0, 1)}</span>
-                <ChevronDown size={14} aria-hidden="true" />
-              </summary>
-              <div className="profile-options">
-                <div className="profile-identity">
-                  <strong>{user.name}</strong>
-                  <small>
-                    {user.role === "ADMIN" ? "Administrator" : "Cashier"}
-                  </small>
+              <Plus size={26} strokeWidth={2.4} aria-hidden="true" />
+              <span>New sale</span>
+            </Link>
+            <nav aria-label="Main navigation" className="flex flex-col items-center">
+              {groups.map((items, index) => (
+                <div className={cx("grid gap-1.5", index && "mt-3.5")} key={items[0][1]}>
+                  {items.map(([label, href, Icon]) => {
+                    const current = isActive(pathname, href);
+                    return (
+                      <Link
+                        key={href}
+                        href={href}
+                        className={cx(
+                          "group/link relative flex min-h-15 w-18 flex-col items-center justify-center gap-[5px] rounded-[14px] px-0.5 text-[11px] font-medium leading-none transition-colors focus-visible:outline-accent",
+                          current
+                            ? "selected text-rail-active-fg hover:text-rail-active-fg"
+                            : "text-rail-fg hover:bg-white/6 hover:text-white",
+                        )}
+                        aria-current={current ? "page" : undefined}
+                        aria-label={label}
+                        title={label}
+                      >
+                        {current && (
+                          <motion.span
+                            layoutId="rail-active"
+                            className="absolute inset-0 rounded-[14px] bg-rail-active"
+                            transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <Icon
+                          size={20}
+                          strokeWidth={current ? 2.2 : 1.8}
+                          aria-hidden="true"
+                          className="relative shrink-0"
+                        />
+                        <span className="relative max-w-full truncate">{label}</span>
+                      </Link>
+                    );
+                  })}
                 </div>
-                <Link href="/account">Your account</Link>
-                <Link href="/help">Help and setup</Link>
-                <Link href="/cookies">Cookies and browser storage</Link>
-                {permitted(["Day Closing", "/day-closing"]) && (
-                  <Link
-                    href="/day-closing"
-                    aria-current={
-                      isActive(pathname, "/day-closing") ? "page" : undefined
-                    }
-                    onClick={() => {
-                      profileRef.current.open = false;
-                    }}
+              ))}
+            </nav>
+          </aside>
+          <div
+            className="app-content min-w-0 flex-1 md:ml-[calc(6rem+env(safe-area-inset-left))]"
+          >
+            <header className="app-header sticky top-0 z-20 flex h-[calc(4rem+env(safe-area-inset-top))] items-center gap-4 border-b border-line bg-surface px-7 pt-[env(safe-area-inset-top)] max-md:pointer-events-none max-md:h-0 max-md:overflow-hidden max-md:border-0 max-md:p-0">
+              <span className="min-w-0 truncate text-[14px] text-fg-2 max-md:sr-only">
+                Karikku <span className="text-fg-4" aria-hidden="true">/</span>{" "}
+                <strong className="font-semibold text-fg">{title}</strong>
+              </span>
+              <div className="ml-auto flex items-center gap-2 max-md:[&>:not(.contents)]:hidden">
+                <NetworkStatus />
+                <ThemeToggle className="border border-line bg-surface text-fg" />
+                <details
+                  className="relative shrink-0"
+                  ref={profileRef}
+                  key={pathname}
+                >
+                  <summary
+                    className="flex min-h-11 min-w-11 list-none items-center gap-2.5 rounded-control py-1 pl-1 pr-2 text-[13px] transition-colors hover:bg-surface-3"
+                    aria-label="Profile options"
                   >
-                    <CalendarCheck size={18} aria-hidden="true" /> Day Closing
-                  </Link>
-                )}
-                <button type="button" disabled={pending} onClick={logout}>
-                  <LogOut size={18} aria-hidden="true" />{" "}
-                  {pending ? "Signing out…" : "Logout"}
-                </button>
+                    <span className="grid size-9 place-items-center rounded-full bg-brand text-[14px] font-semibold text-on-brand">
+                      {initial}
+                    </span>
+                    <span className="leading-tight">
+                      <span className="font-semibold">{user.name}</span>
+                      <small className="block text-[12px] text-fg-2">{role}</small>
+                    </span>
+                    <ChevronDown size={16} aria-hidden="true" className="text-fg-2 transition-transform [details[open]_&]:rotate-180" />
+                  </summary>
+                  <div className="absolute right-0 top-[calc(100%+8px)] z-40 w-[300px] rounded-[18px] border border-line bg-surface p-2 shadow-pop animate-fade-in">
+                    <div className="flex items-center gap-3 px-3 pb-3 pt-2.5">
+                      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand font-semibold text-on-brand">
+                        {initial}
+                      </span>
+                      <div className="min-w-0 break-words">
+                        <div className="text-[15px] font-bold">{user.name}</div>
+                        <div className="text-[13px] text-fg-2">@{user.username} · {role}</div>
+                      </div>
+                    </div>
+                    {profileLinks
+                      .filter(permitted)
+                      .map(([label, href, Icon, hint]) => (
+                        <Link
+                          key={href}
+                          href={href}
+                          aria-label={label}
+                          aria-current={isActive(pathname, href) ? "page" : undefined}
+                          className="flex min-h-12 items-center gap-3 rounded-control px-3 py-1 text-fg hover:bg-surface-2 hover:text-fg aria-[current=page]:bg-brand-soft"
+                          onClick={closeProfile}
+                        >
+                          <Icon size={18} aria-hidden="true" className="shrink-0 text-fg-2" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[14px] font-semibold">{label}</span>
+                            <span className="block text-[12px] text-fg-2">{hint}</span>
+                          </span>
+                        </Link>
+                      ))}
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={theme === "dark"}
+                      className="flex min-h-12 w-full items-center gap-3 rounded-control px-3 py-1 text-left text-fg hover:bg-surface-2"
+                      onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+                    >
+                      <Moon size={18} aria-hidden="true" className="shrink-0 text-fg-2" />
+                      <span className="flex-1 text-[14px] font-semibold">Dark theme</span>
+                      <span className="flex h-[26px] w-11 shrink-0 rounded-full bg-line-strong p-[3px] transition-colors duration-[120ms] [[aria-checked=true]>&]:bg-brand">
+                        <span className="size-5 rounded-full bg-white shadow-xs transition-transform duration-150 ease-spring [[aria-checked=true]>span>&]:translate-x-[18px]" />
+                      </span>
+                    </button>
+                    <div className="mx-1 my-1 h-px bg-line-soft" />
+                    <button
+                      type="button"
+                      className="flex min-h-12 w-full items-center gap-3 rounded-control px-3 py-1 text-left text-[14px] font-semibold text-danger-ink hover:bg-danger-soft disabled:cursor-wait"
+                      disabled={pending}
+                      onClick={logout}
+                    >
+                      <LogOut size={18} aria-hidden="true" className="shrink-0" />
+                      {pending ? "Signing out…" : "Log out"}
+                    </button>
+                  </div>
+                </details>
               </div>
-            </details>
-          </header>
-          <NetworkStatus />
-          <div className="app-page">{children}</div>
+            </header>
+            <div className="app-page lg:has-[.pos-workspace]:max-w-none lg:has-[.pos-workspace]:pr-[calc(var(--gutter)+386px)]" inert={moreOpen ? true : undefined}>{children}</div>
+          </div>
+          {moreOpen && (
+            <MorePanel
+              user={user}
+              role={role}
+              initial={initial}
+              theme={theme}
+              permitted={permitted}
+              pathname={pathname}
+              pending={pending}
+              onLogout={logout}
+              onClose={() => setMoreOpen(false)}
+            />
+          )}
+          <BottomBar
+            pathname={pathname}
+            permitted={permitted}
+            moreOpen={moreOpen}
+            onMore={() => setMoreOpen((open) => !open)}
+          />
         </div>
-      </div>
+      </MotionConfig>
     </AuthContext.Provider>
+  );
+}
+
+// Phone bottom bar, 76px: Home, Sales, New sale (raised mango), Products, More.
+function BottomBar({ pathname, permitted, moreOpen, onMore }) {
+  const tabs = [
+    ["Home", "/dashboard", House],
+    ["Sales", "/sales", ReceiptText],
+    ["New sale", "/pos", Plus],
+    ["Products", "/products", Package],
+  ].filter(permitted);
+  const inMore = [...moreLinks, ...accountLinks, ["", "/users"]].some(([, href]) =>
+    isActive(pathname, href),
+  );
+  const tab =
+    "flex min-h-14 flex-1 flex-col items-center justify-center gap-[3px] rounded-control text-[11px] font-medium leading-none text-fg-2 transition-colors hover:text-fg aria-[current=page]:font-bold aria-[current=page]:text-brand-fg aria-expanded:font-bold aria-expanded:text-brand-fg";
+  return (
+    <nav
+      aria-label="Bottom navigation"
+      className="bottom-bar fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-surface px-1.5 pb-[env(safe-area-inset-bottom)] pt-1.5 md:hidden"
+    >
+      {tabs.map(([label, href, Icon]) => {
+        const current = isActive(pathname, href) && !moreOpen;
+        if (href === "/pos")
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={current ? "page" : undefined}
+              className="flex flex-1 flex-col items-center gap-0.5 text-[11px] font-bold leading-tight text-fg hover:text-fg"
+            >
+              <span className="grid size-14 place-items-center rounded-[18px] bg-accent text-on-accent shadow-mango transition-transform active:scale-[.97]">
+                <Plus size={26} strokeWidth={2.4} aria-hidden="true" />
+              </span>
+              {label}
+            </Link>
+          );
+        return (
+          <Link
+            key={href}
+            href={href}
+            className={tab}
+            aria-current={current ? "page" : undefined}
+          >
+            <Icon size={22} strokeWidth={current ? 2.2 : 1.8} aria-hidden="true" />
+            {label}
+          </Link>
+        );
+      })}
+      <button
+        type="button"
+        className={cx(tab, inMore && !moreOpen && "font-bold text-brand-fg")}
+        aria-expanded={moreOpen}
+        aria-controls="more-panel"
+        onClick={onMore}
+      >
+        <MoreHorizontal size={22} strokeWidth={moreOpen ? 2.2 : 1.8} aria-hidden="true" />
+        More
+      </button>
+    </nav>
+  );
+}
+
+function MorePanel({ user, role, initial, theme, permitted, pathname, pending, onLogout, onClose }) {
+  const online = useOnline();
+  const panel = useRef(null);
+  useEffect(() => {
+    const element = panel.current;
+    const trigger = document.activeElement;
+    element?.querySelector("a, button")?.focus();
+    const keydown = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    const media = window.matchMedia("(min-width: 768px)");
+    const wide = () => media.matches && onClose();
+    document.addEventListener("keydown", keydown);
+    media.addEventListener("change", wide);
+    return () => {
+      document.removeEventListener("keydown", keydown);
+      media.removeEventListener("change", wide);
+      if (trigger instanceof HTMLElement) trigger.focus();
+    };
+  }, [onClose]);
+  const row =
+    "flex min-h-16 items-center gap-3.5 px-4 text-fg hover:bg-surface-2 hover:text-fg aria-[current=page]:bg-brand-soft [&+&]:border-t [&+&]:border-line-soft";
+  const group = (links, tile) =>
+    links.filter(permitted).map(([label, href, Icon, hint]) => (
+      <Link
+        key={href}
+        href={href}
+        className={row}
+        aria-current={isActive(pathname, href) ? "page" : undefined}
+      >
+        <span className={cx("grid size-10 shrink-0 place-items-center rounded-control", tile)}>
+          <Icon size={20} aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold">{label}</span>
+          <span className="block text-[13px] text-fg-2">{hint}</span>
+        </span>
+        <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-fg-2" />
+      </Link>
+    ));
+  const main = group(moreLinks, "bg-brand-soft text-brand-fg");
+  return (
+    <div
+      id="more-panel"
+      ref={panel}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="more-title"
+      className="fixed inset-x-0 top-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-30 overflow-y-auto overscroll-contain bg-bg px-4 pb-6 pt-[calc(14px+env(safe-area-inset-top))] animate-fade-in md:hidden"
+    >
+      <h1 id="more-title" className="pb-2.5 font-display text-[24px] font-semibold">More</h1>
+      <div className="flex flex-col gap-3.5">
+        <div className="flex items-center gap-3 rounded-card border border-line bg-surface p-3.5">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand font-semibold text-on-brand">
+            {initial}
+          </span>
+          <div className="min-w-0 flex-1 break-words">
+            <div className="text-[15px] font-semibold">{user.name}</div>
+            <div className="text-[13px] text-fg-2">
+              {role} · {online ? "Online" : "Offline"}
+            </div>
+          </div>
+          <button
+            type="button"
+            className={cx(iconBtn, "border border-line bg-surface text-fg")}
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          >
+            {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+          </button>
+        </div>
+        {main.length > 0 && (
+          <div className="overflow-hidden rounded-card border border-line bg-surface">{main}</div>
+        )}
+        <div className={cx(overline, "px-1 pt-1")}>Account</div>
+        <div className="overflow-hidden rounded-card border border-line bg-surface">
+          {group(accountLinks, "bg-surface-3 text-fg")}
+        </div>
+        <button
+          type="button"
+          className="min-h-12 rounded-control border border-line bg-surface text-[15px] font-semibold text-danger-ink hover:bg-danger-soft disabled:cursor-wait"
+          disabled={pending}
+          onClick={onLogout}
+        >
+          {pending ? "Signing out…" : "Log out"}
+        </button>
+      </div>
+    </div>
   );
 }

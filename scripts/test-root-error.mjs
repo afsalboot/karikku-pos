@@ -15,7 +15,7 @@ async function copy(path) {
   await cp(join(root, path), join(fixture, path));
 }
 try {
-  for (const path of ["package.json", "jsconfig.json", "postcss.config.mjs", "src/app/layout.js", "src/app/global-error.js", "src/app/globals.css", "src/app/production-states.css", "src/components/ui/page-state.jsx"]) await copy(path);
+  for (const path of ["package.json", "jsconfig.json", "postcss.config.mjs", "src/app/layout.js", "src/app/global-error.js", "src/app/globals.css", "src/components/ui/page-state.jsx", "src/components/ui/kit.js", "src/lib/theme.js", "src/components/native/native-bridge.jsx"]) await copy(path);
   try { await symlink(join(root, "node_modules"), join(fixture, "node_modules"), "junction"); }
   catch (error) { if (error.code !== "EEXIST") throw error; }
   assert.equal(await realpath(join(fixture, "node_modules")), await realpath(join(root, "node_modules")));

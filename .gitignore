@@ -47,3 +47,9 @@ debug.log
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Capacitor: written by `npm run app:sync`
+capacitor/www/server.js
+
+# tablet emulator login profile
+/.emulator-profile/

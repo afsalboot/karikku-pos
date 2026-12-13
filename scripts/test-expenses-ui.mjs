@@ -80,20 +80,20 @@ try {
     page.getByRole("heading", { name: "No expenses recorded" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "This Month", exact: true }),
+    page.getByRole("button", { name: "This month", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await page
-    .getByRole("button", { name: "Add First Expense", exact: true })
+    .getByRole("button", { name: "Add first expense", exact: true })
     .click();
-  await page.getByRole("button", { name: "Save Expense", exact: true }).click();
+  await page.getByRole("button", { name: "Save expense", exact: true }).click();
   await expect(page.getByText("Amount must be greater than 0.")).toBeVisible();
   await page.locator('[name="amount"]').fill("1250");
-  await page.locator('[name="categoryId"]').selectOption(category._id);
+  await page.getByRole("button", { name: "Purchase", exact: true }).click();
   await page
     .locator('input[name="description"]')
     .fill("Fruit supplier delivery");
   await page.getByRole("button", { name: "Cash", exact: true }).click();
-  await page.getByRole("button", { name: "Save Expense", exact: true }).click();
+  await page.getByRole("button", { name: "Save expense", exact: true }).click();
   await expect(page.getByText("Expense added successfully.")).toBeVisible();
   for (let i = 0; i < 11; i++)
     await call("/expenses", {
@@ -119,40 +119,40 @@ try {
     fullPage: true,
   });
   await page
-    .getByLabel("Search description, category, amount or user")
+    .getByLabel("Search expenses")
     .fill("1250");
   await expect(page.locator(".expense-table tbody tr")).toHaveCount(1);
   await page
     .getByRole("button", { name: "Open actions for Fruit supplier delivery" })
     .click();
-  await page.getByRole("menuitem", { name: "View Details" }).click();
+  await page.getByRole("menuitem", { name: "View details" }).click();
   await expect(page.getByRole("dialog")).toContainText(
     "Fruit supplier delivery",
   );
-  await page.getByRole("button", { name: "Edit Expense", exact: true }).click();
+  await page.getByRole("button", { name: "Edit expense", exact: true }).click();
   await page.locator('[name="amount"]').fill("1300");
   await page
-    .getByRole("button", { name: "Update Expense", exact: true })
+    .getByRole("button", { name: "Save changes", exact: true })
     .click();
   await expect(page.getByText("Expense updated successfully.")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "No matching expenses" }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Clear Filters", exact: true })
+    .getByRole("button", { name: "Clear filters", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Open actions for Fruit supplier delivery" })
     .click();
-  await page.getByRole("menuitem", { name: "Delete Expense" }).click();
-  await expect(page.getByRole("dialog")).toContainText("1,300.00");
+  await page.getByRole("menuitem", { name: "Delete expense" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("1,300.00");
   await page
-    .getByRole("button", { name: "Delete Expense", exact: true })
+    .getByRole("button", { name: "Delete expense", exact: true })
     .click();
   await expect(page.getByText("Expense deleted successfully.")).toBeVisible();
   await page.getByRole("button", { name: "Custom", exact: true }).click();
-  await page.getByLabel("From Date", { exact: true }).fill(businessDate());
-  await page.getByLabel("To Date", { exact: true }).fill(businessDate());
+  await page.getByLabel("From date", { exact: true }).fill(businessDate());
+  await page.getByLabel("To date", { exact: true }).fill(businessDate());
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.locator(".expense-table tbody tr")).toHaveCount(11);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -162,7 +162,7 @@ try {
     .getByRole("dialog")
     .getByLabel("Expense payment")
     .selectOption("Card");
-  await page.getByRole("button", { name: "Show Expenses" }).click();
+  await page.getByRole("button", { name: "Show expenses" }).click();
   await expect(page.locator(".expense-mobile-card")).toHaveCount(5);
   await page.screenshot({
     path: "test-results/expenses-mobile.png",

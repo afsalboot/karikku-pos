@@ -91,7 +91,7 @@ try {
     },
   ]);
   await start(3117, uri);
-  for (const path of ["/login", "/help", "/cookies", "/offline.html"]) {
+  for (const path of ["/login", "/offline.html"]) {
     const response = await fetch(base + path);
     check(response.status === 200, `${path} is public and available`);
   }
@@ -149,40 +149,21 @@ try {
   await expect(
     page.getByText("Audit Admin", { exact: true }).last(),
   ).toBeVisible();
-  await page.getByLabel("Profile options").click();
-  await page.getByRole("link", { name: "Help and setup" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Help with your workspace" }),
-  ).toBeVisible();
   await page.screenshot({
-    path: "test-results/production-pages/help-desktop.png",
+    path: "test-results/production-pages/account-desktop.png",
     fullPage: true,
   });
-  check(true, "Profile links reach help");
   await page.setViewportSize({ width: 390, height: 844 });
   check(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
-    "Help fits mobile width",
+    "Account fits mobile width",
   );
-  await page.screenshot({
-    path: "test-results/production-pages/help-mobile.png",
-    fullPage: true,
-  });
-  await page.goto(`${base}/cookies`);
-  await expect(
-    page.getByRole("heading", {
-      name: "Cookies and browser storage",
-      exact: true,
-    }),
-  ).toBeVisible();
-  check(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-    "Storage notice fits mobile width",
-  );
+  for (const path of ["/help", "/cookies"]) {
+    const removed = await fetch(base + path, { headers: { Cookie: adminCookie } });
+    check(removed.status === 404, `${path} has been removed`);
+  }
   await page.goto(`${base}/pos`);
   await expect(
     page.getByRole("heading", { name: "No active products found" }),
@@ -212,7 +193,7 @@ try {
     fullPage: true,
   });
   check(true, "Offline status is announced with accurate recovery guidance");
-  await page.goto(`${base}/help`);
+  await page.goto(`${base}/users`);
   await expect(
     page.getByRole("heading", { name: "Connection unavailable" }),
   ).toBeVisible();
@@ -247,7 +228,7 @@ try {
   await revokedPage.goto(`${base}/account`);
   await expect(revokedPage).toHaveURL(/\/login\?.*reason=expired/);
   await expect(revokedPage.getByRole("status")).toContainText(
-    "Your session has ended",
+    "Your session ended",
   );
   await revokedPage
     .getByLabel("Username", { exact: true })
@@ -291,10 +272,10 @@ try {
     "Login retains input after error and rejects external return URLs",
   );
   await loginPage.goto(`${base}/login`);
-  await loginPage.getByRole("link", { name: "Forgot your password?" }).focus();
-  await loginPage.keyboard.press("Enter");
-  await expect(loginPage).toHaveURL(`${base}/help#sign-in`);
-  check(true, "Password assistance is reachable by keyboard");
+  await expect(
+    loginPage.getByText("Forgot your password? Your shop admin can reset it from Users and roles."),
+  ).toBeVisible();
+  check(true, "Password assistance is shown on the sign-in page");
   const stateContext = await cookieContext(adminCookie);
   const statePage = await stateContext.newPage();
   let releaseSales;
@@ -406,13 +387,12 @@ try {
   await expect(
     errorPage.getByRole("heading", { name: "Unable to load this page" }),
   ).toBeVisible();
-  await errorPage.getByRole("link", { name: "Help with Karikku POS" }).click();
   await expect(
-    errorPage.getByRole("heading", { name: "Help with your workspace" }),
+    errorPage.getByRole("link", { name: "Return to workspace" }),
   ).toBeVisible();
   check(
     true,
-    "Server error offers retry and reachable help even without a database",
+    "Server error offers retry and a way back even without a database",
   );
   console.log(
     `PASS: ${checks} production-page API/database/browser checks; screenshots in test-results/production-pages/.`,

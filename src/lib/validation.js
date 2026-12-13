@@ -26,6 +26,7 @@ export const loginSchema = z
   .object({
     username: text(60).toLowerCase(),
     password: z.string().min(1).max(72),
+    remember: z.boolean().optional(),
   })
   .strict();
 export const categorySchema = z
@@ -204,6 +205,7 @@ export const settingSchema = z
     discounts: discountSettingsSchema.optional(),
     loyalty: loyaltySettingsSchema.optional(),
     upiId: z.string().trim().max(100).refine(v=>!v||/^[\w.\-]+@[\w.\-]+$/.test(v), "Enter a valid UPI ID").optional(),
+    dailyTarget: z.number().int().min(0).max(100000000).optional(),
     businessName: z.string().trim().max(100).default(""),
     address: z.string().trim().max(300),
     phone: z.string().trim().max(30),

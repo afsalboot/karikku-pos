@@ -22,6 +22,7 @@ export function proxy(request) {
   const headers = new Headers(request.headers);
   // Override the caller's value; this header is only a navigation hint, never authorization.
   headers.set("x-workspace-path", safeReturnPath(request.nextUrl.pathname));
+  headers.set("x-request-path", request.nextUrl.pathname);
   return NextResponse.next({ request: { headers } });
 }
 

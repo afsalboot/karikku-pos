@@ -6,6 +6,24 @@ import { toast } from "sonner";
 import Modal from "../modal";
 import ProductImageInput from "../product-image-input";
 import { api } from "@/lib/client";
+import {
+  alert,
+  btn,
+  cx,
+  iconBtn,
+  label as fieldLabel,
+  modalBody,
+  modalFooter,
+  switchInput,
+  textBtn,
+} from "@/components/ui/kit";
+import { usePhone } from "@/components/ui/use-media";
+
+// One row of the grouped switch card (PhoneProductForm).
+const toggleRow =
+  "flex min-h-14 cursor-pointer items-center justify-between gap-4 px-4 py-2.5 [&>span]:flex [&>span]:flex-col [&>span]:gap-0.5 [&>span>strong]:text-[15px] [&>span>strong]:font-semibold [&>span>strong]:text-fg [&>span>small]:text-[13px] [&>span>small]:text-fg-2";
+const toggleCard =
+  "divide-y divide-line-soft rounded-card border border-line bg-surface";
 export default function ProductEditor({
   initial,
   categories,
@@ -15,6 +33,7 @@ export default function ProductEditor({
   onSaved,
 }) {
   const [form, setForm] = useState(initial);
+  const phone = usePhone();
   const [imageFile, setImageFile] = useState(null);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [categoryName, setCategoryName] = useState("");
@@ -108,13 +127,14 @@ export default function ProductEditor({
   return (
     <>
       <Modal
-        title={initial._id ? "Edit Product" : "Add Product"}
+        title={initial._id ? "Edit product" : "New product"}
+        fullscreen={phone}
         onClose={pending ? () => {} : onClose}
       >
         <form onSubmit={submit}>
           <fieldset
             disabled={pending}
-            className="modal-body product-editor-body"
+            className={cx(modalBody, "m-0 border-0")}
           >
             <ProductImageInput
               imageUrl={form.imageUrl || ""}
@@ -125,7 +145,7 @@ export default function ProductEditor({
                 if (!file) set("imageUrl", "");
               }}
             />
-            <label className="field">
+            <label className={fieldLabel}>
               Product name
               <input
                 autoFocus
@@ -136,7 +156,7 @@ export default function ProductEditor({
                 onChange={(e) => set("name", e.target.value)}
               />
             </label>
-            <div className="field">
+            <div className={fieldLabel}>
               <label htmlFor="product-category">Category</label>
               <Select
                 id="product-category"
@@ -158,10 +178,14 @@ export default function ProductEditor({
                   </option>
                 ))}
               </Select>
-              {categoryError && <p role="alert">{categoryError}</p>}
+              {categoryError && (
+                <p role="alert" className="text-xs font-normal text-danger">
+                  {categoryError}
+                </p>
+              )}
               <button
                 type="button"
-                className="text-button"
+                className={textBtn}
                 onClick={() => {
                   setCategoryName("");
                   setCategoryErrorMessage("");
@@ -169,37 +193,75 @@ export default function ProductEditor({
                 }}
               >
                 <Plus size={15} />
-                Add New Category
+                Add category
               </button>
             </div>
-            <div className="field-grid">
-              <label className="field">
-                Base price (INR)
+            <label className={fieldLabel}>
+              Base price (₹)
+              <input
+                type="number"
+                inputMode="decimal"
+                required
+                min="0"
+                max="1000000"
+                step="0.01"
+                placeholder="0.00"
+                value={form.basePrice}
+                onChange={(e) => set("basePrice", e.target.value)}
+              />
+            </label>
+            <div className={toggleCard}>
+              <label className={toggleRow}>
+                <span>
+                  <strong>Available now</strong>
+                  <small>
+                    {form.available !== false
+                      ? "Shows on the POS menu"
+                      : "Sold out, hidden from New sale"}
+                  </small>
+                </span>
                 <input
-                  type="number"
-                  required
-                  min="0"
-                  max="1000000"
-                  step="0.01"
-                  value={form.basePrice}
-                  onChange={(e) => set("basePrice", e.target.value)}
+                  type="checkbox"
+                  role="switch"
+                  className={switchInput}
+                  aria-label="Product availability"
+                  checked={form.available !== false}
+                  onChange={(e) => set("available", e.target.checked)}
                 />
               </label>
-              <label className="field">
-                Status
-                <Select
-                  value={form.active ? "active" : "inactive"}
-                  onChange={(e) => set("active", e.target.value === "active")}
-                >
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </Select>
+              <label className={toggleRow}>
+                <span>
+                  <strong>Special item</strong>
+                  <small>Appears in the Special tab</small>
+                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className={switchInput}
+                  aria-label="Special product"
+                  checked={form.special === true}
+                  onChange={(e) => set("special", e.target.checked)}
+                />
+              </label>
+              <label className={toggleRow}>
+                <span>
+                  <strong>Active</strong>
+                  <small>
+                    {form.active
+                      ? "Listed in products and reports"
+                      : "Inactive, kept for old bills only"}
+                  </small>
+                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className={switchInput}
+                  aria-label="Product active"
+                  checked={form.active}
+                  onChange={(e) => set("active", e.target.checked)}
+                />
               </label>
             </div>
-            <label className="option-toggle">
-              <span><strong>Special</strong><small>Show in the Special category in New Sale.</small></span>
-              <input type="checkbox" role="switch" aria-label="Special product" checked={form.special === true} onChange={e => set("special", e.target.checked)} />
-            </label>
             {["variants", "addons"].map((key) => (
               <OptionEditor
                 key={key}
@@ -210,57 +272,45 @@ export default function ProductEditor({
                 onChange={(value) => set(key, value)}
               />
             ))}
-            <label className="option-toggle product-availability-field">
-              <span>
-                <strong>Availability</strong>
-                <small>
-                  {form.available !== false
-                    ? "Available to sell"
-                    : "Sold out — unavailable in New Sale"}
-                </small>
-              </span>
-              <input
-                type="checkbox"
-                role="switch"
-                aria-label="Product availability"
-                checked={form.available !== false}
-                onChange={(e) => set("available", e.target.checked)}
-              />
-            </label>
             {error && (
-              <p className="form-error" role="alert">
+              <p className={alert("danger")} role="alert">
                 {error}
               </p>
             )}
           </fieldset>
-          <footer className="modal-footer">
+          <footer className={modalFooter}>
             <button
               type="button"
-              className="button secondary"
+              className={btn("secondary")}
               disabled={pending}
               onClick={onClose}
             >
               Cancel
             </button>
-            <button className="button primary" disabled={pending}>
+            <button
+              className={cx(btn("primary"), "flex-[2]")}
+              disabled={pending}
+            >
               {pending
                 ? "Saving…"
                 : initial._id
                   ? "Save changes"
-                  : "Add Product"}
+                  : "Save product"}
             </button>
           </footer>
         </form>
       </Modal>
       {categoryOpen && (
         <Modal
-          compact
-          title="Create Category"
+          title="New category"
           onClose={creating ? () => {} : () => setCategoryOpen(false)}
         >
           <form onSubmit={createCategory}>
-            <fieldset disabled={creating} className="modal-body">
-              <label className="field">
+            <fieldset
+              disabled={creating}
+              className={cx(modalBody, "m-0 border-0")}
+            >
+              <label className={fieldLabel}>
                 Category name
                 <input
                   autoFocus
@@ -271,22 +321,22 @@ export default function ProductEditor({
                 />
               </label>
               {categoryErrorMessage && (
-                <p className="form-error" role="alert">
+                <p className={alert("danger")} role="alert">
                   {categoryErrorMessage}
                 </p>
               )}
             </fieldset>
-            <footer className="modal-footer">
+            <footer className={modalFooter}>
               <button
                 type="button"
-                className="button secondary"
+                className={btn("secondary")}
                 disabled={creating}
                 onClick={() => setCategoryOpen(false)}
               >
                 Cancel
               </button>
-              <button className="button primary" disabled={creating}>
-                {creating ? "Creating…" : "Create Category"}
+              <button className={btn("primary")} disabled={creating}>
+                {creating ? "Creating…" : "Create category"}
               </button>
             </footer>
           </form>
@@ -298,28 +348,32 @@ export default function ProductEditor({
 function OptionEditor({ title, enabled, items, onToggle, onChange }) {
   const singular = title === "Variants" ? "variant" : "add-on";
   return (
-    <section className="option-section">
-      <label className="option-toggle">
+    <section className={cx(toggleCard, "flex flex-col")}>
+      <label className={toggleRow}>
         <span>
-          <strong>{title}</strong>
+          <strong>{title === "Variants" ? "Sizes" : "Add-ons"}</strong>
           <small>
             {title === "Variants"
-              ? "Offer different sizes or options."
-              : "Offer optional extras with their own prices."}
+              ? "Sizes such as Small and Large, each with its own price"
+              : "Optional extras such as nuts or ice cream"}
           </small>
         </span>
         <input
           type="checkbox"
           role="switch"
+          className={switchInput}
           aria-label={`Enable ${title.toLowerCase()}`}
           checked={enabled}
           onChange={(e) => onToggle(e.target.checked)}
         />
       </label>
       {enabled && (
-        <div className="option-list">
+        <div className="flex flex-col gap-2.5 p-3 pt-3.5">
           {items.map((item, index) => (
-            <div className="option-row" key={item._id || item.id}>
+            <div
+              className="grid grid-cols-[minmax(0,1fr)_104px_auto] items-center gap-2"
+              key={item._id || item.id}
+            >
               <input
                 aria-label={`${singular} ${index + 1} name`}
                 required
@@ -339,11 +393,12 @@ function OptionEditor({ title, enabled, items, onToggle, onChange }) {
               <input
                 aria-label={`${singular} ${index + 1} price in rupees`}
                 type="number"
+                inputMode="decimal"
                 required
                 min="0"
                 max="1000000"
                 step="0.01"
-                placeholder="Price (INR)"
+                placeholder="₹"
                 value={item.price}
                 onChange={(e) =>
                   onChange(
@@ -355,7 +410,7 @@ function OptionEditor({ title, enabled, items, onToggle, onChange }) {
               />
               <button
                 type="button"
-                className="icon-button"
+                className={iconBtn}
                 aria-label={`Remove ${singular} ${index + 1}`}
                 onClick={() => onChange(items.filter((_, i) => i !== index))}
               >
@@ -365,7 +420,7 @@ function OptionEditor({ title, enabled, items, onToggle, onChange }) {
           ))}
           <button
             type="button"
-            className="text-button"
+            className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-control border border-dashed border-line-strong text-[14px] font-semibold text-brand-fg hover:bg-surface-2"
             onClick={() =>
               onChange([
                 ...items,

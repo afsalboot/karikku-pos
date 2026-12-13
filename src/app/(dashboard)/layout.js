@@ -2,10 +2,16 @@ import { publicUser } from "@/lib/auth";
 import { getSettings, clientSettings } from "@/services/settings";
 import AppShell from "@/components/layout/app-shell";
 import { headers } from "next/headers";
+import { notFound } from "next/navigation";
 import { requirePageUser } from "@/lib/page-auth";
+import { isWorkspacePath } from "@/lib/navigation";
 export const dynamic = "force-dynamic";
 export default async function DashboardLayout({ children }) {
-  const user = await requirePageUser((await headers()).get("x-workspace-path"));
+  const requestHeaders = await headers();
+  // Checked here, outside the loading boundary, so the status is a real 404.
+  const path = requestHeaders.get("x-request-path");
+  if (path && !isWorkspacePath(path)) notFound();
+  const user = await requirePageUser(requestHeaders.get("x-workspace-path"));
   const settings = await getSettings();
   return (
     <AppShell

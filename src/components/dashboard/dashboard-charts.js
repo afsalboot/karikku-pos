@@ -10,28 +10,102 @@ import {
   Pie,
   Cell,
 } from "recharts";
+import { useState } from "react";
 import { formatCurrency as currency } from "@/lib/client";
 import { DashboardCard, DashboardEmpty } from "./dashboard-cards";
+import { chartAxis, chartTooltip, cx, segment, segmented } from "@/components/ui/kit";
 import { hourlySeries } from "./period";
-const colors = ["#174d3b", "#72947a", "#a5b99b", "#d9e2d3"];
+// Categorical slots in fixed order (validated for light and dark in theme.css).
+const colors = [
+  "var(--k-chart-1)",
+  "var(--k-chart-2)",
+  "var(--k-chart-3)",
+  "var(--k-chart-4)",
+];
 export const paymentRows = (payments) =>
   ["Cash", "UPI", "Card", "Other"].map((name, index) => ({
     name,
     total: payments.find((p) => p._id === name)?.total || 0,
     color: colors[index],
   }));
-function SalesTooltip({ active, payload, label, hourly }) {
+function SalesTooltip({ active, payload, label, hourly, count = false }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="dash-tooltip">
-      <strong>{label}</strong>
-      {payload.map((item) => (
+    <div className="rounded-xl border border-line bg-surface px-3 py-2.5 text-xs text-fg-2 shadow-pop">
+      <strong className="mb-1 block text-[13px] text-fg">{label}</strong>
+      {payload.filter((item) => item.value != null).map((item) => (
         <p key={item.dataKey}>
-          {item.name}: {currency(item.value)}
+          {item.name}: {count ? item.value : currency(item.value)}
         </p>
       ))}
-      {hourly && <p>Orders: {payload[0].payload.orders}</p>}
+      {hourly && !count && <p>Orders: {payload[0].payload.orders}</p>}
     </div>
+  );
+}
+const hourName = (hour) => `${hour % 12 || 12} ${hour < 12 ? "am" : "pm"}`;
+const money = (value) =>
+  value >= 100000 ? `₹${(value / 100000).toFixed(1)}L` : value >= 10000 ? `₹${(value / 1000).toFixed(0)}k` : value >= 1000 ? `₹${+(value / 1000).toFixed(1)}k` : `₹${value}`;
+
+// Today against the chosen comparison day, hour by hour: today solid up to
+// the current hour, the comparison dashed across the whole day.
+export function CompareChart({ hourly, compare, compareLabel, nowHour, nowLabel }) {
+  const [metric, setMetric] = useState("sales");
+  const count = metric === "orders";
+  const now = hourlySeries(hourly);
+  const then = hourlySeries(compare || []);
+  const series = [];
+  for (let hour = 0, todaySum = 0, thenSum = 0; hour < 24; hour++) {
+    thenSum += then[hour][metric];
+    if (hour <= nowHour) todaySum += now[hour][metric];
+    series.push({ label: now[hour].label, orders: now[hour].orders, today: hour <= nowHour ? todaySum : null, then: thenSum });
+  }
+  const behind = series[nowHour].then - series[nowHour].today;
+  const first = Math.max(0, Math.min(8, ...[...hourly, ...(compare || [])].map((row) => row._id)));
+  const shown = series.slice(first);
+  return (
+    <DashboardCard
+      title={`Today vs ${compareLabel}`}
+      action={
+        <div className={cx(segmented, "p-1")} role="group" aria-label="Chart measure">
+          {[["sales", "Sales"], ["orders", "Orders"]].map(([value, label]) => (
+            <button type="button" key={value} className={segment} aria-pressed={metric === value} onClick={() => setMetric(value)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-fg-2">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-1.5"><i className="h-[3px] w-3.5 rounded-sm bg-brand" />Today</span>
+          <span className="inline-flex items-center gap-1.5">
+            <i className="h-[3px] w-3.5 rounded-sm" style={{ background: "repeating-linear-gradient(90deg,var(--k-chart-compare) 0 4px,transparent 4px 7px)" }} />
+            <span className="first-letter:uppercase">{compareLabel}</span>
+          </span>
+        </div>
+        {compare && (
+          <span>
+            At {nowLabel}:{" "}
+            <strong className={behind > 0 ? "text-danger" : "text-success"}>
+              {behind === 0 ? "level" : `${count ? Math.abs(behind) : currency(Math.abs(behind))} ${behind > 0 ? "behind" : "ahead"}`}
+            </strong>{" "}
+            {behind === 0 ? "with" : "of"} {compareLabel}
+          </span>
+        )}
+      </div>
+      <div className="h-60 sm:h-64" role="img" aria-label={`Running ${count ? "order count" : "sales total"} today compared with ${compareLabel}, by hour in India Standard Time`}>
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={shown} margin={{ top: 10, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid stroke="var(--k-chart-grid)" vertical={false} strokeDasharray="3 3" />
+            <XAxis dataKey="label" {...chartAxis} minTickGap={28} />
+            <YAxis width={48} {...chartAxis} allowDecimals={false} tickFormatter={count ? undefined : money} />
+            <Tooltip content={<SalesTooltip count={count} />} />
+            <Area type="monotone" dataKey="then" name={compareLabel} stroke="var(--k-chart-compare)" strokeDasharray="4 3" strokeWidth={2} fill="transparent" isAnimationActive={false} />
+            <Area type="monotone" dataKey="today" name="Today" stroke="var(--k-chart-1)" strokeWidth={2.5} fill="var(--k-chart-1)" fillOpacity={0.14} connectNulls={false} isAnimationActive={false} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+    </DashboardCard>
   );
 }
 export function SalesPerformanceChart({ data, today }) {
@@ -45,23 +119,23 @@ export function SalesPerformanceChart({ data, today }) {
         }),
       }));
   return (
-    <DashboardCard title="Sales Performance" className="dash-performance">
-      <div className="dash-chart-summary">
+    <DashboardCard title="Sales performance">
+      <div className="mb-4 grid grid-cols-3 gap-2 border-b border-line pb-3">
         {[
           ["Total Sales", data.summary.sales],
           ["Total Expenses", data.summary.expenses],
           ["Net", data.summary.netEarnings],
         ].map(([name, value]) => (
-          <div key={name}>
-            <small>{name}</small>
-            <strong>{currency(value)}</strong>
+          <div key={name} className="min-w-0">
+            <small className="block text-[11px] text-fg-3">{name}</small>
+            <strong className="block truncate text-[15px] font-bold">{currency(value)}</strong>
           </div>
         ))}
       </div>
       {data.summary.orders || (!today && data.summary.expenses) ? (
         <>
           <div
-            className="dash-sales-chart"
+            className="h-64 sm:h-72"
             role="img"
             aria-label={
               today
@@ -75,22 +149,14 @@ export function SalesPerformanceChart({ data, today }) {
                 margin={{ top: 10, right: 8, bottom: 0, left: 0 }}
               >
                 <CartesianGrid
-                  stroke="#eaf0e7"
+                  stroke="var(--k-chart-grid)"
                   vertical={false}
                   strokeDasharray="3 3"
                 />
-                <XAxis
-                  dataKey="label"
-                  fontSize={10}
-                  tickLine={false}
-                  axisLine={false}
-                  minTickGap={28}
-                />
+                <XAxis dataKey="label" {...chartAxis} minTickGap={28} />
                 <YAxis
                   width={48}
-                  fontSize={10}
-                  tickLine={false}
-                  axisLine={false}
+                  {...chartAxis}
                   tickFormatter={(value) =>
                     value >= 100000
                       ? `₹${(value / 100000).toFixed(1)}L`
@@ -98,16 +164,17 @@ export function SalesPerformanceChart({ data, today }) {
                         ? `₹${(value / 1000).toFixed(0)}k`
                         : `₹${value}`
                   }
+                  allowDecimals={false}
                 />
                 <Tooltip content={<SalesTooltip hourly={today} />} />
                 <Area
                   type="monotone"
                   dataKey="sales"
                   name="Sales"
-                  stroke="#174d3b"
+                  stroke="var(--k-chart-1)"
                   strokeWidth={2.5}
-                  fill="#e8f0df"
-                  fillOpacity={0.7}
+                  fill="var(--k-chart-1)"
+                  fillOpacity={0.14}
                   isAnimationActive={false}
                 />
                 {!today && (
@@ -115,9 +182,9 @@ export function SalesPerformanceChart({ data, today }) {
                     type="monotone"
                     dataKey="expenses"
                     name="Expenses"
-                    stroke="#9b8767"
-                    fill="#eee9df"
-                    fillOpacity={0.35}
+                    stroke="var(--k-chart-3)"
+                    fill="var(--k-chart-3)"
+                    fillOpacity={0.1}
                     strokeWidth={2}
                     isAnimationActive={false}
                   />
@@ -125,18 +192,18 @@ export function SalesPerformanceChart({ data, today }) {
               </AreaChart>
             </ResponsiveContainer>
           </div>
-          <div className="dash-chart-legend">
+          <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-fg-2 [&_i]:inline-block [&_i]:size-2.5 [&_i]:rounded-full [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.5">
             <span>
               <i style={{ background: colors[0] }} />
               Sales
             </span>
             {!today && (
               <span>
-                <i style={{ background: "#9b8767" }} />
+                <i style={{ background: "var(--k-chart-3)" }} />
                 Expenses
               </span>
             )}
-            <small>{today ? "Hourly · IST" : "Daily · IST"}</small>
+            <small className="ml-auto text-fg-3">{today ? "Hourly · IST" : "Daily · IST"}</small>
           </div>
         </>
       ) : (
@@ -152,12 +219,12 @@ export function SalesPerformanceChart({ data, today }) {
     </DashboardCard>
   );
 }
-export function PaymentMethodChart({ payments }) {
+export function PaymentMethodChart({ payments, title = "Payment split" }) {
   const rows = paymentRows(payments);
   const total = rows.reduce((sum, row) => sum + row.total, 0);
   return (
-    <DashboardCard title="Payment Methods">
-      <div className="dash-donut-wrap">
+    <DashboardCard title={title}>
+      <div className="relative h-48">
         {total > 0 ? (
           <>
             <ResponsiveContainer width="100%" height="100%">
@@ -168,6 +235,7 @@ export function PaymentMethodChart({ payments }) {
                   nameKey="name"
                   innerRadius={58}
                   outerRadius={76}
+                  stroke="var(--k-surface)"
                   strokeWidth={3}
                   isAnimationActive={false}
                 >
@@ -177,30 +245,30 @@ export function PaymentMethodChart({ payments }) {
                       <Cell key={row.name} fill={row.color} />
                     ))}
                 </Pie>
-                <Tooltip formatter={(value) => currency(value)} />
+                <Tooltip formatter={(value) => currency(value)} {...chartTooltip} />
               </PieChart>
             </ResponsiveContainer>
-            <div className="dash-donut-center">
-              <strong>{currency(total)}</strong>
-              <small>Total Collected</small>
+            <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
+              <strong className="text-lg font-bold">{currency(total)}</strong>
+              <small className="text-[11px] text-fg-3">Total Collected</small>
             </div>
           </>
         ) : (
-          <div className="dash-zero-payments">
-            <strong>{currency(0)}</strong>
-            <small>No payments collected</small>
+          <div className="grid h-full place-content-center gap-1 text-center">
+            <strong className="text-lg font-bold">{currency(0)}</strong>
+            <small className="text-xs text-fg-3">No payments collected</small>
           </div>
         )}
       </div>
-      <div className="dash-payment-list">
+      <div className="mt-4 grid divide-y divide-line">
         {rows.map((row) => (
-          <div key={row.name}>
-            <span>
-              <i style={{ background: row.color }} />
+          <div key={row.name} className="grid grid-cols-[1fr_auto_3rem] items-center gap-3 py-2 text-[13px]">
+            <span className="inline-flex items-center gap-2 text-fg-2">
+              <i className="size-2.5 rounded-full" style={{ background: row.color }} />
               {row.name}
             </span>
             <strong>{currency(row.total)}</strong>
-            <small>{total ? Math.round((row.total / total) * 100) : 0}%</small>
+            <small className="text-right text-xs text-fg-3">{total ? Math.round((row.total / total) * 100) : 0}%</small>
           </div>
         ))}
       </div>

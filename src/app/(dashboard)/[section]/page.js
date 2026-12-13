@@ -4,7 +4,7 @@ import { getSettings } from "@/services/settings";
 import ProductsWorkspace from "@/components/products-workspace";
 import ExpensesWorkspace from "@/components/expenses-workspace";
 import DayWorkspace from "@/components/day-workspace";
-import UsersWorkspace from "@/components/users-workspace";
+import UsersManagement from "@/components/users-management";
 import SettingsWorkspace from "@/components/settings-workspace";
 import CustomersWorkspace from "@/components/customers-workspace";
 import { canAccessSection } from "@/lib/navigation";
@@ -31,7 +31,7 @@ export default async function WorkspacePage({ params, searchParams }) {
     products: ProductsWorkspace,
     expenses: ExpensesWorkspace,
     "day-closing": DayWorkspace,
-    users: UsersWorkspace,
+    users: UsersManagement,
     settings: SettingsWorkspace,
   };
   if (section === "expenses")

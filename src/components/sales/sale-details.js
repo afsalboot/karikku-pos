@@ -10,6 +10,7 @@ import Modal from "@/components/modal";
 import { ReceiptModal } from "./receipt";
 import SaleDrawerContent from "./sale-drawer-content";
 import PaymentBreakdown from "./payment-breakdown";
+import { alert, btn, cardPad, cx, label as fieldLabel, modalBody, modalFooter, table, td, textBtn, th } from "@/components/ui/kit";
 export default function SaleDetails({
   id,
   embedded = false,
@@ -54,7 +55,7 @@ export default function SaleDetails({
   return (
     <>
       {!embedded && (
-        <Link className="text-link" href="/sales">
+        <Link className={textBtn} href="/sales">
           ← Sales history
         </Link>
       )}
@@ -75,14 +76,14 @@ export default function SaleDetails({
                 description={`${formatDate(s.createdAt)} · ${s.cashier.name}`}
               >
                 <button
-                  className="button primary"
+                  className={btn("primary")}
                   onClick={() => setPrinting(true)}
                 >
                   Print / Reprint
                 </button>
               </PageHeading>
-              <section className="panel">
-                <div className="detail-meta">
+              <section className={cx(cardPad, "mb-5")}>
+                <div className="mb-4 flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-fg-2 [&_strong]:text-fg">
                   <span>
                     Payment:{" "}
                     <strong>
@@ -98,40 +99,40 @@ export default function SaleDetails({
                     </strong>
                   </span>
                 </div>
-                <div className="table-scroll">
-                  <table>
+                <div className="-mx-5 overflow-x-auto sm:-mx-6">
+                  <table className={table}>
                     <thead>
                       <tr>
-                        <th>Item</th>
-                        <th>Quantity</th>
-                        <th>Unit price + add-ons</th>
-                        <th>Total</th>
+                        <th className={th}>Item</th>
+                        <th className={th}>Quantity</th>
+                        <th className={th}>Unit price + add-ons</th>
+                        <th className={th}>Total</th>
                       </tr>
                     </thead>
                     <tbody>
                       {s.items.map((item, index) => (
                         <tr key={index}>
-                          <td>
+                          <td className={td}>
                             <strong>{item.productName}</strong>
-                            {item.variant && <p>{item.variant.name}</p>}
+                            {item.variant && <p className="text-xs text-fg-2">{item.variant.name}</p>}
                             {item.addons.map((a, i) => (
-                              <p key={i}>
+                              <p key={i} className="text-xs text-fg-2">
                                 + {a.name} ({formatCurrency(a.price)} each)
                               </p>
                             ))}
-                            {item.note && <p>Note: {item.note}</p>}
+                            {item.note && <p className="text-xs text-fg-2">Note: {item.note}</p>}
                           </td>
-                          <td>{item.quantity}</td>
-                          <td>
+                          <td className={td}>{item.quantity}</td>
+                          <td className={td}>
                             {formatCurrency(item.unitPrice + item.addonTotal)}
                           </td>
-                          <td>{formatCurrency(item.lineTotal)}</td>
+                          <td className={td}>{formatCurrency(item.lineTotal)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-                <div className="totals-block">
+                <div className="ml-auto mt-4 flex max-w-xs flex-col gap-1.5 text-[13px] text-fg-2 [&>p]:flex [&>p]:justify-between [&_strong]:text-fg [&>p:last-child]:border-t [&>p:last-child]:border-line [&>p:last-child]:pt-2 [&>p:last-child]:text-base [&>p:last-child]:font-bold [&>p:last-child]:text-fg">
                   <p>
                     Subtotal <strong>{formatCurrency(s.subtotal)}</strong>
                   </p>
@@ -151,20 +152,20 @@ export default function SaleDetails({
                 </div>
                 <PaymentBreakdown sale={s} />
                 {s.statusReason && (
-                  <p className="status-reason">
+                  <p className={cx(alert("warning"), "mt-4")}>
                     {s.status}: {s.statusReason}
                   </p>
                 )}
                 {user.role === "ADMIN" && s.status === "COMPLETED" && (
-                  <div className="panel-actions">
+                  <div className="mt-5 flex flex-wrap justify-end gap-2.5">
                     <button
-                      className="button secondary"
+                      className={btn("secondary")}
                       onClick={() => setAction("CANCELLED")}
                     >
                       Cancel sale
                     </button>
                     <button
-                      className="button danger"
+                      className={btn("danger")}
                       onClick={() => setAction("REFUNDED")}
                     >
                       Refund sale
@@ -184,27 +185,27 @@ export default function SaleDetails({
           onClose={pending ? () => {} : () => setAction("")}
         >
           <form onSubmit={update}>
-            <div className="modal-body">
+            <div className={modalBody}>
               <p>
                 This changes the recorded sale status. Complete any actual
                 payment reversal separately.
               </p>
-              <label className="field">
+              <label className={fieldLabel}>
                 Reason
                 <textarea name="reason" required maxLength={300} />
               </label>
-              {error && <p className="form-error">{error}</p>}
+              {error && <p className={alert("danger")}>{error}</p>}
             </div>
-            <footer className="modal-footer">
+            <footer className={modalFooter}>
               <button
                 type="button"
-                className="button secondary"
+                className={btn("secondary")}
                 disabled={pending}
                 onClick={() => setAction("")}
               >
                 Keep sale
               </button>
-              <button className="button danger" disabled={pending}>
+              <button className={btn("danger")} disabled={pending}>
                 {pending ? "Saving…" : "Confirm"}
               </button>
             </footer>
