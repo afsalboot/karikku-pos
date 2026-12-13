@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useData } from "@/hooks/useData";
-import { formatCurrency, formatDate } from "@/lib/client";
+import { formatCurrency, formatDate, formatPhone } from "@/lib/client";
 import { paymentLabel } from "@/lib/payments";
 import { statusLabel } from "../sales/history-utils";
 import RecordPagination from "../ui/record-pagination";
@@ -74,7 +74,7 @@ export default function CustomerDetails({
               {d.customer.name || "Customer"}
             </h2>
             <p className="text-[14px] tabular-nums text-fg-2">
-              {d.customer.phone}
+              {formatPhone(d.customer.phone)}
             </p>
           </div>
           <span className={badge(d.summary.orders > 1 ? "brand" : "neutral")}>

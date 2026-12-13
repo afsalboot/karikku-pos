@@ -1,10 +1,10 @@
 import { paymentLabel } from "@/lib/payments";
 import Link from "next/link";
 import { formatCurrency as currency } from "@/lib/client";
-import { btn, card, cx, skeleton } from "@/components/ui/kit";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { badge, btn, card, cx, paymentTone, skeleton } from "@/components/ui/kit";
 
 export const muted = "text-[13px] text-fg-3";
-const footnote = "mt-3 text-xs leading-relaxed text-fg-3";
 const valueRow = "flex items-center justify-between gap-3 text-[13px]";
 
 export function DashboardCard({ title, href, linkLabel, action, children, className = "" }) {
@@ -27,34 +27,59 @@ export function DashboardCard({ title, href, linkLabel, action, children, classN
   );
 }
 
-// KPI cards (TabDashboardLive). Main: icon tile, label, 30px figure and the
-// change line. Compact: label, 20px figure and an optional note.
-export function StatCard({ label, value, icon: Icon, children, compact = false }) {
+// KPI cards (TabDashboardLive). Main: icon tile, label, 30px figure with a
+// sparkline beside it, then the change line. Compact: label, then the value
+// with its change chip on the right, then an optional note.
+export function StatCard({ label, value, icon: Icon, children, compact = false, spark = null, chip = null, minor = false, className = "" }) {
   return (
     <article
       className={cx(
         "dash-stat flex min-w-0 flex-col border border-line bg-surface",
         compact ? "gap-1 rounded-[14px] px-3.5 py-3" : "gap-2 rounded-[18px] px-[18px] py-4",
+        minor && "max-md:gap-1 max-md:rounded-[14px] max-md:px-3.5 max-md:py-3",
+        className,
       )}
     >
       <span className={cx("flex items-center gap-2 font-semibold text-fg-2", compact ? "text-[12px] font-normal" : "text-[13px]")}>
         {Icon && !compact && (
-          <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand" aria-hidden="true">
+          <span className={cx("grid size-8 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand", minor && "max-md:hidden")} aria-hidden="true">
             <Icon size={17} />
           </span>
         )}
         {label}
       </span>
-      <strong
-        className={cx(
-          "font-display leading-none tabular-nums text-fg",
-          compact ? "text-[20px] font-semibold" : "text-[30px] font-bold",
-        )}
-      >
-        {value}
-      </strong>
-      {children && <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] leading-snug text-fg-2">{children}</div>}
+      <div className="flex items-end justify-between gap-3">
+        <strong
+          className={cx(
+            "min-w-0 font-display leading-none tabular-nums text-fg",
+            compact ? "text-[20px] font-semibold" : "text-[30px] font-bold",
+            minor && "max-md:text-[20px] max-md:font-semibold",
+          )}
+        >
+          {value}
+        </strong>
+        {spark && <span className={cx("shrink-0", minor && "max-md:hidden")}>{spark}</span>}
+        {chip && <span className="shrink-0 text-[12px]">{chip}</span>}
+      </div>
+      {children && (
+        <div className={cx("flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] leading-snug text-fg-2", minor && "max-md:[&>*:not(.change-chip)]:hidden")}>
+          {children}
+        </div>
+      )}
     </article>
+  );
+}
+
+// ▲/▼ change pill: green when good, red when bad (DESIGN.md 2.3).
+export function ChangeChip({ value, good }) {
+  if (value === null || value === undefined || !Number.isFinite(value)) return null;
+  const tone = value === 0 ? "bg-surface-3 text-neutral-ink" : good ? "bg-brand-soft text-brand-ink" : "bg-danger-soft text-danger-ink";
+  return (
+    <span className={cx("change-chip inline-flex items-center gap-0.5 whitespace-nowrap rounded-full py-0.5 pl-1 pr-2 text-[12px] font-bold tabular-nums", tone)}>
+      {value > 0 ? <ArrowUp size={13} aria-hidden="true" /> : value < 0 ? <ArrowDown size={13} aria-hidden="true" /> : null}
+      <span className="sr-only">{value > 0 ? "Up" : value < 0 ? "Down" : "No change"}</span>
+      {Math.abs(Math.round(value))}%
+    </span>
   );
 }
 
@@ -113,13 +138,11 @@ function Track({ percent }) {
 }
 
 function Change({ now, before }) {
-  if (!before) return <span className="w-12 shrink-0" />;
+  if (!before) return <span className="w-14 shrink-0" />;
   const value = Math.round(((now - before) / before) * 100);
   return (
-    <span className={cx("w-12 shrink-0 text-right text-xs font-bold tabular-nums", value > 0 ? "text-success" : value < 0 ? "text-danger" : "text-fg-3")}>
-      {value > 0 ? "▲" : value < 0 ? "▼" : ""}
-      <span className="sr-only">{value > 0 ? "up " : value < 0 ? "down " : "no change "}</span>
-      {Math.abs(value)}%
+    <span className="flex w-14 shrink-0 justify-end">
+      <ChangeChip value={value} good={value > 0} />
     </span>
   );
 }
@@ -133,8 +156,8 @@ export function TopSellingProducts({ products, previous, today = false }) {
           <div key={product._id}>
             <div className="flex items-baseline gap-2 text-[14px]">
               <strong className="min-w-0 flex-1 truncate font-semibold">{product.name}</strong>
-              <small className="shrink-0 text-xs text-fg-3">{product.quantity} sold</small>
-              <strong className="w-16 shrink-0 text-right tabular-nums">{currency(product.revenue)}</strong>
+              <small className="shrink-0 text-[13px] text-fg-2">{product.quantity} sold</small>
+              <strong className="shrink-0 text-right tabular-nums">{currency(product.revenue)}</strong>
               {previous && <Change now={product.revenue} before={previous.find((p) => p._id === product._id)?.revenue} />}
             </div>
             <Track percent={(product.quantity / max) * 100} />
@@ -142,7 +165,6 @@ export function TopSellingProducts({ products, previous, today = false }) {
         ))}
       </div>
       {!products.length && <DashboardEmpty message="No products sold in this period." />}
-      <p className={footnote}>Product revenue is before bill discount and tax.</p>
     </DashboardCard>
   );
 }
@@ -182,6 +204,47 @@ export function RecentSales({ sales }) {
         ))}
       </div>
       {!sales.length && <DashboardEmpty message="No completed sales in this period." />}
+    </DashboardCard>
+  );
+}
+
+const ago = (value, now) => {
+  const minutes = Math.max(0, Math.round((now - new Date(value).getTime()) / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours} h` : time.format(new Date(value));
+};
+
+export function LiveSales({ sales, count, now }) {
+  return (
+    <DashboardCard
+      title="Live sales"
+      action={<span className="text-[13px] text-fg-2">{count.toLocaleString("en-IN")} today</span>}
+    >
+      <div className="-mx-2 grid gap-1">
+        {sales.slice(0, 4).map((sale, index) => (
+          <Link
+            className={cx(
+              "flex min-h-14 items-center gap-3 rounded-[12px] px-2 py-2 hover:bg-surface-2",
+              index === 0 && "bg-brand-soft/60 animate-fade-in",
+            )}
+            href={`/sales/${sale._id}`}
+            key={sale._id}
+          >
+            <i className={cx("size-2 shrink-0 rounded-full", index === 0 ? "bg-success" : "bg-line-strong")} aria-hidden="true" />
+            <div className="grid min-w-0 flex-1 gap-0.5">
+              <strong className="truncate text-[14px] font-semibold">{sale.customerName || "Walk-in"}</strong>
+              <span className="truncate text-[12px] text-fg-2">{sale.invoiceNumber} · {ago(sale.createdAt, now)}</span>
+            </div>
+            <span className={badge(paymentTone[sale.paymentMethod] || "neutral")}>
+              {sale.paymentMethod === "UPI" ? "UPI" : paymentLabel(sale.paymentMethod)}
+            </span>
+            <strong className="w-20 shrink-0 text-right text-[15px] tabular-nums">{currency(sale.total)}</strong>
+          </Link>
+        ))}
+      </div>
+      {!sales.length && <DashboardEmpty message="No bills yet today." />}
     </DashboardCard>
   );
 }

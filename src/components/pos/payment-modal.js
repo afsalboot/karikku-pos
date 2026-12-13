@@ -4,7 +4,6 @@ import Modal from "@/components/modal";
 import { api, formatCurrency } from "@/lib/client";
 import CheckoutPayment, { usePaymentDraft } from "./checkout-payment";
 import { customerSchema } from "@/lib/validation";
-import CustomerPicker from "./customer-picker";
 import { useData } from "@/hooks/useData";
 import LoyaltyPanel from "./loyalty-panel";
 import { alert, btn, cx, modalFooter } from "@/components/ui/kit";
@@ -27,7 +26,6 @@ export default function PaymentModal({
   const formId = useId();
   const emptySelection = { walletAmount: 0, walletInput: "", stampReward: false, birthdayReward: false };
   const [loyaltyState, setLoyaltyState] = useState(emptySelection);
-  const customerPicker = useRef(null);
   const submitLock = useRef(false);
   const member = useData(loyaltyEnabled && customer.customerId ? `/loyalty/customer?customerId=${customer.customerId}` : null);
   const configResult = useData(loyaltyEnabled ? "/loyalty/settings" : null);
@@ -35,7 +33,6 @@ export default function PaymentModal({
   const selection = loyaltyState;
   const loyalty = { walletAmount: selection.walletAmount, stampReward: selection.stampReward, birthdayReward: selection.birthdayReward, ...(selection.birthdayReward && selection.birthdayProof ? { birthdayProof: selection.birthdayProof } : {}) };
   const setLoyalty = (update) => setLoyaltyState((current) => typeof update === "function" ? update(current) : update);
-  const changeCustomer = (value) => { setLoyaltyState(emptySelection); setCustomer(value); };
   const subtotal = Math.max(0, (totals?.subtotal || 0) - (totals?.discount.amount || 0));
   const limitRewards = selection.birthdayReward && selection.birthdayProof && member.data?.rewards
     ? { ...member.data.rewards, birthday: config?.birthday }
@@ -48,7 +45,11 @@ export default function PaymentModal({
   const loyaltyBlocked = Boolean(walletError || (hasLoyaltySelection && (!loyaltyReady || preview.loading || preview.error)));
   const checkoutTotals = loyaltyEnabled ? applyLoyaltyPreview(totals, preview.data) : totals;
   const clearLoyalty = () => setLoyaltyState(emptySelection);
-  const focusCustomer = () => customerPicker.current?.querySelector("input")?.focus();
+  // Customer details live at the top of the cart: go back there and focus the phone field.
+  const focusCustomer = () => {
+    onClose();
+    setTimeout(() => [...document.querySelectorAll('.cart-customer input[aria-label="Phone number"]')].find((el) => el.offsetParent)?.focus(), 60);
+  };
   const draft = usePaymentDraft(checkoutTotals?.total || 0, methods, checkoutSettings);
   const customerValid =
     (checkoutSettings.customerPrompt !== "REQUIRED" && !customer.name.trim() && !customer.phone.trim()) ||
@@ -64,7 +65,7 @@ export default function PaymentModal({
       closable={!pending}
       title="Payment"
       onClose={onClose}
-      className="bg-bg md:w-[min(880px,calc(100%-32px))]"
+      className="bg-bg! md:w-[min(880px,calc(100%-32px))]"
     >
       <form
         id={formId}
@@ -86,6 +87,7 @@ export default function PaymentModal({
             <p className="text-[12px] text-rail-muted">
               {count} {count === 1 ? "item" : "items"} · Subtotal {formatCurrency(cart.calculateSubtotal())}
             </p>
+            {showCustomer && (customer.name.trim() || customer.phone.trim()) && <p className="mt-0.5 truncate text-[12px] text-white">{[customer.name.trim(), customer.phone.trim()].filter(Boolean).join(" · ")}</p>}
             {breakdown.length > 0 && (
               <dl className="mt-3 space-y-1 border-t border-white/10 pt-2.5 text-[13px] text-rail-muted">
                 {breakdown.map(([name, value]) => (
@@ -97,11 +99,6 @@ export default function PaymentModal({
               </dl>
             )}
           </section>
-          {showCustomer && (
-            <div ref={customerPicker} className="order-3 rounded-card border border-line bg-surface p-3.5">
-              <CustomerPicker customer={customer} setCustomer={changeCustomer} required={checkoutSettings.customerPrompt === "REQUIRED"} />
-            </div>
-          )}
           {loyaltyEnabled && <div className="order-4 min-w-0"><LoyaltyPanel key={customer.customerId || "walk-in"} customer={customer} member={member} configResult={configResult} selection={selection} setLoyalty={setLoyalty} preview={preview} maximum={maximum} walletError={walletError} totals={totals} checkoutTotals={checkoutTotals} subtotal={subtotal} pending={pending} clearLoyalty={clearLoyalty} onSelectCustomer={showCustomer ? focusCustomer : null} /></div>}
         </fieldset>
         <fieldset disabled={pending} className="order-2 m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
@@ -117,7 +114,7 @@ export default function PaymentModal({
           )}
         </fieldset>
       </form>
-        <footer className={cx(modalFooter, "flex-nowrap")}>
+        <footer className={cx(modalFooter, "flex-nowrap md:justify-between")}>
           <button
             type="button"
             className={cx(btn("secondary"), "min-h-13")}

@@ -103,6 +103,7 @@ try {
   await sheet.getByRole("button", { name: "Decrease Juice 01", exact: true }).click();
   await sheet.getByRole("button", { name: "Remove Juice 01", exact: true }).click();
   assert.match(await bar.innerText(), /19\s+View cart\s+₹950\.00/);
+  await sheet.getByRole("button", { name: "Add discount", exact: true }).click();
   await sheet.getByLabel("Discount value", { exact: true }).fill("50");
   assert.match(await bar.innerText(), /19\s+View cart\s+₹900\.00/);
   await sheet.getByRole("button", { name: /^Charge/ }).click();

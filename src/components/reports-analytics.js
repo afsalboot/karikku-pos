@@ -59,8 +59,9 @@ const bar = "block h-full rounded-full bg-[var(--k-chart-1)]";
 const track = "block h-2 overflow-hidden rounded-full bg-surface-3";
 
 const methods = ["Cash", "UPI", "Card"],
-  // Same fixed slot per method as the dashboard: Cash, UPI, Card.
-  colors = ["var(--k-chart-1)", "var(--k-chart-2)", "var(--k-chart-3)"];
+  // Same colour per method as the dashboard and the payment chips:
+  // Cash mango, UPI blue, Card green.
+  colors = ["var(--k-chart-2)", "var(--k-chart-3)", "var(--k-chart-1)"];
 const dateLabel = new Intl.DateTimeFormat("en-IN", {
   day: "numeric",
   month: "short",
@@ -409,7 +410,7 @@ export default function ReportsAnalytics() {
                       >
                         <i
                           className="size-2.5 shrink-0 rounded-full"
-                          style={{ background: colors[i] }}
+                          style={{ background: colors[methods.indexOf(p.name)] }}
                         />
                         <span className="mr-auto">
                           {p.name === "UPI" ? "UPI / GPay" : p.name}

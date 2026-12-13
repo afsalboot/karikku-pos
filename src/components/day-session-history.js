@@ -19,7 +19,7 @@ import {
   PaymentSummary,
   CashMovements,
 } from "./day-session-summary";
-import { btn, card, cx, label as fieldLabel, modalBody, modalFooter, searchInput, searchWrap, sectionTitle, skeleton, table, tableScroll, td, th, tr } from "@/components/ui/kit";
+import { btn, card, cx, modalBody, modalFooter, searchInput, searchWrap, sectionTitle, skeleton, table, tableScroll, td, th, tr } from "@/components/ui/kit";
 export default function SessionHistory({ version }) {
   const [page, setPage] = useState(1),
     [filters, setFilters] = useState({
@@ -56,31 +56,27 @@ export default function SessionHistory({ version }) {
         </button>
       </header>
       <div className="grid grid-cols-2 gap-3 px-5 pb-4 sm:px-6 lg:grid-cols-[1fr_1fr_1fr_1.4fr]">
-        <label className={fieldLabel}>
-          From
           <DateInput
             type="date"
             aria-label="From date"
+            placeholder="From date"
             value={filters.from}
             rangeStart={filters.from} rangeEnd={filters.to}
             max={filters.to || undefined}
             onChange={(e) => filter("from", e.target.value)}
           />
-        </label>
-        <label className={fieldLabel}>
-          To
           <DateInput
             type="date"
             aria-label="To date"
+            placeholder="To date"
             value={filters.to}
             rangeStart={filters.from} rangeEnd={filters.to}
             min={filters.from || undefined}
             onChange={(e) => filter("to", e.target.value)}
           />
-        </label>
-        <label className={fieldLabel}>
-          Status
           <Select
+            aria-label="Status"
+            className="max-lg:col-span-2 [&>select]:w-full"
             value={filters.balance}
             onChange={(e) => filter("balance", e.target.value)}
           >
@@ -96,22 +92,19 @@ export default function SessionHistory({ version }) {
               </option>
             ))}
           </Select>
-        </label>
-        <label className={cx(fieldLabel, "max-lg:col-span-2 max-lg:row-start-1")}>
-          Search
-          <span className={searchWrap}>
+          <span className={cx(searchWrap, "max-lg:col-span-2 max-lg:row-start-1")}>
             <Search size={18} aria-hidden="true" />
             <input
               type="search"
               suppressHydrationWarning
               className={searchInput}
-              placeholder="Name, reason, note or session code"
+              placeholder="Name, reason, date or session code"
               maxLength={100}
               value={filters.search}
+              aria-label="Search sessions"
               onChange={(e) => filter("search", e.target.value)}
             />
           </span>
-        </label>
       </div>
       {result.loading ? (
         slow ? (

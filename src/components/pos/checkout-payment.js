@@ -276,7 +276,7 @@ export default function CheckoutPayment({ draft: d, total }) {
           {d.split && (
             <p className="-mt-1 text-[13px] text-fg-2">Cash amount applied {currency(d.cash)}</p>
           )}
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+          <div className="grid grid-cols-3 gap-2 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none">
             {[
               ["Exact", d.cash, `Exact ${currency(d.cash).replace(/\.00$/, "")}`],
               ...quickAmounts(d.cash).map((v) => [currency(v), v, currency(v).replace(/\.00$/, "")]),

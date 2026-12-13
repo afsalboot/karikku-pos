@@ -42,6 +42,8 @@ Check after each step:
 | 13 | Receipt, 80 and 58 mm | done |
 | 14 | Server extras: same-time comparisons, daily target, insights | done |
 | 15 | Server extras: UPI QR, keep me signed in | done |
+| 16 | Fidelity pass against the mockups | done |
+| 17 | Second fidelity sweep | done |
 
 ## Log
 
@@ -265,3 +267,43 @@ Check after each step:
 - Tests: test-system checks both cookie kinds and rejects a non-boolean `remember`; test-settings checks the QR and waiting state. test-product-receipt now waits for the login page to finish loading before writing the print preview into it; the old timing let late hydration overwrite the receipt.
 - Checks for step 15: lint, build, unit (52), e2e (203), settings (68), loyalty checkout (53), product-receipt (3 suites), mobile cart, pickers (17), touch and pages (36) pass.
 
+### Step 16: Fidelity pass against the mockups (done, 2026-12-13)
+Every artboard was rendered at its canvas size and compared with the app at 1180×820, 390×844 and 1440 px.
+- Whole app:
+  - Rail, phone bottom bar, More panel and profile menu use the mockup icons (`src/components/ui/nav-icons.js`). More is ☰.
+  - `tabular-nums` is no longer on `body`. Inter's tabular set also widened hyphens ("Walk - in", "13 - day", "dd - mm - yyyy"). Money keeps it through `figure`, `tabular-nums` classes and right-aligned table cells.
+  - Products without a photo get one of six tints (DESIGN.md 2.3) picked from the name, with the cup icon (`photoTint`, `--k-photo-1…6`, muted in dark).
+  - Toolbar search and selects are 44px with 14px text from tablet up (`toolbarControl`); phones keep 48px and 16px. Selects use normal weight.
+  - Row ⋯ buttons are a 36px bordered box inside a 44px tap area on tablet and desktop (`moreBtn`).
+  - List pages: 16px between sections; the lead line is 13px on phone and 14px from tablet.
+  - Phone numbers read "98470 12345" (`formatPhone`) in customer and sales lists, the customer page and the sale panel.
+  - Filters buttons use the funnel icon.
+- New sale: "Clear" in red (its accessible name is still "Clear cart"). The discount sits behind "Total · Add discount" until used, and Subtotal shows only with a discount or GST. Menu cards and cart lines show whole rupees as "₹80" (`formatPrice`), as both New sale mockups do; totals, Charge and every other amount keep two decimals (DESIGN.md 14).
+- Payment: the dialog body is on the ground colour with white cards, quick amounts share the row equally and Back to cart sits on the left.
+- Sales: dates read "Today, 10:58 pm", "Yesterday, …" or "12 Dec, …" (`saleDay`).
+- Dashboard (TabDashboardLive, PhDashboardLive, DashboardLive):
+  - Header: title, a "Live · updated just now" badge and refresh, then the line "Sunday, 13 Dec 2026 · compared at the same time of day", then the period and comparison controls on one row. New sale and Add expense show on desktop only. Today refreshes every minute while the page is visible.
+  - Main KPIs have sparklines (running totals since opening, the comparison dashed). Net profit has none: expenses have no time of day, so its curve would be invented.
+  - Small KPIs put the change chip beside the value. Change chips are pills with arrows everywhere, including top products.
+  - Insights use the lightbulb tile. Daily target is a ring (it sweeps in and turns mango when reached) with "On pace to reach ₹X".
+  - Payment split: donut on the left, legend on the right sorted by amount, UPI blue / Cash mango / Card green to match the chips, and "UPI share is up N points vs …" from the comparison day.
+  - New cards for today: Live sales (newest bill highlighted, time ago, payment chip) and Customers and loyalty (new, returning, cashback given, wallet used, bills with a customer, stamp cards completed, free drinks redeemed). Staff today spans the full width. The today-only Expenses card is gone (Expenses is a KPI and part of Cash drawer); other periods keep it, with Recent sales.
+  - Phone follows the DESIGN.md 9 order: KPIs, target, chart, insights, top products, payment split, cash drawer, live sales, loyalty, busy hours, staff. Its KPI block is today's sales across the top, then orders, average bill, net profit and items sold two by two, as in PhDashboardLive.
+  - Server: the extras summary adds `cashbackGiven`, `customerBills`, `returningCustomers` (bought in the range, first seen before it), `stampCardsCompleted` and `freeDrinksRedeemed` from `loyalty_summary`. `view=summary` also returns `payments`.
+- Settings: switch rows no longer print "Enabled" or "Disabled", or rules between rows; the switch shows the state.
+- Left as they are on purpose: the customer fields stay in the payment step (moving them into the cart changes the checkout flow); payment tiles keep "GPay / UPI"; screens keep features the mockups leave out (pagination, extra filters, report tables).
+- Tests: test-system waits for "Live sales" on the Today dashboard, opens "Add discount" before typing a discount and expects "91234 56780" on the customer page. test-mobile-cart also opens "Add discount".
+- Checks for step 16: lint, build, unit (52), e2e (203), touch, mobile cart, settings (70), pickers (17), loyalty checkout (53), product-receipt, reports, day closing (59), expenses, backups (46), root error and pages (36) pass.
+
+### Step 17: Second fidelity sweep (done, 2026-12-14)
+- Settings (TabSettings, Settings, PhSettings): mockup icons for each section (users get the shield), the search and an overview line ("Invoice … · N payment methods · M loyalty programs") above the layout, the invoice preview on one line, descriptions under the receipt switches with rules between rows, Footer message and Paper width (58 mm / 80 mm) at the bottom of Receipt, 44px / 14px text fields on tablet, uppercase group headings on phone and "80 mm" with a space.
+- Users and roles: a Roles and permissions card (Admin, Cashier, with counts) replaces the hint, two-letter initials for one-word names ("AD"), and the bordered more button. Staff today on the dashboard uses the same initials.
+- Reports: payment colours match the dashboard (Cash mango, UPI blue, Card green).
+- Day closing: Recent sessions filters have no labels above them: "From date" and "To date" pickers with the calendar icon on the left, then status and search, as in DayClosing. `DateInput` takes a `placeholder` for this and uses the 44px / 14px toolbar size on tablet.
+- Products and Customers on phone: the header button reads "Add". Product rows stack the price (whole rupees) over the availability switch so names are not cut. The customer stats on phone are Customers and Wallet balances.
+- Expenses on phone: the period chips start with This month, then This week, Today, Yesterday and Custom.
+- Sale complete: "paid in cash" / "by GPay / UPI", rewards named as in the mockup ("Wallet is now ₹…", "Free drink unlocked", "Visit streak 2 of 3"), an uppercase rewards heading and New sale without the plus. The thermal-printer receipt preview stays: the mockup leaves it out, but it is tested in test-product-receipt.
+- Tests: test-product-receipt and test-pickers find the receipt width by its "Paper width" label (the options now read "58 mm" / "80 mm").
+- Checks for step 17: lint, build, unit (52), e2e (203), touch, settings (70), product-receipt, mobile cart, pickers (17), loyalty checkout (53), day closing (59), expenses and reports pass.
+- Customer in the cart (asked for on 2026-12-14): Name and Phone sit side by side at the top of the cart (tablet panel and phone sheet), with the same saved-customer suggestions. The payment dialog no longer has customer fields; it shows the customer under Amount due, and the rewards panel's "Select customer" goes back to the cart's phone field. Charge checks the details first: a required customer, or a half-filled one, shows the message under the fields instead of opening payment. The "Never" setting hides the fields.
+- Tests for the cart customer: test-system fills the customer before Charge and checks the payment dialog shows it (204 assertions), test-settings expects Charge to stop for a required customer, and test-loyalty-checkout picks customers in the cart, then charges. Loyalty (53), settings (70), mobile cart, touch and e2e pass.

@@ -38,6 +38,20 @@ function Pos({ duplicateId }) {
   const [cartOpen, setCartOpen] = useState(false);
   const [paymentError, setPaymentError] = useState("");
   const [customer, setCustomer] = useState({ name: "", phone: "" });
+  const [customerError, setCustomerError] = useState("");
+  const changeCustomer = (value) => { setCustomerError(""); setCustomer(value); };
+  // Customer details are typed in the cart, so check them before payment opens.
+  function proceed() {
+    setPaymentError("");
+    const filled = Boolean(customer.name.trim() || customer.phone.trim());
+    if (preferences.customerPrompt === "REQUIRED" && !filled) { setCustomerError("Add the customer's name and phone"); return; }
+    if (preferences.customerPrompt !== "NEVER" && filled) {
+      const parsed = customerSchema.safeParse(customer);
+      if (!parsed.success) { setCustomerError(parsed.error.issues[0].message); return; }
+    }
+    setCustomerError("");
+    setPaymentOpen(true);
+  }
   const [pending, setPending] = useState(false);
   const [success, setSuccess] = useState(null);
   const [clearing, setClearing] = useState(false);
@@ -177,11 +191,12 @@ function Pos({ duplicateId }) {
           pending={pending}
           totals={totals}
           calculationError={calculationError}
-          onProceed={() => {
-            setPaymentError("");
-            setPaymentOpen(true);
-          }}
+          onProceed={proceed}
           onClear={() => setClearing(true)}
+          customer={customer}
+          setCustomer={changeCustomer}
+          customerPrompt={preferences.customerPrompt}
+          customerError={customerError}
         />
       </div>
       <button
@@ -200,8 +215,9 @@ function Pos({ duplicateId }) {
       </button>
       {cartOpen && <MobileCartSheet onClose={() => setCartOpen(false)} cartProps={{
         cart, user, settings, pending, totals, calculationError,
-        onProceed: () => { setPaymentError(""); setPaymentOpen(true); },
+        onProceed: proceed,
         onClear: () => setClearing(true),
+        customer, setCustomer: changeCustomer, customerPrompt: preferences.customerPrompt, customerError,
       }} />}
       {configure && (
         <ConfigureProduct

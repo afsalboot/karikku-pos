@@ -1,7 +1,7 @@
 import { Printer, RotateCcw, Ban } from "lucide-react";
 import { paymentLabel } from "@/lib/payments";
 import PaymentBreakdown from "./payment-breakdown";
-import { formatCurrency } from "@/lib/client";
+import { formatCurrency, formatPhone } from "@/lib/client";
 import { saleDate, statusLabel } from "./history-utils";
 import { badge, btn, cx, statusTone } from "@/components/ui/kit";
 
@@ -36,7 +36,7 @@ export default function SaleDrawerContent({
             {s.customer?.name || "Walk-in"}
             {s.customer?.phone && (
               <small className="block text-[12px] font-normal text-fg-2">
-                {s.customer.phone}
+                {formatPhone(s.customer.phone)}
               </small>
             )}
           </dd>

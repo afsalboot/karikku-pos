@@ -18,7 +18,7 @@ function Highlight({ text = "", query }) {
   if (start < 0 || end < 0) return text;
   return <>{text.slice(0, start)}<mark className="rounded-[3px] bg-warning-soft text-inherit">{text.slice(start, end)}</mark>{text.slice(end)}</>;
 }
-export default function CustomerPicker({ customer, setCustomer, required = false }) {
+export default function CustomerPicker({ customer, setCustomer, required = false, compact = false, error = "" }) {
   const [active, setActive] = useState(null);
   const [highlight, setHighlight] = useState(0);
   const listId = useId();
@@ -58,12 +58,13 @@ export default function CustomerPicker({ customer, setCustomer, required = false
   }
   return (
     <section
-      className="checkout-customer-picker space-y-3"
+      className={cx("checkout-customer-picker", compact ? "cart-customer relative" : "space-y-3")}
+      aria-label={compact ? "Customer" : undefined}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setActive(null);
       }}
     >
-      <div>
+      {!compact && <div>
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-[14px] font-bold">Customer</h3>
           <span className="text-[12px] font-semibold text-fg-2">{required ? "Required" : "Walk-in if empty"}</span>
@@ -71,18 +72,23 @@ export default function CustomerPicker({ customer, setCustomer, required = false
         <p className="mt-0.5 text-[12px] text-fg-2">
           Type a phone number or name to find a saved customer.
         </p>
-      </div>
-      <div className="grid gap-2.5">
-        {[
+      </div>}
+      <div className={compact ? "grid grid-cols-2 gap-2" : "grid gap-2.5"}>
+        {(compact ? [
+          ["name", "Customer name", required ? "Required" : "Walk-in", 100, User, "Name"],
+          ["phone", "Phone number", required ? "Required" : "Optional", 30, Phone, "Phone"],
+        ] : [
           ["phone", "Phone number", "98470 12345", 30, Phone],
           ["name", "Customer name", "Customer name", 100, User],
-        ].map(([field, label, placeholder, maxLength, Icon]) => (
-          <label className={cx(fieldLabel, "text-[12px] text-fg-2")} key={field}>
-            {label}
+        ]).map(([field, label, placeholder, maxLength, Icon, short]) => (
+          <label className={compact ? "flex min-w-0 flex-col gap-1 text-[12px] font-semibold text-fg-2" : cx(fieldLabel, "text-[12px] text-fg-2")} key={field}>
+            {compact ? short : label}
             <span className="relative">
             <Icon size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-2" aria-hidden="true" />
             <input
-              className={cx(control, "min-h-11 pl-9")}
+              aria-label={compact ? label : undefined}
+              aria-invalid={Boolean(error) || undefined}
+              className={cx(control, "min-h-11 pl-9", compact && "py-1 text-[16px] md:text-[14px]")}
               type={field === "phone" ? "tel" : "text"}
               inputMode={field === "phone" ? "tel" : undefined}
               autoComplete="off"
@@ -119,8 +125,9 @@ export default function CustomerPicker({ customer, setCustomer, required = false
           </label>
         ))}
       </div>
+      {compact && error && <p className="mt-1.5 text-[12px] font-medium text-danger-ink" role="alert">{error}</p>}
       {searching && (
-        <div className="checkout-customer-suggestions overflow-hidden rounded-[14px] border border-line bg-surface p-1 shadow-pop animate-fade-in [&>p]:px-2 [&>p]:pb-1 [&>p]:pt-1.5 [&>p]:text-[12px] [&>p]:text-fg-2 [&>small]:block [&>small]:px-2 [&>small]:pb-1 [&>small]:pt-1.5 [&>small]:text-[12px] [&>small]:text-fg-2">
+        <div className={cx(compact && "absolute inset-x-0 top-full z-30 mt-1")}><div className="checkout-customer-suggestions overflow-hidden rounded-[14px] border border-line bg-surface p-1 shadow-pop animate-fade-in [&>p]:px-2 [&>p]:pb-1 [&>p]:pt-1.5 [&>p]:text-[12px] [&>p]:text-fg-2 [&>small]:block [&>small]:px-2 [&>small]:pb-1 [&>small]:pt-1.5 [&>small]:text-[12px] [&>small]:text-fg-2">
           <div
             id={listId}
             role="listbox"
@@ -164,7 +171,7 @@ export default function CustomerPicker({ customer, setCustomer, required = false
           ) : (
             <small>Select a customer to fill both fields.</small>
           )}
-        </div>
+        </div></div>
       )}
     </section>
   );

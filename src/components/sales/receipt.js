@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { receiptDefaults } from "@/lib/settings-config";
 import { useReactToPrint } from "react-to-print";
-import { CalendarCheck, Check, Gift, Plus, Printer, Stamp, WalletCards } from "lucide-react";
+import { CalendarCheck, Check, Gift, Printer, Stamp, WalletCards } from "lucide-react";
 import { formatCurrency } from "@/lib/client";
 import Modal from "@/components/modal";
 import { salePayments, paymentLabel } from "@/lib/payments";
@@ -182,7 +182,6 @@ export function ReceiptModal({ sale, onClose, success = false, autoPrint = false
           <span className={success ? "max-md:sr-only" : ""}>Print receipt</span>
         </button>
         <button className={cx(btn("primary"), success && "min-h-14 flex-1 rounded-[14px] text-[17px] font-bold md:max-w-72")} onClick={onClose} autoFocus={success}>
-          {success && <Plus size={18} />}
           {success ? "New sale" : "Close"}
         </button>
       </footer>
@@ -194,13 +193,13 @@ export function ReceiptModal({ sale, onClose, success = false, autoPrint = false
 // what was paid, the change to give back and what the customer earned.
 function SaleComplete({ sale, loyaltyEnabled }) {
   const change = Number(sale.changeGiven) || 0;
-  const method = sale.paymentMethod === "Split" ? "split payment" : sale.paymentMethod === "UPI" ? "GPay / UPI" : String(sale.paymentMethod || "").toLowerCase();
+  const method = { Cash: "in cash", UPI: "by GPay / UPI", Card: "by card", Split: "by split payment" }[sale.paymentMethod] || (sale.paymentMethod ? `by ${String(sale.paymentMethod).toLowerCase()}` : "");
   const earned = loyaltyEnabled ? sale.loyaltySummary : null;
   const rewards = earned ? [
-    earned.cashbackEarned > 0 && { icon: WalletCards, tone: "bg-brand-soft text-brand", title: `+${formatCurrency(earned.cashbackEarned)} cashback`, note: Number.isFinite(earned.walletBalance) ? `Wallet balance ${formatCurrency(earned.walletBalance)}` : "Added to the wallet" },
+    earned.cashbackEarned > 0 && { icon: WalletCards, tone: "bg-brand-soft text-brand", title: `+${formatCurrency(earned.cashbackEarned)} cashback`, note: Number.isFinite(earned.walletBalance) ? `Wallet is now ${formatCurrency(earned.walletBalance)}` : "Added to the wallet" },
     earned.stampEarned > 0 && { icon: Stamp, tone: "bg-warning-soft text-warning", title: `${earned.stampEarned} ${earned.stampEarned === 1 ? "stamp" : "stamps"} earned`, note: earned.stampRequired ? `${earned.stampCount} of ${earned.stampRequired} on the stamp card` : "On the stamp card" },
-    earned.rewardsUnlocked?.length > 0 && { icon: Gift, tone: "bg-warning-soft text-warning", title: "Reward unlocked", note: earned.rewardsUnlocked.join(", ") },
-    earned.visitRequired > 0 && earned.visitCount > 0 && { icon: CalendarCheck, tone: "bg-info-soft text-info", title: `Visit ${earned.visitCount} of ${earned.visitRequired}`, note: "Visit streak" },
+    earned.rewardsUnlocked?.length > 0 && { icon: Gift, tone: "bg-warning-soft text-warning", title: earned.rewardsUnlocked.includes("STAMP") ? "Free drink unlocked" : "Reward unlocked", note: earned.rewardsUnlocked.includes("STAMP") ? "Stamp card complete · on the next visit" : earned.rewardsUnlocked.join(", ") },
+    earned.visitRequired > 0 && earned.visitCount > 0 && { icon: CalendarCheck, tone: "bg-info-soft text-info", title: `Visit streak ${earned.visitCount} of ${earned.visitRequired}`, note: earned.visitCount < earned.visitRequired ? `${earned.visitRequired - earned.visitCount} more ${earned.visitRequired - earned.visitCount === 1 ? "visit" : "visits"} to the reward` : "Streak complete" },
     earned.walletRedeemed > 0 && { icon: WalletCards, tone: "bg-surface-3 text-neutral-ink", title: `${formatCurrency(earned.walletRedeemed)} wallet used`, note: "Taken off this bill" },
   ].filter(Boolean) : [];
   return (
@@ -210,7 +209,7 @@ function SaleComplete({ sale, loyaltyEnabled }) {
       </span>
       <div>
         <p className="font-display text-[28px] font-semibold leading-tight md:text-[26px]" aria-hidden="true">Sale complete</p>
-        <p className="mt-1 text-[15px] text-fg-2">{formatCurrency(sale.total)} paid {method && `by ${method}`}</p>
+        <p className="mt-1 text-[15px] text-fg-2">{formatCurrency(sale.total)} paid{method && ` ${method}`}</p>
       </div>
       {sale.cashReceived !== undefined && change > 0 && (
         <div className="rounded-card bg-brand-soft px-5 py-3 text-brand-ink">
@@ -221,7 +220,7 @@ function SaleComplete({ sale, loyaltyEnabled }) {
       <p className="text-[12px] text-fg-2">{[sale.invoiceNumber, sale.customer?.name].filter(Boolean).join(" · ")}</p>
       {rewards.length > 0 && (
         <div className="w-full max-w-md rounded-card border border-line bg-surface px-3.5 py-1 text-left">
-          <p className="pb-1.5 pt-2.5 text-[12px] font-bold text-fg-2">{sale.customer?.name ? `${sale.customer.name.split(" ")[0]} earned` : "Rewards earned"}</p>
+          <p className="pb-1.5 pt-2.5 text-[12px] font-bold uppercase tracking-[0.06em] text-fg-2">{sale.customer?.name ? `${sale.customer.name.split(" ")[0]} earned` : "Rewards earned"}</p>
           {rewards.map(({ icon: Icon, tone, title, note }) => (
             <div key={title} className="flex items-center gap-3 border-t border-line-soft py-3 first-of-type:border-t-0">
               <span className={cx("grid size-10 shrink-0 place-items-center rounded-control", tone)} aria-hidden="true"><Icon size={20} /></span>

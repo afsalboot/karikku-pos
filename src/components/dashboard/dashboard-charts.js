@@ -22,12 +22,33 @@ const colors = [
   "var(--k-chart-3)",
   "var(--k-chart-4)",
 ];
+// Payment colours match the payment chips: UPI blue, Cash mango, Card green.
+const paymentColors = { UPI: colors[2], Cash: colors[1], Card: colors[0], Other: colors[3] };
 export const paymentRows = (payments) =>
-  ["Cash", "UPI", "Card", "Other"].map((name, index) => ({
+  ["UPI", "Cash", "Card", "Other"].map((name) => ({
     name,
     total: payments.find((p) => p._id === name)?.total || 0,
-    color: colors[index],
+    color: paymentColors[name],
   }));
+
+// A small trend line for a KPI card: today solid, the comparison dashed, both
+// on one scale (DESIGN.md 7, Main KPI).
+export function Sparkline({ values, compare, label }) {
+  if (!values || values.length < 2) return null;
+  const all = [...values, ...(compare || [])].filter((v) => Number.isFinite(v));
+  const max = Math.max(...all), min = Math.min(0, ...all);
+  const w = 96, h = 32, span = max - min || 1;
+  const points = (list) =>
+    list.map((v, i) => `${((i / (list.length - 1)) * w).toFixed(1)},${(h - 2 - ((v - min) / span) * (h - 4)).toFixed(1)}`).join(" ");
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="shrink-0 overflow-visible" role="img" aria-label={label}>
+      {compare?.length > 1 && (
+        <polyline points={points(compare)} fill="none" stroke="var(--k-chart-compare)" strokeWidth="1.5" strokeDasharray="5 4" strokeLinecap="round" strokeLinejoin="round" />
+      )}
+      <polyline points={points(values)} fill="none" stroke="var(--k-chart-1)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 function SalesTooltip({ active, payload, label, hourly, count = false }) {
   if (!active || !payload?.length) return null;
   return (
@@ -219,22 +240,41 @@ export function SalesPerformanceChart({ data, today }) {
     </DashboardCard>
   );
 }
-export function PaymentMethodChart({ payments, title = "Payment split" }) {
-  const rows = paymentRows(payments);
+// Donut on the left, amounts and shares on the right (TabDashboardLive), and
+// how the biggest method's share moved against the comparison day.
+export function PaymentMethodChart({ payments, previous, compareLabel = "", title = "Payment split" }) {
+  const rows = paymentRows(payments)
+    .filter((row) => row.total > 0 || row.name !== "Other")
+    .sort((a, b) => b.total - a.total);
   const total = rows.reduce((sum, row) => sum + row.total, 0);
+  const share = (row) => (total ? Math.round((row.total / total) * 100) : 0);
+  let note = null;
+  if (previous && compareLabel && total && rows[0].total > 0) {
+    const before = paymentRows(previous);
+    const beforeTotal = before.reduce((sum, row) => sum + row.total, 0);
+    if (beforeTotal) {
+      const was = Math.round(((before.find((row) => row.name === rows[0].name)?.total || 0) / beforeTotal) * 100);
+      const moved = share(rows[0]) - was;
+      note = moved
+        ? `${rows[0].name} share is ${moved > 0 ? "up" : "down"} ${Math.abs(moved)} point${Math.abs(moved) === 1 ? "" : "s"} ${compareLabel}`
+        : `${rows[0].name} share is the same as ${compareLabel.replace(/^vs /, "")}`;
+    }
+  }
   return (
     <DashboardCard title={title}>
-      <div className="relative h-48">
-        {total > 0 ? (
-          <>
+      <div className="flex flex-1 items-center gap-x-4 sm:gap-x-6">
+        <div className="relative size-[104px] shrink-0 sm:size-[120px]">
+          {total > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={rows.filter((row) => row.total > 0)}
                   dataKey="total"
                   nameKey="name"
-                  innerRadius={58}
-                  outerRadius={76}
+                  innerRadius="62%"
+                  outerRadius="97%"
+                  startAngle={90}
+                  endAngle={-270}
                   stroke="var(--k-surface)"
                   strokeWidth={3}
                   isAnimationActive={false}
@@ -248,29 +288,24 @@ export function PaymentMethodChart({ payments, title = "Payment split" }) {
                 <Tooltip formatter={(value) => currency(value)} {...chartTooltip} />
               </PieChart>
             </ResponsiveContainer>
-            <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-              <strong className="text-lg font-bold">{currency(total)}</strong>
-              <small className="text-[11px] text-fg-3">Total Collected</small>
+          ) : (
+            <div className="size-full rounded-full border-[20px] border-surface-3" aria-hidden="true" />
+          )}
+        </div>
+        <div className="grid min-w-0 flex-1 gap-2.5">
+          {rows.map((row) => (
+            <div key={row.name} className="grid grid-cols-[1fr_auto_2.5rem] items-center gap-2 text-[13px] sm:gap-3 sm:text-[14px]">
+              <span className="inline-flex items-center gap-2 text-fg">
+                <i className="size-2.5 rounded-[3px]" style={{ background: row.color }} />
+                {row.name}
+              </span>
+              <strong className="font-semibold tabular-nums">{currency(row.total)}</strong>
+              <small className="text-right text-[13px] tabular-nums text-fg-2">{share(row)}%</small>
             </div>
-          </>
-        ) : (
-          <div className="grid h-full place-content-center gap-1 text-center">
-            <strong className="text-lg font-bold">{currency(0)}</strong>
-            <small className="text-xs text-fg-3">No payments collected</small>
-          </div>
-        )}
-      </div>
-      <div className="mt-4 grid divide-y divide-line">
-        {rows.map((row) => (
-          <div key={row.name} className="grid grid-cols-[1fr_auto_3rem] items-center gap-3 py-2 text-[13px]">
-            <span className="inline-flex items-center gap-2 text-fg-2">
-              <i className="size-2.5 rounded-full" style={{ background: row.color }} />
-              {row.name}
-            </span>
-            <strong>{currency(row.total)}</strong>
-            <small className="text-right text-xs text-fg-3">{total ? Math.round((row.total / total) * 100) : 0}%</small>
-          </div>
-        ))}
+          ))}
+          {!total && <p className="text-[13px] text-fg-2">No payments collected yet.</p>}
+          {note && <p className="mt-1 text-[13px] text-fg-2">{note}</p>}
+        </div>
       </div>
     </DashboardCard>
   );

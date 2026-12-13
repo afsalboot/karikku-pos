@@ -2,7 +2,7 @@
 import { useCallback, useId, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import PickerPanel from "./picker-panel";
-import { control, cx } from "./kit";
+import { control, toolbarControl, cx } from "./kit";
 
 export default function Select({ children, className = "", onChange, ...props }) {
   const id = useId();
@@ -42,7 +42,7 @@ export default function Select({ children, className = "", onChange, ...props })
     }
   }
   return <span className={cx("picker-select relative inline-block min-w-0 max-w-full align-middle has-disabled:opacity-60", className)}>
-    <select {...props} className={cx(control, "cursor-pointer appearance-none pr-10 font-medium aria-expanded:border-brand aria-expanded:shadow-[inset_0_0_0_1px_var(--k-brand),var(--shadow-ring)]")} aria-expanded={Boolean(anchor)} aria-controls={anchor ? id : undefined} aria-activedescendant={anchor ? `${id}-${active}` : undefined} onChange={e => { onChange?.(e); close(); }} onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.focus(); if (anchor) close(); else open(e.currentTarget); }} onMouseDown={e => e.preventDefault()} onClick={e => e.preventDefault()} onKeyDown={keys}>{children}</select>
+    <select {...props} className={cx(control, toolbarControl, "cursor-pointer appearance-none pr-10 aria-expanded:border-brand aria-expanded:shadow-[inset_0_0_0_1px_var(--k-brand),var(--shadow-ring)]")} aria-expanded={Boolean(anchor)} aria-controls={anchor ? id : undefined} aria-activedescendant={anchor ? `${id}-${active}` : undefined} onChange={e => { onChange?.(e); close(); }} onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.focus(); if (anchor) close(); else open(e.currentTarget); }} onMouseDown={e => e.preventDefault()} onClick={e => e.preventDefault()} onKeyDown={keys}>{children}</select>
     <ChevronDown size={16} className={cx("pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 transition-transform duration-150", anchor ? "rotate-180 text-brand" : "text-fg-2")} aria-hidden="true" />
     {anchor && <PickerPanel anchor={anchor} onClose={close} id={`${id}-panel`} className="select-panel" label={props["aria-label"] ? `Choose ${props["aria-label"].toLowerCase()}` : "Choose an option"}>
       {options.length > 8 && <div className="mb-1.5 flex min-h-11 items-center gap-2 rounded-[10px] bg-bg px-3 text-fg-2"><Search size={16} aria-hidden="true"/><input className="min-h-11 w-full min-w-0 border-0 bg-transparent text-[16px] text-fg outline-none" aria-label="Search options" placeholder="Search options" value={query} onChange={e => { setQuery(e.target.value); setActive(0); }} onKeyDown={keys}/></div>}

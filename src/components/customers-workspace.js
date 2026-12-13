@@ -7,13 +7,13 @@ import {
   RotateCcw,
   MoreHorizontal,
   Users,
-  SlidersHorizontal,
+  Funnel,
   Plus,
 } from "lucide-react";
 import AddCustomer from "./customers/add-customer";
 import { usePhone, useDelayed } from "./ui/use-media";
 import { useData, useDebounce } from "@/hooks/useData";
-import { formatCurrency, formatDate } from "@/lib/client";
+import { formatCurrency, formatDate, formatPhone } from "@/lib/client";
 import { EmptyState, ErrorBanner, PageHeading } from "./ui/shared";
 import RecordPagination from "./ui/record-pagination";
 import Modal from "./modal";
@@ -38,8 +38,7 @@ import {
   tableScroll,
   td,
   th,
-  tr,
-} from "@/components/ui/kit";
+  tr, moreBtn } from "@/components/ui/kit";
 
 export default function CustomersWorkspace() {
   const [query, setQuery] = useState("");
@@ -95,7 +94,7 @@ export default function CustomersWorkspace() {
   const wallet = (c) => c.loyalty?.walletBalance || 0;
   const moreButton = (c) => (
     <button
-      className={cx(iconBtn, "customer-more")}
+      className={cx(moreBtn, "customer-more")}
       aria-label={`Actions for ${c.name || "Customer"}`}
       aria-haspopup="menu"
       aria-expanded={menu?.customer._id === c._id}
@@ -193,16 +192,16 @@ export default function CustomersWorkspace() {
     ["Returning", "returningCustomers"],
     ["New this month", "newCustomers"],
     ["Wallet balances", "walletBalances"],
-  ].slice(0, phone ? 2 : 4);
+  ].filter((_, i) => !phone || i === 0 || i === 3);
   return (
     <div className={pageStack}>
       <PageHeading
         title="Customers"
         description="Buyers, their visits and rewards"
       >
-        <button type="button" className={btn("primary")} onClick={() => setAdding(true)}>
+        <button type="button" className={btn("primary")} aria-label="Add customer" onClick={() => setAdding(true)}>
           <Plus size={17} aria-hidden="true" />
-          Add customer
+          Add<span className="max-md:hidden"> customer</span>
         </button>
       </PageHeading>
       {!phone && statBlock(stats)}
@@ -240,7 +239,7 @@ export default function CustomersWorkspace() {
               aria-controls="customer-extra-filters"
               onClick={() => setExpanded(!expanded)}
             >
-              <SlidersHorizontal size={17} />
+              <Funnel size={17} />
             </button>
           ) : (
             <div className="flex flex-[1_1_420px] flex-wrap items-center gap-2.5 [&>*]:min-w-0 [&>*]:flex-1">
@@ -328,7 +327,7 @@ export default function CustomersWorkspace() {
                           {c.name || "Customer"}
                         </span>
                         <span className="block truncate text-[12px] text-fg-2">
-                          {c.phone} · {c.orders}{" "}
+                          {formatPhone(c.phone)} · {c.orders}{" "}
                           {c.orders === 1 ? "visit" : "visits"}
                         </span>
                       </span>
@@ -405,7 +404,7 @@ export default function CustomersWorkspace() {
                           </button>
                         </td>
                         <td className={cx(td, "tabular-nums text-fg-2")}>
-                          {c.phone}
+                          {formatPhone(c.phone)}
                         </td>
                         <td className={cx(td, "text-right tabular-nums")}>
                           {c.orders}

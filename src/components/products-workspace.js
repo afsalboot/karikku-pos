@@ -8,7 +8,7 @@ import {
   MoreHorizontal,
   RotateCcw,
   Package,
-  SlidersHorizontal,
+  Funnel,
 } from "lucide-react";
 import { usePhone, useDelayed } from "./ui/use-media";
 import { toast } from "sonner";
@@ -18,7 +18,7 @@ import ProductBulkDialog from "./products/product-bulk-dialog";
 import ProductDetails from "./products/product-details";
 import ProductActions from "./products/product-actions";
 import ProductImage from "./pos/product-image";
-import { api, formatCurrency } from "@/lib/client";
+import { api, formatCurrency, formatPrice } from "@/lib/client";
 import { useData, useDebounce } from "@/hooks/useData";
 import { EmptyState, ErrorBanner, PageHeading } from "./ui/shared";
 import {
@@ -39,8 +39,7 @@ import {
   tableScroll,
   td,
   th,
-  tr,
-} from "@/components/ui/kit";
+  tr, moreBtn } from "@/components/ui/kit";
 
 const blank = () => ({
   name: "",
@@ -243,7 +242,7 @@ export default function ProductsWorkspace() {
   );
   const moreButton = (p) => (
     <button
-      className={cx(iconBtn, "product-more")}
+      className={cx(moreBtn, "product-more")}
       aria-label={`Actions for ${p.name}`}
       aria-haspopup="menu"
       aria-expanded={menu?.product._id === p._id}
@@ -261,7 +260,7 @@ export default function ProductsWorkspace() {
   );
   const thumb = (p) => (
     <span className="relative block size-10 shrink-0 overflow-hidden rounded-[10px] bg-surface-2">
-      <ProductImage src={p.imageUrl} size={22} />
+      <ProductImage src={p.imageUrl} size={18} tint={p.name} />
     </span>
   );
   const nameNote = (p) =>
@@ -289,9 +288,9 @@ export default function ProductsWorkspace() {
             : "Menu items, prices and availability."
         }
       >
-        <button className={btn("primary")} onClick={() => setEditor(blank())}>
+        <button className={btn("primary")} aria-label="Add product" onClick={() => setEditor(blank())}>
           <Plus size={18} />
-          Add product
+          Add<span className="max-md:hidden"> product</span>
         </button>
       </PageHeading>
       <section className={cx(panel, "flex flex-col gap-3")}>
@@ -332,7 +331,7 @@ export default function ProductsWorkspace() {
               aria-controls="product-extra-filters"
               onClick={() => setExpanded(!expanded)}
             >
-              <SlidersHorizontal size={17} />
+              <Funnel size={17} />
               {activeFilters > 0 && (
                 <span className="absolute -right-1.5 -top-1.5 grid min-w-5.5 place-items-center rounded-full bg-brand px-1.5 text-[12px] font-bold leading-5.5 text-on-brand">
                   {activeFilters}
@@ -469,10 +468,12 @@ export default function ProductsWorkspace() {
                         </span>
                       </span>
                     </button>
-                    <strong className="text-[15px] tabular-nums">
-                      {formatCurrency(p.basePrice)}
-                    </strong>
-                    {availabilitySwitch(p, false)}
+                    <span className="flex shrink-0 flex-col items-end [&>.product-availability]:-my-1.5 [&>.product-availability]:justify-end">
+                      <strong className="text-[15px] tabular-nums">
+                        {formatPrice(p.basePrice)}
+                      </strong>
+                      {availabilitySwitch(p, false)}
+                    </span>
                     {moreButton(p)}
                   </li>
                 ))}

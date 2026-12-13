@@ -193,10 +193,14 @@ try {
   check(await page.locator(".pos-quantity").textContent().then(t=>t.includes("2")),"Default quantity is used by product selection");
   check(await page.getByRole("button",{name:"Add note for Test Juice",exact:true}).count()===0,"Item note control hidden when disabled");
   await page.getByRole("button",{name: /^Charge/}).click();
+  await page.locator(".cart-customer").getByRole("alert").waitFor();
+  check(await page.getByRole("dialog",{name:"Payment",exact:true}).count()===0,"Required customer blocks checkout completion");
+  await page.getByRole("combobox",{name:"Customer name",exact:true}).fill("Test Customer");
+  await page.getByRole("combobox",{name:"Phone number",exact:true}).fill("9999999999");
+  await page.getByRole("button",{name: /^Charge/}).click();
   await page.getByRole("button",{name:"Cash",exact:true}).click();
   check(await page.getByRole("switch",{name:"Split payment",exact:true}).count()===0,"Split control hidden when disabled");
   check(await page.getByLabel("Cash received",{exact:true}).count()===0,"Cash amount entry hidden when disabled");
-  check(await page.getByRole("button",{name:/Complete sale/}).isDisabled(),"Required customer blocks checkout completion");
   await page.getByRole("button",{name:"Back to cart",exact:true}).click();
   check((await checkout({customer,items,paymentMethod:"Split",payments:[{method:"Cash",amount:200},{method:"UPI",amount:200}]})).status===400,"Server enforces disabled split");
   check((await checkout({customer,items,cashReceived:500})).status===400,"Server enforces disabled cash entry");

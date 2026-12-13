@@ -1,11 +1,13 @@
+import { useState } from "react";
 import { ShoppingBag, X } from "lucide-react";
 import { formatCurrency } from "@/lib/client";
 import CartItem from "./cart-item";
+import CustomerPicker from "./customer-picker";
 import { control, cx, iconBtn, label } from "@/components/ui/kit";
 
 function DiscountControl({ discount, setDiscount, settings }) {
   return (
-    <div>
+    <div className="animate-fade-in">
       <div className="flex items-center gap-2">
         <span className="mr-auto text-[14px] text-fg-2">Discount</span>
         <div
@@ -58,9 +60,18 @@ export default function CartPanel({
   onProceed,
   onClear,
   onClose,
+  customer,
+  setCustomer,
+  customerPrompt = "OPTIONAL",
+  customerError = "",
 }) {
   const count = cart.items.reduce((sum, item) => sum + item.quantity, 0);
   const sheet = Boolean(onClose);
+  // The discount sits behind "Add discount" until it is used (TabPOS).
+  const [discountOpen, setDiscountOpen] = useState(false);
+  const discountUsed = Number(cart.discount?.value) > 0;
+  const showDiscount = settings.discountEnabled !== false && (discountOpen || discountUsed);
+  const showSubtotal = showDiscount || totals?.discount.amount > 0 || settings.gstEnabled;
   return (
     <aside
       id={sheet ? "mobile-current-sale" : "current-sale"}
@@ -87,11 +98,12 @@ export default function CartPanel({
         </div>
         <button
           type="button"
-          className="min-h-11 rounded-md px-2 text-[13px] font-semibold text-danger-ink hover:enabled:underline disabled:text-disabled"
+          aria-label="Clear cart"
+          className="min-h-11 rounded-md px-2 text-[14px] font-semibold text-danger-ink hover:enabled:underline disabled:text-disabled"
           disabled={pending || !cart.items.length}
           onClick={onClear}
         >
-          Clear cart
+          Clear
         </button>
         {sheet && <button type="button" className={cx(iconBtn, "size-11")} aria-label="Close cart" onClick={onClose}><X size={20} /></button>}
       </div>
@@ -99,6 +111,11 @@ export default function CartPanel({
         disabled={pending}
         className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
+        {customer && customerPrompt !== "NEVER" && (
+          <div className={cx("shrink-0 px-4", sheet ? "pt-3" : "pt-1.5", "pb-2.5")}>
+            <CustomerPicker compact customer={customer} setCustomer={setCustomer} required={customerPrompt === "REQUIRED"} error={customerError} />
+          </div>
+        )}
         <div className={cx("pos-cart-items min-h-0 flex-1 overflow-y-auto overscroll-contain", "px-4")}>
           {cart.items.length ? (
             cart.items.map((item) => (
@@ -117,11 +134,13 @@ export default function CartPanel({
           )}
         </div>
         <div className={cx("pos-cart-footer shrink-0 space-y-2.5 border-t border-line-soft px-4 pt-3.5", sheet ? "pb-[calc(12px+env(safe-area-inset-bottom))]" : "pb-4")}>
-          <div className="flex justify-between text-[14px]">
-            <span className="text-fg-2">Subtotal</span>
-            <span className="font-semibold">{formatCurrency(cart.calculateSubtotal())}</span>
-          </div>
-          {settings.discountEnabled !== false && (
+          {showSubtotal && (
+            <div className="flex justify-between text-[14px]">
+              <span className="text-fg-2">Subtotal</span>
+              <span className="font-semibold tabular-nums">{formatCurrency(cart.calculateSubtotal())}</span>
+            </div>
+          )}
+          {showDiscount && (
             <DiscountControl
               settings={settings}
               discount={cart.discount}
@@ -141,7 +160,21 @@ export default function CartPanel({
             </div>
           )}
           <div className="flex items-center justify-between gap-3 pt-1 text-fg">
-            <span className="text-[14px] text-fg-2">Total</span>
+            <span className="flex items-center text-[14px] text-fg-2">
+              Total
+              {settings.discountEnabled !== false && !showDiscount && (
+                <>
+                  <span aria-hidden="true" className="px-1">·</span>
+                  <button
+                    type="button"
+                    className="-my-3 min-h-11 font-semibold text-brand hover:underline"
+                    onClick={() => setDiscountOpen(true)}
+                  >
+                    Add discount
+                  </button>
+                </>
+              )}
+            </span>
             <span className="font-display text-[28px] font-bold leading-none tabular-nums">{formatCurrency(totals?.total)}</span>
           </div>
           {calculationError && (

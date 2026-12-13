@@ -75,8 +75,8 @@ try {
   check((await call("/day-sessions")).data.current.cashOut===10,"Dropdown works inside modal and preserves server payload");
   await page.goto(base+"/settings"); await page.getByRole("button",{name:"Payments",exact:true}).first().click();
   await page.getByRole("button",{name:"Invoice and receipt",exact:true}).click();
-  const receiptSize=page.locator('select').filter({has:page.locator('option',{hasText:'58mm'})}).first();
-  await receiptSize.click(); await page.locator('.select-panel').getByRole('option',{name:'58mm',exact:true}).click();
+  const receiptSize=page.getByLabel('Paper width',{exact:true});
+  await receiptSize.click(); await page.locator('.select-panel').getByRole('option',{name:'58 mm',exact:true}).click();
   check(await receiptSize.inputValue()==='58mm','Settings dropdown retains draft updates');
   check(errors.length===0,'No browser errors: '+errors.join(', '));
   console.log(`PASS: ${checks} calendar/dropdown browser checks.`);

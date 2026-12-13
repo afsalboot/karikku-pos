@@ -247,7 +247,7 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll("button")].some(b => b.textContent.includes("Save changes") && b.disabled));
   assert.equal((await call("/settings")).data.invoicePrefix, "INV-");
   await page.screenshot({ path: "test-results/settings-without-business.png", fullPage: true });
-  await page.getByLabel("Receipt size", { exact: true }).selectOption("58mm");
+  await page.getByLabel("Paper width", { exact: true }).selectOption("58mm");
   await page.getByRole("button", { name: "Preview receipt", exact: true }).click();
   await page.locator(".receipt").first().waitFor();
   await page.evaluate(() => { window.__printedReceipt = null; });

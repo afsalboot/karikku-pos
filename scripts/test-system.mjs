@@ -799,7 +799,7 @@ try {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL("**/dashboard");
   await page
-    .getByRole("heading", { name: "Recent sales", exact: true })
+    .getByRole("heading", { name: "Live sales", exact: true })
     .waitFor();
   check(
     (await page.locator(".dash-primary-grid .dash-stat").count()) === 4,
@@ -823,7 +823,7 @@ try {
   );
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await page
-    .getByRole("heading", { name: "Recent sales", exact: true })
+    .getByRole("heading", { name: "Live sales", exact: true })
     .waitFor();
   await page.screenshot({
     path: "test-results/dashboard-desktop.png",
@@ -1182,17 +1182,8 @@ try {
     .getByRole("button", { name: "Add note for Browser Juice", exact: true })
     .click();
   await page.getByLabel("Note for Browser Juice").fill("Less sugar");
+  await page.locator("#current-sale").getByRole("button", { name: "Add discount", exact: true }).click();
   await page.getByLabel("Discount value").fill("20");
-  await page
-    .getByRole("button", { name: /^Charge/ })
-    .click();
-  await page.getByRole("dialog",{name:"Payment", exact: true }).waitFor();
-  check(
-    await page
-      .getByRole("button", { name: "Complete sale · ₹220.00", exact: true })
-      .isDisabled(),
-    "Checkout requires selecting a payment method",
-  );
   await page.getByLabel("Customer name", { exact: true }).fill("Up");
   const existingOption = page.getByRole("option", {
     name: /Updated Customer.*9876543210/,
@@ -1221,11 +1212,24 @@ try {
   );
   await page.getByLabel("Customer name", { exact: true }).fill("");
   await page.getByLabel("Phone number", { exact: true }).fill("");
+  await page
+    .getByRole("button", { name: /^Charge/ })
+    .click();
+  await page.getByRole("dialog",{name:"Payment", exact: true }).waitFor();
+  check(
+    await page
+      .getByRole("button", { name: "Complete sale · ₹220.00", exact: true })
+      .isDisabled(),
+    "Checkout requires selecting a payment method",
+  );
   await page.getByRole("button", { name: "Back to cart", exact: true }).click();
   check(
     (await page.locator(".pos-cart-item").count()) === 1,
     "Closing checkout retains the cart",
   );
+  // Customer details are typed at the top of the cart, before Charge.
+  await page.getByLabel("Customer name", { exact: true }).fill("Browser Customer");
+  await page.getByLabel("Phone number", { exact: true }).fill("9123456780");
   await page
     .getByRole("button", { name: /^Charge/ })
     .click();
@@ -1414,10 +1418,10 @@ try {
     "Mobile checkout footer remains pinned below the scrolling form",
   );
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page
-    .getByLabel("Customer name", { exact: true })
-    .fill("Browser Customer");
-  await page.getByLabel("Phone number", { exact: true }).fill("9123456780");
+  check(
+    (await checkoutDialog.textContent()).includes("Browser Customer · 9123456780"),
+    "Payment shows the customer typed in the cart",
+  );
   await page.screenshot({
     path: "test-results/pos-desktop.png",
     fullPage: true,
@@ -1505,7 +1509,7 @@ try {
     .waitFor();
   await page.getByRole("dialog").getByRole("button", { name: /JS-/ }).waitFor();
   check(
-    (await page.getByRole("dialog").textContent()).includes("9123456780"),
+    (await page.getByRole("dialog").textContent()).includes("91234 56780"),
     "Customer module shows saved details and linked purchase history",
   );
   await page.screenshot({

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { formatCurrency } from "@/lib/client";
+import { formatCurrency, formatPrice } from "@/lib/client";
 
 // One line of the sale (TabPOS): name and price each, the quantity keys and
 // the line total; Note and Remove underneath. Remove offers Undo.
@@ -27,7 +27,7 @@ export default function CartItem({ item, cart, settings = {} }) {
             {item.name}
           </strong>
           <small className="block text-[12px] leading-snug text-fg-2 tabular-nums">
-            {formatCurrency(item.unitTotal)} each{details && ` · ${details}`}
+            {formatPrice(item.unitTotal)} each{details && ` · ${details}`}
           </small>
         </div>
         <div className="pos-quantity flex shrink-0 items-center overflow-hidden rounded-control border border-line">
@@ -54,7 +54,7 @@ export default function CartItem({ item, cart, settings = {} }) {
           </button>
         </div>
         <strong className="w-16 shrink-0 text-right text-[14px] font-semibold tabular-nums">
-          {formatCurrency(item.unitTotal * item.quantity)}
+          {formatPrice(item.unitTotal * item.quantity)}
         </strong>
       </div>
       <div className="-mb-1 flex items-center justify-between">

@@ -22,7 +22,7 @@ export default function ProductDetails({
         <div className="flex flex-col gap-4 p-4 sm:p-5">
           <div className="flex items-center gap-3.5">
             <div className="relative size-20 shrink-0 overflow-hidden rounded-card bg-surface-2">
-              <ProductImage src={p.imageUrl} size={36} />
+              <ProductImage src={p.imageUrl} size={32} tint={p.name} />
             </div>
             <div className="min-w-0">
               <h2 className="font-display text-[20px] font-semibold leading-tight">

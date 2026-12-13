@@ -117,4 +117,14 @@ const dateFormatter = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
 });
 export const formatCurrency = (value = 0) => currencyFormatter.format(value);
+// Menu cards and cart lines (TabPOS): "₹80" for whole rupees, else "₹80.50".
+export const formatPrice = (value = 0) =>
+  Number.isInteger(Number(value))
+    ? currencyFormatter.format(value).replace(/\.00$/, "")
+    : currencyFormatter.format(value);
+// Indian mobile numbers read as two groups: "98470 12345".
+export const formatPhone = (value = "") => {
+  const text = String(value || "").trim();
+  return /^\d{10}$/.test(text) ? `${text.slice(0, 5)} ${text.slice(5)}` : text;
+};
 export const formatDate = (value) => dateFormatter.format(new Date(value));

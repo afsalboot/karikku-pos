@@ -24,6 +24,13 @@
   --k-surface-2: #f7f9f6;     /* surface-2 */
   --k-surface-3: #eef0ec;     /* neutral-tint */
   --k-track: #e6eae4;         /* segmented track, skeleton base */
+  /* Product photo tints when there is no photo (DESIGN.md 2.3). */
+  --k-photo-1: #dcebc9;
+  --k-photo-2: #eadcd0;
+  --k-photo-3: #f5dce3;
+  --k-photo-4: #e7f1c4;
+  --k-photo-5: #fbe3bc;
+  --k-photo-6: #fcddc4;
   --k-line: #e2e7e0;          /* border */
   --k-line-soft: #eef1ec;     /* divider */
   --k-line-strong: #c9d3cc;
@@ -88,6 +95,12 @@
   --k-surface-2: #1b2721;
   --k-surface-3: #223029;
   --k-track: #111a16;
+  --k-photo-1: color-mix(in srgb, #dcebc9 16%, #16201b);
+  --k-photo-2: color-mix(in srgb, #eadcd0 16%, #16201b);
+  --k-photo-3: color-mix(in srgb, #f5dce3 16%, #16201b);
+  --k-photo-4: color-mix(in srgb, #e7f1c4 16%, #16201b);
+  --k-photo-5: color-mix(in srgb, #fbe3bc 16%, #16201b);
+  --k-photo-6: color-mix(in srgb, #fcddc4 16%, #16201b);
   --k-line: #2a3830;
   --k-line-soft: #223029;
   --k-line-strong: #3a4a41;
@@ -236,6 +249,10 @@
   --animate-badge-pop: badge-pop 220ms var(--ease-spring);
   --animate-live-pulse: live-pulse 2s ease-out infinite;
   --animate-qr-wait: qr-wait 1.6s ease-in-out infinite;
+  --animate-target-ring: target-ring 800ms var(--ease-snap) both;
+  @keyframes target-ring {
+    from { stroke-dashoffset: var(--ring-from); }
+  }
   --animate-shake: shake 300ms ease;
   --animate-shimmer: shimmer 1.4s ease infinite;
   --animate-mobile-cart-enter: mobile-cart-enter 260ms var(--ease-snap) both;
@@ -373,6 +390,11 @@
     font-size: 15px;
     line-height: 1.45;
     -webkit-font-smoothing: antialiased;
+  }
+  /* Tabular figures only where numbers line up (money columns). Inter's
+     tabular set also widens hyphens, so it is not on the whole page. */
+  td.text-right,
+  th.text-right {
     font-variant-numeric: tabular-nums;
   }
   h1, h2, h3 {

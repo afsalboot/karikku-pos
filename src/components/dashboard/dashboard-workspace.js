@@ -1,26 +1,28 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/components/layout/app-shell";
 import { useData } from "@/hooks/useData";
 import { formatCurrency as currency } from "@/lib/client";
 import { businessDate } from "@/lib/dates";
 import DashboardHeader from "./dashboard-header";
 import {
+  ChangeChip,
   StatCard,
   TopSellingProducts,
   RecentSales,
+  LiveSales,
   ExpenseOverview,
   DashboardSkeleton,
   muted,
   primaryGrid,
   secondaryGrid,
 } from "./dashboard-cards";
-import { ArrowDown, ArrowUp, IndianRupee, ReceiptText, TrendingUp, Wallet } from "lucide-react";
+import { IndianRupee, ReceiptText, TrendingUp, Wallet } from "lucide-react";
 import { cx, segment, segmented, textBtn } from "@/components/ui/kit";
 import { ErrorBanner } from "@/components/ui/shared";
-import { SalesPerformanceChart, PaymentMethodChart, CompareChart } from "./dashboard-charts";
-import { BusyHours, CashDrawer, DailyTarget, Insights, StaffToday, istMinutes, weekdays } from "./dashboard-live";
-import { periodRange, previousRange, comparison, shiftDate } from "./period";
+import { SalesPerformanceChart, PaymentMethodChart, CompareChart, Sparkline } from "./dashboard-charts";
+import { BusyHours, CashDrawer, CustomersLoyalty, DailyTarget, Insights, StaffToday, istMinutes, weekdays } from "./dashboard-live";
+import { periodRange, previousRange, comparison, shiftDate, hourlySeries } from "./period";
 
 // Comparison day for "Today": same time of day yesterday, on the same
 // weekday last week, or on the same date last month.
@@ -34,6 +36,21 @@ function compareRange(mode, today) {
   return shiftDate(today, -1);
 }
 const weekdayOf = (date) => (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
+
+// Running totals hour by hour, from opening (8 am or the first sale) to now,
+// for the KPI sparklines. Average bill is the running sales ÷ running orders.
+function runningSeries(hourly, from, to) {
+  const hours = hourlySeries(hourly || []);
+  const sales = [], orders = [], average = [];
+  for (let hour = from, s = 0, o = 0; hour <= to; hour++) {
+    s += hours[hour].sales;
+    o += hours[hour].orders;
+    sales.push(s);
+    orders.push(o);
+    average.push(o ? s / o : 0);
+  }
+  return { sales, orders, average };
+}
 
 // The change line under a KPI: a ▲/▼ percentage chip, the comparison label
 // and the previous value (DESIGN.md 9).
@@ -49,16 +66,7 @@ function Comparison({ current, previous, count, label, inverse = false, note, ch
       {value === null ? (
         chipOnly ? null : <span>No previous sales</span>
       ) : (
-        <span
-          className={cx(
-            "inline-flex items-center gap-0.5 rounded-full py-0.5 pl-1 pr-2 font-bold",
-            delta === 0 ? "bg-surface-3 text-neutral-ink" : good ? "bg-brand-soft text-brand-ink" : "bg-danger-soft text-danger-ink",
-          )}
-        >
-          {delta > 0 ? <ArrowUp size={13} aria-hidden="true" /> : delta < 0 ? <ArrowDown size={13} aria-hidden="true" /> : null}
-          <span className="sr-only">{delta > 0 ? "Up" : delta < 0 ? "Down" : "No change"}</span>
-          {Math.abs(value).toFixed(0)}%
-        </span>
+        <ChangeChip value={delta === 0 ? 0 : Math.sign(delta) * Math.abs(value)} good={good} />
       )}
       {!chipOnly && <span>{label}</span>}
       {!chipOnly && <span>({shown} {note || "before"})</span>}
@@ -71,6 +79,8 @@ export default function DashboardWorkspace() {
   const [range, setRange] = useState(() => periodRange("today"));
   const [mode, setMode] = useState("day");
   const [now, setNow] = useState(() => istMinutes());
+  const [updatedAt, setUpdatedAt] = useState(() => Date.now());
+  const [clock, setClock] = useState(() => Date.now());
   const today = period === "today";
   const compareDate = compareRange(mode, range.from);
   const previousQuery = today
@@ -78,17 +88,37 @@ export default function DashboardWorkspace() {
     : previousRange(range);
   const result = useData(`/dashboard?${new URLSearchParams(range)}`);
   const previous = useData(`/reports?view=summary&${new URLSearchParams(previousQuery)}`);
+  const refreshLive = result.refresh;
+  // Live (DESIGN.md 9): today's figures refresh every minute; the badge says
+  // how long ago.
+  useEffect(() => {
+    if (!today) return undefined;
+    let ticks = 0;
+    const timer = setInterval(() => {
+      ticks += 1;
+      setClock(Date.now());
+      if (ticks % 2 === 0 && document.visibilityState === "visible") {
+        setUpdatedAt(Date.now());
+        refreshLive();
+      }
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [today, refreshLive]);
   function onPeriod(value) {
     setPeriod(value);
     if (value !== "custom") setRange(periodRange(value));
   }
   function refresh() {
     setNow(istMinutes());
+    setUpdatedAt(Date.now());
+    setClock(Date.now());
     if (period !== "custom" && range.to !== businessDate())
       setRange(periodRange(period));
     result.refresh();
     previous.refresh();
   }
+  const sinceUpdate = Math.max(0, Math.floor((clock - updatedAt) / 60000));
+  const updated = sinceUpdate < 1 ? "just now" : `${sinceUpdate} min ago`;
   const data = result.data;
   const summary = data?.summary;
   const prev = previous.data?.summary;
@@ -102,17 +132,44 @@ export default function DashboardWorkspace() {
   const kpi = (key, props = {}) => (
     <Comparison current={summary[key] || 0} previous={prev ? prev[key] || 0 : undefined} label={comparisonLabel} note={note} {...props} />
   );
+  const phoneHidden = today ? "max-md:hidden" : "";
+  // Sparklines for today: running totals since opening, against the same
+  // hours of the comparison day.
+  let spark = null;
+  if (today && data) {
+    const first = Math.min(8, ...(data.hourly || []).filter((h) => h.orders > 0).map((h) => h._id));
+    const end = Math.max(first + 1, Math.min(23, nowHour));
+    const mine = runningSeries(data.hourly, first, end);
+    const theirs = previous.data ? runningSeries(previous.data.hourly, first, end) : {};
+    spark = (key, name) => (
+      <Sparkline values={mine[key]} compare={theirs[key]} label={`${name} through the day, ${comparisonLabel}`} />
+    );
+  }
   return (
     <div className="dashboard-workspace">
       <DashboardHeader
         user={user}
+        updated={updated}
         period={period}
         range={range}
         onPeriod={onPeriod}
         onRange={setRange}
         onRefresh={refresh}
         loading={result.loading || previous.loading}
-      />
+      >
+        {today && data && (
+          <>
+            <div className={cx(segmented, "w-full p-1 sm:w-auto")} role="group" aria-label="Compare today with">
+              {[["day", "Yesterday"], ["week", `Last ${weekdays[weekday]}`], ["month", "Last month"]].map(([value, label]) => (
+                <button type="button" key={value} className={cx(segment, "flex-1 px-2.5 sm:flex-none sm:px-3.5")} aria-pressed={mode === value} onClick={() => { setMode(value); setNow(istMinutes()); }}>
+                  <span className="max-sm:hidden">vs </span>{label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[13px] text-fg-2">Same time of day</span>
+          </>
+        )}
+      </DashboardHeader>
       {result.loading ? (
         <DashboardSkeleton />
       ) : result.error ? (
@@ -120,43 +177,36 @@ export default function DashboardWorkspace() {
       ) : (
         data && (
           <>
-            {today && (
-              <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-                <div className={cx(segmented, "w-full p-1 sm:w-auto")} role="group" aria-label="Compare today with">
-                  {[["day", "Yesterday"], ["week", `Last ${weekdays[weekday]}`], ["month", "Last month"]].map(([value, label]) => (
-                    <button type="button" key={value} className={cx(segment, "flex-1 px-2.5 sm:flex-none sm:px-3.5")} aria-pressed={mode === value} onClick={() => { setMode(value); setNow(istMinutes()); }}>
-                      <span className="max-sm:hidden">vs </span>{label}
-                    </button>
-                  ))}
-                </div>
-                <span className="text-[13px] text-fg-2">Same time of day</span>
-              </div>
-            )}
-            <div className={primaryGrid}>
-              <StatCard icon={IndianRupee} label={today ? "Today's sales" : "Total sales"} value={currency(summary.sales)}>
+            {/* Phone (PhDashboardLive): one 2-column block of sales, orders,
+                average bill, net profit and items sold; the rest are in the
+                loyalty and cash cards further down. */}
+            <div className="mb-4 grid grid-cols-2 gap-2.5 md:mb-0 md:block">
+            <div className={cx(primaryGrid, "max-md:contents")}>
+              <StatCard className="max-md:col-span-2" icon={IndianRupee} label={today ? "Today's sales" : "Total sales"} value={currency(summary.sales)} spark={spark?.("sales", "Sales")}>
                 {kpi("sales", { note: today ? byTime : "before" })}
               </StatCard>
-              <StatCard icon={ReceiptText} label={today ? "Orders today" : "Orders"} value={summary.orders.toLocaleString("en-IN")}>
+              <StatCard minor icon={ReceiptText} label={today ? "Orders today" : "Orders"} value={summary.orders.toLocaleString("en-IN")} spark={spark?.("orders", "Orders")}>
                 {kpi("orders", { count: true })}
               </StatCard>
-              <StatCard icon={Wallet} label="Average bill" value={currency(summary.averageBill)}>
+              <StatCard minor icon={Wallet} label="Average bill" value={currency(summary.averageBill)} spark={spark?.("average", "Average bill")}>
                 {kpi("averageBill")}
               </StatCard>
-              <StatCard icon={TrendingUp} label="Net profit" value={currency(summary.netEarnings)}>
+              <StatCard minor icon={TrendingUp} label="Net profit" value={currency(summary.netEarnings)}>
                 {prev ? kpi("netEarnings") : (
                   <span>Sales {currency(summary.sales)} − expenses {currency(summary.expenses)}</span>
                 )}
               </StatCard>
             </div>
-            <div className={secondaryGrid}>
-              <StatCard compact label="Items sold" value={(summary.itemsSold || 0).toLocaleString("en-IN")}>{kpi("itemsSold", { chipOnly: true })}</StatCard>
-              <StatCard compact label="Expenses" value={currency(summary.expenses)}>{kpi("expenses", { chipOnly: true, inverse: true })}</StatCard>
-              <StatCard compact label="Discounts" value={currency(summary.discount)}>{kpi("discount", { chipOnly: true, inverse: true })}</StatCard>
-              <StatCard compact label="Refunds" value={currency(summary.refunds || 0)}>
+            <div className={cx(secondaryGrid, "max-md:contents")}>
+              <StatCard compact label="Items sold" value={(summary.itemsSold || 0).toLocaleString("en-IN")} chip={kpi("itemsSold", { chipOnly: true })} />
+              <StatCard compact className={phoneHidden} label="Expenses" value={currency(summary.expenses)} chip={kpi("expenses", { chipOnly: true, inverse: true })} />
+              <StatCard compact className={phoneHidden} label="Discounts" value={currency(summary.discount)} chip={kpi("discount", { chipOnly: true, inverse: true })} />
+              <StatCard compact className={phoneHidden} label="Refunds" value={currency(summary.refunds || 0)}>
                 <span>{summary.refundCount || 0} bill{summary.refundCount === 1 ? "" : "s"}</span>
               </StatCard>
-              <StatCard compact label="New customers" value={(summary.newCustomers || 0).toLocaleString("en-IN")}>{kpi("newCustomers", { chipOnly: true })}</StatCard>
-              <StatCard compact label="Wallet used" value={currency(summary.walletUsed || 0)}>{kpi("walletUsed", { chipOnly: true })}</StatCard>
+              <StatCard compact className={phoneHidden} label="New customers" value={(summary.newCustomers || 0).toLocaleString("en-IN")} chip={kpi("newCustomers", { chipOnly: true })} />
+              <StatCard compact className={phoneHidden} label="Wallet used" value={currency(summary.walletUsed || 0)} chip={kpi("walletUsed", { chipOnly: true })} />
+            </div>
             </div>
             {previous.error && (
               <p className={`${muted} mb-3`} role="status">
@@ -166,6 +216,7 @@ export default function DashboardWorkspace() {
                 </button>
               </p>
             )}
+            <div className="flex flex-col gap-3 md:grid md:grid-cols-2">
             {today && (
               <Insights
                 hourly={data.hourly}
@@ -178,12 +229,14 @@ export default function DashboardWorkspace() {
               />
             )}
             <h2 className="sr-only">Business Overview</h2>
-            {today ? (
-              <CompareChart hourly={data.hourly} compare={previous.data?.hourly} compareLabel={compareName} nowHour={Math.min(23, nowHour)} nowLabel={nowLabel} />
-            ) : (
-              <SalesPerformanceChart data={data} today={false} />
-            )}
-            <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <div className="max-md:order-2 md:col-span-2">
+              {today ? (
+                <CompareChart hourly={data.hourly} compare={previous.data?.hourly} compareLabel={compareName} nowHour={Math.min(23, nowHour)} nowLabel={nowLabel} />
+              ) : (
+                <SalesPerformanceChart data={data} today={false} />
+              )}
+            </div>
+            <div className="grid max-md:order-1">
               {today ? (
                 <DailyTarget
                   target={data.dailyTarget}
@@ -195,21 +248,41 @@ export default function DashboardWorkspace() {
               ) : (
                 <ExpenseOverview categories={data.expenseCategories} total={summary.expenses} today={false} />
               )}
+            </div>
+            <div className="grid max-md:order-6">
               <CashDrawer day={data.closing} />
             </div>
-            <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <div className="grid max-md:order-4">
               <TopSellingProducts products={data.products} previous={previous.data?.products} today={today} />
-              <PaymentMethodChart payments={data.payments} />
             </div>
-            <div className="mt-3">
+            <div className="grid max-md:order-5">
+              <PaymentMethodChart payments={data.payments} previous={previous.data?.payments} compareLabel={comparisonLabel} />
+            </div>
+            <div className="max-md:order-9 md:col-span-2">
               <BusyHours rows={data.busyHours} />
             </div>
-            <div className="mt-3 grid items-start gap-3 md:grid-cols-2">
-              <RecentSales sales={data.recent} />
-              <div className="grid gap-3">
-                <StaffToday cashiers={data.cashiers} today={today} />
-                {today && <ExpenseOverview categories={data.expenseCategories} total={summary.expenses} today />}
-              </div>
+            {today ? (
+              <>
+                <div className="grid items-start max-md:order-8">
+                  <CustomersLoyalty summary={summary} previous={prev} />
+                </div>
+                <div className="grid items-start max-md:order-7">
+                  <LiveSales sales={data.recent} count={summary.orders} now={clock} />
+                </div>
+                <div className="max-md:order-10 md:col-span-2">
+                  <StaffToday cashiers={data.cashiers} today />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="grid items-start max-md:order-7">
+                  <RecentSales sales={data.recent} />
+                </div>
+                <div className="grid items-start max-md:order-10">
+                  <StaffToday cashiers={data.cashiers} today={false} />
+                </div>
+              </>
+            )}
             </div>
           </>
         )

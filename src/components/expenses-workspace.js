@@ -5,7 +5,7 @@ import Select from "@/components/ui/select";
 import { useEffect, useRef, useState } from "react";
 import {
   Eye,
-  SlidersHorizontal,
+  Funnel,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -89,6 +89,8 @@ const periods = [
   { key: "month", label: "This month" },
   { key: "custom", label: "Custom" },
 ];
+// Phone chips lead with the default period so it is never scrolled away (PhExpenses).
+const phonePeriods = ["month", "week", "today", "yesterday", "custom"].map((key) => periods.find((p) => p.key === key));
 
 function blankExpense() {
   return {
@@ -507,7 +509,7 @@ function ExpensePeriodControl({ period, choosePeriod, range, apply, phone }) {
           role="group"
           aria-label="Expense period"
         >
-          {periods.map((item) => (
+          {phonePeriods.map((item) => (
             <button
               key={item.key}
               type="button"
@@ -673,7 +675,7 @@ function ExpenseFilters({
           aria-label="Filters"
           onClick={() => setMobileOpen(true)}
         >
-          <SlidersHorizontal size={17} />
+          <Funnel size={17} />
           {count > 0 && (
             <span className="absolute -right-1.5 -top-1.5 grid min-w-5.5 place-items-center rounded-full bg-brand px-1.5 text-[12px] font-bold leading-5.5 text-on-brand">
               {count}

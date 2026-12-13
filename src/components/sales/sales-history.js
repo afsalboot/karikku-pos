@@ -9,7 +9,7 @@ import {
   Search,
   MoreHorizontal,
   RotateCcw,
-  SlidersHorizontal,
+  Funnel,
   Banknote,
   CreditCard,
   Smartphone,
@@ -19,14 +19,14 @@ import {
 import { usePhone, useDelayed } from "@/components/ui/use-media";
 import { useData, useDebounce } from "@/hooks/useData";
 import { useAuth } from "@/components/layout/app-shell";
-import { formatCurrency } from "@/lib/client";
+import { formatCurrency, formatPhone } from "@/lib/client";
 import { businessDate, dateBounds } from "@/lib/dates";
 import { EmptyState, ErrorBanner, PageHeading } from "@/components/ui/shared";
 import Modal from "@/components/modal";
 import { ReceiptModal } from "./receipt";
 import SaleDetails from "./sale-details";
 import SaleActions from "./sale-actions";
-import { salesRange, saleDate, statusLabel } from "./history-utils";
+import { salesRange, saleDate, saleDay, statusLabel } from "./history-utils";
 import { paymentLabel } from "@/lib/payments";
 import {
   badge,
@@ -52,8 +52,7 @@ import {
   tableScroll,
   td,
   th,
-  tr,
-} from "@/components/ui/kit";
+  tr, moreBtn } from "@/components/ui/kit";
 const presets = [
   ["today", "Today"],
   ["yesterday", "Yesterday"],
@@ -217,7 +216,7 @@ export default function SalesWorkspace() {
   );
   const moreButton = (s) => (
     <button
-      className={cx("sales-more", iconBtn, "ml-auto")}
+      className={cx("sales-more", moreBtn, "ml-auto")}
       aria-label={`Actions for ${s.invoiceNumber}`}
       aria-haspopup="menu"
       aria-expanded={menu?.sale._id === s._id}
@@ -331,7 +330,7 @@ export default function SalesWorkspace() {
             aria-label={phone ? "Filters" : undefined}
             onClick={() => setExpanded(!expanded)}
           >
-            <SlidersHorizontal size={17} />
+            <Funnel size={17} />
             {!phone && "Filters"}
             {activeFilters > 0 && (
               <span
@@ -533,7 +532,7 @@ export default function SalesWorkspace() {
                             </button>
                           </td>
                           <td className={cx(td, "text-fg-2")}>
-                            {saleDate(s.createdAt)},{" "}
+                            {saleDay(s.createdAt)},{" "}
                             {saleDate(s.createdAt, true)}
                           </td>
                           <td className={td}>
@@ -542,7 +541,7 @@ export default function SalesWorkspace() {
                             </span>
                             {s.customer?.phone && (
                               <small className="block text-[12px] text-fg-2">
-                                {s.customer.phone}
+                                {formatPhone(s.customer.phone)}
                               </small>
                             )}
                           </td>

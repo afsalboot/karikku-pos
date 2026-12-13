@@ -49,11 +49,20 @@ export async function reports(request) {
   const lineItems = sql`
     pos.sales s cross join lateral jsonb_to_recordset(s.items)
       as i("productId" text, "productName" text, "categoryId" text, "categoryName" text, quantity numeric, "lineTotal" numeric)`;
-  // Items sold, wallet redeemed, refunds issued and new customers in range.
+  // Items sold, loyalty, refunds issued and new customers in range.
   const extrasSummary = async () => {
     const [[items], [loyalty], [refunds], [customers]] = await Promise.all([
       sql`select coalesce(sum(i.quantity), 0) as items_sold from ${lineItems} ${salesWhere}`,
-      sql`select coalesce(sum((s.loyalty_summary->>'walletRedeemed')::numeric), 0) as wallet_used from pos.sales s ${salesWhere}`,
+      // Loyalty: wallet used, cashback given, bills with a customer, returning
+      // customers (first seen before this range), stamp cards completed and
+      // free drinks redeemed.
+      sql`select coalesce(sum((s.loyalty_summary->>'walletRedeemed')::numeric), 0) as wallet_used,
+          coalesce(sum((s.loyalty_summary->>'cashbackEarned')::numeric), 0) as cashback_given,
+          count(*) filter (where s.customer_id is not null) as customer_bills,
+          count(distinct s.customer_id) filter (where c.created_at < ${dates.$gte}) as returning_customers,
+          count(*) filter (where s.loyalty_summary->'rewardsUnlocked' ? 'STAMP') as stamp_cards_completed,
+          count(*) filter (where s.loyalty_summary->'rewardsRedeemed' ? 'STAMP') as free_drinks_redeemed
+        from pos.sales s left join pos.customers c on c._id = s.customer_id ${salesWhere}`,
       sql`select coalesce(sum(total), 0) as refunds, count(*) as refund_count from pos.sales
           where status = 'REFUNDED' and status_changed_at >= ${dates.$gte} and status_changed_at < ${dates.$lt}`,
       sql`select count(*) as new_customers from pos.customers where created_at >= ${dates.$gte} and created_at < ${dates.$lt}`,
@@ -69,16 +78,18 @@ export async function reports(request) {
           sum(i.quantity) as quantity, sum(i."lineTotal") as revenue
         from ${lineItems} ${salesWhere}
         group by i."productId" order by quantity desc limit ${limit}`;
-  // Dashboard comparisons: totals, the hourly curve and product totals only.
+  // Dashboard comparisons: totals, the hourly curve, product totals and the
+  // payment split only.
   if (url.searchParams.get("view") === "summary") {
-    const [[sales], [expenses], extras, hourly, products] = await Promise.all([
+    const [[sales], [expenses], extras, hourly, products, payments] = await Promise.all([
       timed("report_sales_summary", salesSummary),
       timed("report_expenses_summary", expensesSummary),
       timed("report_extras_summary", extrasSummary),
       hourlyQuery(),
       productsQuery(100),
+      paymentTotals(sql, salesWhere),
     ]);
-    return ok({ summary: reportSummary(sales, expenses, extras), hourly, products });
+    return ok({ summary: reportSummary(sales, expenses, extras), hourly, products, payments });
   }
   const [
     hourly, recent, [salesTotals], payments, salesDaily, products, categories, cashiers,

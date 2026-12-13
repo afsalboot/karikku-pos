@@ -2,10 +2,10 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import PickerPanel from "./picker-panel";
-import { control, cx } from "./kit";
+import { control, cx, toolbarControl } from "./kit";
 const iso = date => `${String(date.getFullYear()).padStart(4,"0")}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
 const parse = value => /^\d{4}-\d{2}-\d{2}$/.test(value || "") ? new Date(`${value}T12:00:00`) : new Date();
-export default function DateInput({ className = "", rangeStart, rangeEnd, onChange, ...props }) {
+export default function DateInput({ className = "", rangeStart, rangeEnd, onChange, placeholder, ...props }) {
   const id = useId(), [anchor, setAnchor] = useState(null), [month, setMonth] = useState(() => new Date()), [focusDay, setFocusDay] = useState("");
   const close = useCallback(() => setAnchor(null), []);
   const keyboardFocus = useRef(false);
@@ -51,8 +51,9 @@ export default function DateInput({ className = "", rangeStart, rangeEnd, onChan
   }
   const today = iso(new Date());
   return <span className={cx("picker-date relative inline-block min-w-0 max-w-full align-middle has-disabled:opacity-60", className)}>
-    <input {...props} className={cx(control, "pr-9 font-medium")} type="date" aria-haspopup="dialog" aria-controls={anchor ? id : undefined} onChange={onChange} onClick={e => { e.preventDefault(); if (!anchor) open(e.currentTarget); }} onKeyDown={e => { if (["Enter", " "].includes(e.key) || (e.altKey && e.key === "ArrowDown")) { e.preventDefault(); open(e.currentTarget, true); } }} />
-    <CalendarDays size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-fg-3" aria-hidden="true"/>
+    <input {...props} className={cx(control, toolbarControl, placeholder ? "peer pl-10 pr-3" : "pr-9 font-medium", placeholder && !props.value && "text-transparent focus:text-fg")} type="date" aria-haspopup="dialog" aria-controls={anchor ? id : undefined} onChange={onChange} onClick={e => { e.preventDefault(); if (!anchor) open(e.currentTarget); }} onKeyDown={e => { if (["Enter", " "].includes(e.key) || (e.altKey && e.key === "ArrowDown")) { e.preventDefault(); open(e.currentTarget, true); } }} />
+    <CalendarDays size={16} className={cx("pointer-events-none absolute top-1/2 -translate-y-1/2 text-fg-3", placeholder ? "left-3.5" : "right-3")} aria-hidden="true"/>
+    {placeholder && !props.value && <span className="pointer-events-none absolute left-10 top-1/2 -translate-y-1/2 text-[16px] text-fg md:text-[14px] peer-focus:hidden" aria-hidden="true">{placeholder}</span>}
     {anchor && <PickerPanel anchor={anchor} onClose={close} className="calendar-panel" id={id} role="dialog" label="Choose date">
       <div className="mb-3 flex gap-2 [&>span]:flex-1 [&>span]:rounded-lg [&>span]:border [&>span]:border-line [&>span]:px-1 [&>span]:py-1.5 [&>span]:text-center [&>span]:text-xs [&>.selected]:border-brand [&>.selected]:ring-2 [&>.selected]:ring-brand/20">{rangeStart || rangeEnd ? <><span className={rangeStart === anchor.value ? "selected" : ""}>{rangeStart || "Start date"}</span><span className={rangeEnd === anchor.value ? "selected" : ""}>{rangeEnd || "End date"}</span></> : <span className="selected">{anchor.value || "Choose a date"}</span>}</div>
       <header className="mb-3 flex items-center justify-between gap-1.5 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center [&>button]:rounded-lg [&>button]:border [&>button]:border-line [&>button]:bg-surface [&>button:hover:enabled]:bg-surface-3 [&>button:disabled]:opacity-30"><button type="button" aria-label="Previous month" disabled={props.min && iso(new Date(year,index,0,12)) < props.min} onClick={() => moveMonth(-1)}><ChevronLeft size={16}/></button><div className="flex min-w-0 items-center justify-center [&>*]:min-h-8 [&>*]:rounded-md [&>*]:border-0 [&>*]:bg-surface [&>*]:p-1 [&>*]:font-semibold [&>*]:text-fg"><select className="w-28" aria-label="Calendar month" value={index} onChange={e => setMonth(new Date(year,Number(e.target.value),1,12))}>{Array.from({length:12},(_,i)=><option key={i} value={i}>{new Date(2024,i,1).toLocaleDateString("en-IN",{month:"long"})}</option>)}</select><input className="w-16" aria-label="Calendar year" type="number" min={props.min ? Number(props.min.slice(0,4)) : 1900} max={props.max ? Number(props.max.slice(0,4)) : 2100} value={year} onChange={e=>{const value=Number(e.target.value);if(value>=1900&&value<=2100)setMonth(new Date(value,index,1,12));}}/></div><button type="button" aria-label="Next month" disabled={props.max && iso(new Date(year,index+1,1,12)) > props.max} onClick={() => moveMonth(1)}><ChevronRight size={16}/></button></header>

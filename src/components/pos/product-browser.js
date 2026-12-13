@@ -1,7 +1,7 @@
 ﻿import ProductImage from "./product-image";
 import { memo } from "react";
 import { Search } from "lucide-react";
-import { formatCurrency } from "@/lib/client";
+import { formatCurrency, formatPrice } from "@/lib/client";
 import { Notice, EmptyState, Pagination } from "@/components/ui/shared";
 import { btn } from "@/components/ui/kit";
 
@@ -146,7 +146,7 @@ function ProductCard({ product, pending, select, count }) {
       onClick={() => select(product)}
     >
       <div className={`pos-product-media relative aspect-[4/3] w-full min-w-0 overflow-hidden rounded-[10px] bg-surface-3 ${soldOut ? "opacity-45 grayscale" : ""}`}>
-        <ProductImage src={product.imageUrl} size={30} fit="cover" />
+        <ProductImage src={product.imageUrl} size={30} fit="cover" tint={product.name} />
         {count > 0 && (
           <span
             key={count}
@@ -172,8 +172,7 @@ function ProductCard({ product, pending, select, count }) {
               {product.variantsEnabled && (
                 <small className="mr-1 font-sans text-[11px] font-medium text-fg-2">from</small>
               )}
-              {formatCurrency(
-                product.variantsEnabled
+              {formatPrice(product.variantsEnabled
                   ? Math.min(...product.variants.map((variant) => variant.price))
                   : product.basePrice,
               )}

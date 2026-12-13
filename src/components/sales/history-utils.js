@@ -18,6 +18,21 @@ export function salesRange(preset, today = businessDate()) {
   }
   return { from: today, to: today };
 }
+// Short day for table rows (TabSales): "Today", "Yesterday", "12 Dec", or
+// "12 Dec 2025" outside this year. Days are counted in IST.
+export function saleDay(value, now = new Date()) {
+  const day = (date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(date);
+  const date = new Date(value);
+  const today = day(now);
+  if (day(date) === today) return "Today";
+  if (day(date) === day(new Date(now.getTime() - 86400000))) return "Yesterday";
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+    ...(day(date).slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
+  }).format(date);
+}
 export function saleDate(value, time = false) {
   return new Intl.DateTimeFormat("en-IN", {
     timeZone: "Asia/Kolkata",

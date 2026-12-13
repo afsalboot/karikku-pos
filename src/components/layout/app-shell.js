@@ -8,25 +8,21 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MotionConfig, motion } from "framer-motion";
+import { ChevronDown, ChevronRight, Moon, Plus, Sun } from "lucide-react";
 import {
-  CalendarCheck,
-  ChartNoAxesCombined,
-  ChevronDown,
-  ChevronRight,
-  ContactRound,
-  House,
-  LayoutDashboard,
-  LogOut,
-  Moon,
-  MoreHorizontal,
-  Package,
-  Plus,
-  ReceiptText,
-  Settings,
-  Sun,
-  UserRound,
-  WalletCards,
-} from "lucide-react";
+  AccountIcon,
+  CustomersIcon,
+  DashboardIcon,
+  DayClosingIcon,
+  ExpensesIcon,
+  HomeIcon,
+  LogOutIcon,
+  MenuIcon,
+  ProductsIcon,
+  ReportsIcon,
+  SalesIcon,
+  SettingsIcon,
+} from "@/components/ui/nav-icons";
 import { toast } from "sonner";
 import { api } from "@/lib/client";
 import NetworkStatus from "@/components/offline/network-status";
@@ -40,31 +36,31 @@ export const useAuth = () => useContext(AuthContext);
 // Rail order: Dashboard, Sales, Products, Customers, a gap, Expenses, Reports.
 const railGroups = [
   [
-    ["Dashboard", "/dashboard", LayoutDashboard],
-    ["Sales", "/sales", ReceiptText],
-    ["Products", "/products", Package],
-    ["Customers", "/customers", ContactRound],
+    ["Dashboard", "/dashboard", DashboardIcon],
+    ["Sales", "/sales", SalesIcon],
+    ["Products", "/products", ProductsIcon],
+    ["Customers", "/customers", CustomersIcon],
   ],
   [
-    ["Expenses", "/expenses", WalletCards],
-    ["Reports", "/reports", ChartNoAxesCombined],
+    ["Expenses", "/expenses", ExpensesIcon],
+    ["Reports", "/reports", ReportsIcon],
   ],
 ];
 // Phone "More": the screens without a bottom-bar tab, then the account group.
 const moreLinks = [
-  ["Customers", "/customers", ContactRound, "Buyers and their history"],
-  ["Expenses", "/expenses", WalletCards, "Money going out"],
-  ["Reports", "/reports", ChartNoAxesCombined, "Sales, expenses and profit"],
-  ["Day closing", "/day-closing", CalendarCheck, "Open and close the counter"],
+  ["Customers", "/customers", CustomersIcon, "Buyers and their history"],
+  ["Expenses", "/expenses", ExpensesIcon, "Money going out"],
+  ["Reports", "/reports", ReportsIcon, "Sales, expenses and profit"],
+  ["Day closing", "/day-closing", DayClosingIcon, "Open and close the counter"],
 ];
 const accountLinks = [
-  ["Your account", "/account", UserRound, "Name and password"],
-  ["Settings", "/settings", Settings, "Billing, payments, rewards, users and roles"],
+  ["Your account", "/account", AccountIcon, "Name and password"],
+  ["Settings", "/settings", SettingsIcon, "Billing, payments, rewards, users and roles"],
 ];
 // Profile menu (tablet and desktop): Your account, Settings, Day closing.
 const profileLinks = [
   accountLinks[0],
-  ["Settings", "/settings", Settings, "Billing, payments, rewards, users"],
+  ["Settings", "/settings", SettingsIcon, "Billing, payments, rewards, users"],
   moreLinks[3],
 ];
 // Breadcrumb titles.
@@ -302,7 +298,7 @@ export default function AppShell({ user, settings, children }) {
                       disabled={pending}
                       onClick={logout}
                     >
-                      <LogOut size={18} aria-hidden="true" className="shrink-0" />
+                      <LogOutIcon size={18} aria-hidden="true" className="shrink-0" />
                       {pending ? "Signing out…" : "Log out"}
                     </button>
                   </div>
@@ -339,10 +335,10 @@ export default function AppShell({ user, settings, children }) {
 // Phone bottom bar, 76px: Home, Sales, New sale (raised mango), Products, More.
 function BottomBar({ pathname, permitted, moreOpen, onMore }) {
   const tabs = [
-    ["Home", "/dashboard", House],
-    ["Sales", "/sales", ReceiptText],
+    ["Home", "/dashboard", HomeIcon],
+    ["Sales", "/sales", SalesIcon],
     ["New sale", "/pos", Plus],
-    ["Products", "/products", Package],
+    ["Products", "/products", ProductsIcon],
   ].filter(permitted);
   const inMore = [...moreLinks, ...accountLinks, ["", "/users"]].some(([, href]) =>
     isActive(pathname, href),
@@ -389,7 +385,7 @@ function BottomBar({ pathname, permitted, moreOpen, onMore }) {
         aria-controls="more-panel"
         onClick={onMore}
       >
-        <MoreHorizontal size={22} strokeWidth={moreOpen ? 2.2 : 1.8} aria-hidden="true" />
+        <MenuIcon size={22} strokeWidth={moreOpen ? 2.2 : 1.8} aria-hidden="true" />
         More
       </button>
     </nav>

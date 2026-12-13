@@ -6,7 +6,7 @@ import {
   ChevronLeft,
   Eye,
   EyeOff,
-  MoreVertical,
+  MoreHorizontal,
   Pencil,
   Plus,
   RotateCcw,
@@ -36,6 +36,7 @@ import {
   label as fieldLabel,
   menu as menuClass,
   menuItem,
+  moreBtn,
   modalBody,
   modalFooter,
   pageLead,
@@ -57,14 +58,11 @@ const blankUser = () => ({
   role: "CASHIER",
   active: true,
 });
-const initials = (name) =>
-  name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join("")
+const initials = (name) => {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return (words.length > 1 ? words.slice(0, 2).map((w) => w[0]).join("") : (words[0] || "").slice(0, 2))
     .toUpperCase() || "?";
+};
 
 function Avatar({ name }) {
   return (
@@ -214,12 +212,12 @@ export default function UsersManagement() {
   const actions = (item) => (
     <div className="relative inline-block">
       <button
-        className={cx(iconBtn, "border border-line bg-surface")}
+        className={moreBtn}
         aria-label={`Actions for ${item.name}`}
         aria-expanded={menu === item._id}
         onClick={() => setMenu(menu === item._id ? null : item._id)}
       >
-        <MoreVertical size={18} />
+        <MoreHorizontal size={20} />
       </button>
       {menu === item._id && (
         <div className={cx(menuClass, "text-left")}>
@@ -498,10 +496,27 @@ export default function UsersManagement() {
               </EmptyState>
             )}
           </section>
-          <p className={cx(hint, "px-1")}>
-            Admins can use every screen and change settings. Cashiers sell, see
-            sales and can be allowed to close the day.
-          </p>
+          <section className={cx(card, "p-5 sm:p-6")} aria-labelledby="roles-title">
+            <h2 id="roles-title" className="font-display text-[18px] font-semibold">Roles and permissions</h2>
+            <div className="mt-3 divide-y divide-line-soft border-t border-line-soft">
+              {[
+                ["Admin", "Every screen, including settings and users", summary?.admins],
+                ["Cashier", "New sale and sales; day closing when allowed in Settings", summary?.staff],
+              ].map(([name, text, count]) => (
+                <div key={name} className="flex items-center gap-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[15px] font-semibold">{name}</p>
+                    <p className="text-[13px] text-fg-2">{text}</p>
+                  </div>
+                  {count !== undefined && (
+                    <span className="text-[13px] text-fg-2">
+                      {count} {count === 1 ? "user" : "users"}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
         </div>
       </div>
       {editor && (

@@ -31,6 +31,12 @@ export const btn = (tone = "secondary", size = "md") =>
 
 export const iconBtn =
   "inline-grid size-11 shrink-0 place-items-center rounded-control text-fg-2 transition-colors hover:enabled:bg-surface-3 hover:enabled:text-fg disabled:opacity-40";
+// Row "more" button: a 36px bordered box inside a 44px tap area on tablet and
+// desktop (TabProducts), plain dots in phone list rows.
+export const moreBtn = cx(
+  iconBtn,
+  "md:-my-1 md:rounded-[14px] md:bg-surface md:bg-clip-content md:p-1 md:outline md:outline-1 md:-outline-offset-[5px] md:outline-line md:hover:enabled:bg-surface-2",
+);
 export const textBtn =
   "inline-flex min-h-11 items-center gap-1 self-start rounded-md text-[13px] font-semibold text-brand-fg underline-offset-4 hover:underline disabled:opacity-50";
 
@@ -55,7 +61,7 @@ export const eyebrow = "text-[13px] font-medium text-fg-2";
 // H1: phone 24, tablet 26, desktop 30 (DESIGN.md 3).
 export const pageTitle =
   "font-display text-[24px] font-semibold leading-tight tracking-[-0.01em] text-fg md:text-[26px] xl:text-[30px]";
-export const pageLead = "mt-1.5 max-w-[65ch] text-[14px] text-fg-2";
+export const pageLead = "mt-1 max-w-[65ch] text-[13px] text-fg-2 md:text-[14px]";
 
 export const badgeTone = {
   neutral: "bg-surface-3 text-neutral-ink",
@@ -130,12 +136,14 @@ export const segment =
   "min-h-11 rounded-[10px] px-3.5 text-[13px] font-semibold text-fg-2 transition-colors hover:text-fg aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-thumb";
 
 // Page-level building blocks used by the list screens.
-export const pageStack = "flex min-w-0 flex-col gap-6";
+export const pageStack = "flex min-w-0 flex-col gap-4";
 export const panel = "min-w-0";
 export const toolbar = "flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface p-3";
 export const searchWrap =
   "relative flex min-w-0 flex-1 items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:left-3.5 [&>svg]:text-fg-2";
-export const searchInput = cx(control, "pl-10");
+// Toolbar fields are 44px with 14px text from tablet up (TabSales).
+export const toolbarControl = "md:min-h-11 md:text-[14px]";
+export const searchInput = cx(control, "pl-10", toolbarControl);
 // Headline figures: a row of white cards, four across on wide screens.
 export const statGrid = "grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-3";
 export const statCard =

@@ -5,8 +5,12 @@ import { useState } from "react";
 import { dateBounds } from "@/lib/dates";
 import { alert, btn, cx, iconBtn, label, pageLead, pageTitle, segment, segmented } from "@/components/ui/kit";
 
+// Header (DashboardLive): title, a "Live · updated …" badge and refresh on
+// the right; the date line; then the period and comparison controls.
 export default function DashboardHeader({
   user,
+  updated,
+  children,
   period,
   range,
   onPeriod,
@@ -36,38 +40,46 @@ export default function DashboardHeader({
     }
   }
   return (
-    <header className="masthead mb-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className={pageTitle}>Dashboard</h1>
-            {period === "today" && (
-              <span className="inline-flex h-8 items-center gap-2 rounded-full bg-brand-soft px-3 text-[13px] font-bold text-brand-ink">
-                <span className="relative size-2.5" aria-hidden="true">
-                  <span className="absolute inset-0 rounded-full bg-success-dot/40 animate-live-pulse" />
-                  <span className="absolute inset-0.5 rounded-full bg-success-dot" />
-                </span>
-                Live
-              </span>
-            )}
-          </div>
+    <header className="masthead mb-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className={pageTitle}>Dashboard</h1>
           <p className={pageLead}>
-            {greeting}, {user.name}. Here&apos;s the shop{" "}
-            {period === "today" ? "so far today" : "for this period"}.
+            {period === "today"
+              ? `${new Date(`${range.from}T12:00:00`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", year: "numeric" })} · compared at the same time of day`
+              : `${greeting}, ${user.name}. Here's the shop for this period.`}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2.5">
-          <Link className={btn("primary")} href="/pos">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {period === "today" && (
+            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-brand-soft px-3.5 text-[13px] font-bold text-brand-ink" role="status">
+              <span className="relative size-2.5" aria-hidden="true">
+                <span className="absolute inset-0 rounded-full bg-success-dot/40 animate-live-pulse" />
+                <span className="absolute inset-0.5 rounded-full bg-success-dot" />
+              </span>
+              Live · updated {updated}
+            </span>
+          )}
+          <button
+            className={cx(iconBtn, "border border-line bg-surface text-fg")}
+            type="button"
+            aria-label="Refresh dashboard"
+            disabled={loading}
+            onClick={onRefresh}
+          >
+            <RefreshCw size={18} className={loading ? "animate-spin" : ""} />
+          </button>
+          <Link className={cx(btn("primary"), "max-xl:hidden")} href="/pos">
             <Plus size={17} />
             New sale
           </Link>
-          <Link className={btn("secondary")} href="/expenses?add=1">
+          <Link className={cx(btn("secondary"), "max-xl:hidden")} href="/expenses?add=1">
             <Plus size={17} />
             Add expense
           </Link>
         </div>
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
+      <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2.5">
         <div
           className={cx(segmented, "p-1")}
           role="group"
@@ -94,25 +106,19 @@ export default function DashboardHeader({
             </button>
           ))}
         </div>
-        <span className="text-[13px] font-medium text-fg-2">
-          {range.from === range.to
-            ? new Date(`${range.from}T12:00:00`).toLocaleDateString("en-IN", {
-                day: "numeric",
-                month: "short",
-                year: "numeric",
-              })
-            : `${range.from} to ${range.to}`}{" "}
-          <small className="text-fg-3">IST</small>
-        </span>
-        <button
-          className={cx(iconBtn, "ml-auto border border-line bg-surface text-fg")}
-          type="button"
-          aria-label="Refresh dashboard"
-          disabled={loading}
-          onClick={onRefresh}
-        >
-          <RefreshCw size={18} />
-        </button>
+        {period !== "today" && (
+          <span className="text-[13px] font-medium text-fg-2">
+            {range.from === range.to
+              ? new Date(`${range.from}T12:00:00`).toLocaleDateString("en-IN", {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                })
+              : `${range.from} to ${range.to}`}{" "}
+            <small className="text-fg-3">IST</small>
+          </span>
+        )}
+        {children}
       </div>
       {period === "custom" && (
         <form className="mt-3 flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface p-4" onSubmit={apply}>
