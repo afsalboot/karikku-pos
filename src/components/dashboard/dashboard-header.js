@@ -2,7 +2,7 @@ import Link from "next/link";
 import DateInput from "@/components/ui/date-input";
 import { Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { dateBounds } from "@/lib/dates";
+import { dateBounds, longDate } from "@/lib/dates";
 import { alert, btn, cx, iconBtn, label, pageLead, pageTitle, segment, segmented } from "@/components/ui/kit";
 
 // Header (DashboardLive): title, a "Live · updated …" badge and refresh on
@@ -46,7 +46,7 @@ export default function DashboardHeader({
           <h1 className={pageTitle}>Dashboard</h1>
           <p className={pageLead}>
             {period === "today"
-              ? `${new Date(`${range.from}T12:00:00`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", year: "numeric" })} · compared at the same time of day`
+              ? `${longDate(range.from)} · compared at the same time of day`
               : `${greeting}, ${user.name}. Here's the shop for this period.`}
           </p>
         </div>
