@@ -2,9 +2,11 @@
 // shows only when launchSplashScript marks <html data-splash> (inside the app,
 // once per launch). It starts as the same still logo as the native splash, so
 // the hand-over is invisible; NativeBridge then switches it to "play".
+// Android 12+ shows the app icon (a ~95dp badge) rather than splash.png, so
+// there the logo starts at that size ("icon") and springs up to full size.
 export const SPLASH_KEY = "karikku-splash";
 
-export const launchSplashScript = `(function(){try{var C=window.Capacitor;if(C&&C.isNativePlatform&&C.isNativePlatform()&&!sessionStorage.getItem("${SPLASH_KEY}")){sessionStorage.setItem("${SPLASH_KEY}","1");document.documentElement.setAttribute("data-splash","hold")}}catch(e){}})()`;
+export const launchSplashScript = `(function(){try{var C=window.Capacitor;if(C&&C.isNativePlatform&&C.isNativePlatform()&&!sessionStorage.getItem("${SPLASH_KEY}")){sessionStorage.setItem("${SPLASH_KEY}","1");var r=document.documentElement,v=/Android (\\d+)/.exec(navigator.userAgent);r.setAttribute("data-splash","hold");if(v&&+v[1]>=12)r.setAttribute("data-splash-from","icon")}}catch(e){}})()`;
 
 // Juice drops that burst out of the logo: angle, size and delay.
 const drops = [

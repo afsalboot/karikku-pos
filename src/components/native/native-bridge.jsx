@@ -117,7 +117,7 @@ export default function NativeBridge() {
         setTimeout(() => {
           delete root.dataset.splash;
           syncBars();
-        }, reduce ? 0 : 2300);
+        }, reduce ? 0 : 2450);
       }
       SplashScreen.hide().catch(() => {});
 

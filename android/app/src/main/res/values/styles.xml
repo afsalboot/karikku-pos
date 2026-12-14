@@ -18,5 +18,8 @@
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
+        <!-- Android 12+ draws its own launch screen (the app icon on this
+             colour); match the web splash in src/components/native/launch-splash.jsx. -->
+        <item name="windowSplashScreenBackground">#0f2219</item>
     </style>
 </resources>
