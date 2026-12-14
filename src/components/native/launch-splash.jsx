@@ -50,7 +50,7 @@ const fronds = [
 // Husk fibres thrown by each chop: end x, peak height, spin, colour.
 const chips = [
   [-70, -70, -260, "url(#ls-husk)"], [-38, -95, 300, "#7cc04a"], [-92, -40, -180, "url(#ls-husk)"],
-  [34, -84, 240, "url(#ls-husk)"], [62, -52, -300, "#5c9e2e"], [-12, -110, 200, "#efe4c2"],
+  [-24, -84, 240, "url(#ls-husk)"], [-54, -52, -300, "#5c9e2e"], [-12, -110, 200, "#efe4c2"],
 ];
 // Coconut water drops from the opening: end x, peak height, size.
 const drops = [[-44, -58, 4.2], [-20, -82, 3.2], [4, -70, 3.8], [28, -60, 3], [46, -40, 2.6], [-6, -96, 2.4], [16, -88, 2.8]];
@@ -115,9 +115,9 @@ export default function LaunchSplash() {
             <stop offset="0.5" stopColor="#f3d27a" />
             <stop offset="1" stopColor="#9c7420" />
           </linearGradient>
-          <linearGradient id="ls-trail" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id="ls-trail" x1="1" y1="0" x2="0" y2="0">
             <stop offset="0" stopColor="#ffffff" stopOpacity="0" />
-            <stop offset="1" stopColor="#ffffff" stopOpacity="0.45" />
+            <stop offset="1" stopColor="#ffffff" stopOpacity="0.5" />
           </linearGradient>
           <radialGradient id="ls-drop" cx="35%" cy="30%" r="70%">
             <stop offset="0" stopColor="#ffffff" />
@@ -207,12 +207,12 @@ export default function LaunchSplash() {
             <circle key={hit} className={`ls-flash ls-hit-${hit}`} cx="204" cy="148" r="26" fill="url(#ls-flash)" />
           ))}
 
-          {/* Motion trail of the blade tip, then the forearm and vettukathi
-              (drawn at the moment of the cut; CSS swings them about the
-              elbow, off to the right). */}
+          {/* Motion streak of the side slash, then the forearm and
+              vettukathi (drawn at the moment of the cut; CSS draws them
+              back to the right and slashes them across the top). */}
           <path
             className="ls-trail"
-            d="M210 19 A291 291 0 0 0 146 145 L191 155 A245 245 0 0 1 244.5 49.5 Z"
+            d="M150 128 Q240 110 340 96 L340 128 Q240 140 150 154 Z"
             fill="url(#ls-trail)"
             filter="url(#ls-blur)"
           />
