@@ -1,6 +1,7 @@
 import { Inter, Kaushan_Script, Outfit } from "next/font/google";
 import { themeScript } from "@/lib/theme";
 import NativeBridge from "@/components/native/native-bridge";
+import LaunchSplash, { launchSplashScript } from "@/components/native/launch-splash";
 import "./globals.css";
 
 // Inter for reading, Outfit for headings and money.
@@ -49,8 +50,10 @@ export default function RootLayout({ children }) {
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: launchSplashScript }} />
       </head>
       <body className="min-h-full flex flex-col">
+        <LaunchSplash />
         <NativeBridge />
         {children}
       </body>

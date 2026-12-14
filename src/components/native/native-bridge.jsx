@@ -109,19 +109,31 @@ export default function NativeBridge() {
         import("@capgo/capacitor-printer"),
       ]);
       if (disposed) return;
+      // The web splash (launch-splash.jsx) sits under the native one showing
+      // the same still logo: start its animation as the native splash goes.
+      if (root.dataset.splash) {
+        const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        root.dataset.splash = "play";
+        setTimeout(() => {
+          delete root.dataset.splash;
+          syncBars();
+        }, reduce ? 0 : 2300);
+      }
       SplashScreen.hide().catch(() => {});
 
       // Status bar icons follow what sits under them: dark icons on the white
       // top bar, light icons in dark mode and on the sign-in page's dark band.
       syncBars = () => {
+        const splash = Boolean(root.dataset.splash);
         const darkTop =
+          splash ||
           root.dataset.theme === "dark" ||
           (location.pathname === "/login" && innerWidth < 768);
         StatusBar.setStyle({ style: darkTop ? Style.Dark : Style.Light }).catch(() => {});
         // WebView < 140 can't draw under the system bars, so Capacitor pads the
         // page and the window shows through: colour it like the bar beneath.
         const strip =
-          location.pathname === "/login" && innerWidth < 768
+          splash || (location.pathname === "/login" && innerWidth < 768)
             ? "#0f2219"
             : root.dataset.theme === "dark"
               ? "#16201b"
