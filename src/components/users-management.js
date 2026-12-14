@@ -501,7 +501,7 @@ export default function UsersManagement() {
             <div className="mt-3 divide-y divide-line-soft border-t border-line-soft">
               {[
                 ["Admin", "Every screen, including settings and users", summary?.admins],
-                ["Cashier", "New sale and sales; day closing when allowed in Settings", summary?.staff],
+                ["Cashier", "New sale and sales; cash register when allowed in Settings", summary?.staff],
               ].map(([name, text, count]) => (
                 <div key={name} className="flex items-center gap-3 py-3">
                   <div className="min-w-0 flex-1">

@@ -970,7 +970,7 @@ try {
     .getByRole("button", { name: "Browser Juice", exact: true })
     .click();
   const productDrawer = page.getByRole("dialog", {
-    name: "Product Details",
+    name: "Product details",
     exact: true,
   });
   await productDrawer
@@ -985,7 +985,7 @@ try {
     fullPage: true,
   });
   await productDrawer
-    .getByRole("button", { name: "Close", exact: true })
+    .getByRole("button", { name: "Close Product details", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Actions for Browser Juice", exact: true })
@@ -1043,8 +1043,9 @@ try {
   );
   await page.getByRole("link", { name: "Products", exact: true }).click();
   await page
-    .getByLabel("Product availability filter", { exact: true })
-    .selectOption("false");
+    .getByRole("group", { name: "Show", exact: true })
+    .getByRole("button", { name: /Sold out/ })
+    .click();
   await page
     .getByRole("button", { name: "Browser Juice", exact: true })
     .waitFor();
@@ -1114,7 +1115,7 @@ try {
     fullPage: true,
   });
   await productDrawer
-    .getByRole("button", { name: "Close", exact: true })
+    .getByRole("button", { name: "Close Product details", exact: true })
     .click();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("link", { name: "New Sale", exact: true }).click();
@@ -1735,12 +1736,12 @@ try {
     ["Sales", "Sales history"],
     ["Expenses", "Expenses"],
     ["Reports", "Reports"],
-    ["Day close", "Day close"],
+    ["Cash register", "Cash register"],
     ["Settings", "Settings"],
     ["Users and roles", "Users and roles"],
   ]) {
-    // Day close and Settings live in the profile menu; Users and roles in Settings.
-    if (["Day close", "Settings"].includes(label)) await page.getByLabel("Profile options", { exact: true }).click();
+    // Cash register and Settings live in the profile menu; Users and roles in Settings.
+    if (["Cash register", "Settings"].includes(label)) await page.getByLabel("Profile options", { exact: true }).click();
     await page.getByRole("link", { name: label, exact: true }).click();
     await page
       .getByRole("heading", { name: heading, exact: true, level: 1 })

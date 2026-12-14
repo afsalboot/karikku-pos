@@ -69,7 +69,7 @@ try {
   await selectAll.click();
   await page.getByRole("region", { name: "Selected products" }).waitFor({ state: "detached" });
   await page.getByRole("button", { name: "Select Special Mango", exact: true }).click();
-  await page.getByRole("button", { name: "Mass Update", exact: true }).click();
+  await page.getByRole("button", { name: "Edit selected", exact: true }).click();
   await page.getByLabel(/Base price \(INR\)/).fill("95");
   await page.getByRole("group", { name: "Availability" }).getByRole("button", { name: "Sold out", exact: true }).click();
   assert.match(await page.getByRole("dialog").getByRole("region", { name: "Selected products" }).innerText(), /₹80\.00\s*₹95\.00/, "Preview shows the price before and after");

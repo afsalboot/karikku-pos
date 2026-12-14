@@ -15,7 +15,7 @@ import SessionHistory from "./day-session-history";
 import { OpenBanner, PaymentSplit, CashMovements, NegativeWarning, MoneyRows, DifferenceBadge, Panel, clock, dayName } from "./day-session-summary";
 import { alert, badge, btn, cx, modalBody, modalFooter, pageStack, skeleton } from "@/components/ui/kit";
 
-// Day close: start the day with the drawer cash, add or take out cash during
+// Cash register: start the day with the drawer cash, add or take out cash during
 // the day, count and close at night, and look back at past days.
 export default function DayClosingWorkspace() {
   const result = useData("/day-sessions?limit=1"),
@@ -42,7 +42,7 @@ export default function DayClosingWorkspace() {
   }
   return (
     <div className={pageStack}>
-      <PageHeading title="Day close" description={day ? "Add or take out cash during the day, then count and close." : "Start the day with the cash in the drawer."}>
+      <PageHeading title="Cash register" description={day ? "Add or take out cash during the day, then count and close." : "Start the day with the cash in the drawer."}>
         {!result.loading && !result.error && !day && (
           <span className={cx(badge(day ? "brand" : "neutral"), "min-h-8 px-3 text-[13px]")}>
             <span className={cx("size-2 rounded-full", day ? "animate-pulse bg-brand" : "bg-fg-4")} aria-hidden="true" />

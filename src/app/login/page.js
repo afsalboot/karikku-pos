@@ -82,7 +82,7 @@ export default function LoginPage() {
           </p>
           <p className="text-[14px] text-rail-muted md:text-[15px]">
             <span className="md:hidden">Karikku counter POS</span>
-            <span className="max-md:hidden">Billing, expenses and day closing for the counter.</span>
+            <span className="max-md:hidden">Billing, expenses and the cash register for the counter.</span>
           </p>
         </div>
         <span className="text-[13px] text-rail-muted/80 max-md:hidden">

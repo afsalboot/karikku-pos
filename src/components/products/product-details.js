@@ -1,121 +1,150 @@
+import { Copy, Layers, PencilLine, Plus, Tag, Clock3, Star } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/client";
+import { productDiscountCents, productPrice } from "@/lib/calculations";
 import ProductImage from "../pos/product-image";
 import { useData } from "@/hooks/useData";
 import { Notice } from "../ui/shared";
 import { badge, btn, cx } from "@/components/ui/kit";
 
-const facts =
-  "grid grid-cols-2 gap-x-3 gap-y-3 rounded-card bg-surface-2 p-3.5 [&>div]:flex [&>div]:flex-col [&>div]:gap-0.5 [&_dt]:text-[12px] [&_dt]:text-fg-2 [&_dd]:m-0 [&_dd]:text-[14px] [&_dd]:font-semibold";
-export default function ProductDetails({
-  id,
-  version,
-  onEdit,
-  onToggle,
-  busy,
-  onClose,
-}) {
+// The product drawer: a big photo, the price the customer pays, two quick
+// switches (sell / show on menu), then sizes, add-ons, offer and history.
+function Switch({ label, note, on, disabled, onClick }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="group flex min-h-14 w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-2 disabled:opacity-60"
+    >
+      <span className="min-w-0">
+        <b className="block text-[14px] font-semibold text-fg">{label}</b>
+        <small className="block text-[12px] text-fg-2">{note}</small>
+      </span>
+      <span className="relative h-[26px] w-11 shrink-0 rounded-full bg-line-strong transition-colors group-aria-checked:bg-brand" aria-hidden="true">
+        <span className="absolute left-[3px] top-[3px] size-5 rounded-full bg-white shadow-sm transition-[left] group-aria-checked:left-[21px]" />
+      </span>
+    </button>
+  );
+}
+function Block({ icon: Icon, title, count, children }) {
+  return (
+    <section className="flex flex-col rounded-card border border-line bg-surface px-4 py-3">
+      <h3 className="mb-1 flex items-center gap-2 text-[13px] font-semibold text-fg-2">
+        <Icon size={15} aria-hidden="true" />
+        {title}
+        {count > 0 && <span className={badge("neutral")}>{count}</span>}
+      </h3>
+      {children}
+    </section>
+  );
+}
+const endDate = (d) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date(`${d}T12:00:00+05:30`));
+export const offerText = (p) =>
+  p.discount ? (p.discount.type === "percentage" ? `${p.discount.value}% off` : `${formatCurrency(p.discount.value)} off`) : "";
+
+export default function ProductDetails({ id, version, onEdit, onDuplicate, onToggle, busy }) {
   const result = useData(`/products/${id}?v=${version}`);
   const p = result.data;
+  const live = p && productDiscountCents(p, 100000) > 0;
+  const soldOut = p?.available === false;
   return (
     <Notice {...result} retry={result.refresh}>
       {p && (
-        <div className="flex flex-col gap-4 p-4 sm:p-5">
-          <div className="flex items-center gap-3.5">
-            <div className="relative size-20 shrink-0 overflow-hidden rounded-card bg-surface-2">
-              <ProductImage src={p.imageUrl} size={32} tint={p.name} />
+        <div className="flex min-h-full flex-col">
+          <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
+            <div className="relative aspect-[16/10] overflow-hidden rounded-card bg-surface-2">
+              <ProductImage src={p.imageUrl} size={48} tint={p.name} fit="cover" />
+              <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+                {soldOut && <span className={cx(badge("danger"), "shadow-sm")}>Sold out</span>}
+                {!p.active && <span className={cx(badge("neutral"), "shadow-sm")}>Hidden</span>}
+                {p.special && (
+                  <span className={cx(badge("warning"), "shadow-sm")}>
+                    <Star size={12} aria-hidden="true" /> Special
+                  </span>
+                )}
+              </div>
+              {live && <span className="absolute bottom-3 left-3 rounded-full bg-accent px-3 py-1 text-[13px] font-bold text-on-accent shadow-sm">{offerText(p)}</span>}
             </div>
-            <div className="min-w-0">
-              <h2 className="font-display text-[20px] font-semibold leading-tight">
-                {p.name}
-              </h2>
-              <p className="mt-0.5 text-[13px] text-fg-2">
-                {p.categoryId?.name || "Unavailable"}
-              </p>
-              <strong className="mt-1 block font-display text-[22px] font-semibold tabular-nums">
-                {formatCurrency(p.basePrice)}
-              </strong>
+            <header className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="font-display text-[22px] font-semibold leading-tight text-fg">{p.name}</h2>
+                <p className="mt-1 text-[13px] text-fg-2">{p.categoryId?.name || "No category"}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <strong className="figure block text-[24px] font-bold leading-tight tabular-nums text-fg">{formatCurrency(live ? productPrice(p, p.basePrice) : p.basePrice)}</strong>
+                {live && <s className="text-[13px] tabular-nums text-fg-3">{formatCurrency(p.basePrice)}</s>}
+              </div>
+            </header>
+            <div className="overflow-hidden rounded-card border border-line [&>button]:border-b [&>button]:border-line-soft [&>button:last-child]:border-b-0">
+              <Switch label="Available to sell" note={soldOut ? "Sold out — greyed out on New sale" : "Cashiers can add it to a sale"} on={!soldOut} disabled={busy} onClick={() => onToggle(p, "available")} />
+              <Switch label="Show on menu" note={p.active ? "Listed on New sale" : "Hidden from New sale"} on={p.active} disabled={busy} onClick={() => onToggle(p, "active")} />
             </div>
-          </div>
-          <dl className={facts}>
-            <div>
-              <dt>Status</dt>
-              <dd>
-                <span className={badge(p.active ? "brand" : "neutral")}>
-                  {p.active ? "Active" : "Inactive"}
-                </span>
-              </dd>
-            </div>
-            <div>
-              <dt>Availability</dt>
-              <dd>
-                <span
-                  className={badge(p.available === false ? "danger" : "brand")}
-                >
-                  {p.available === false ? "Sold out" : "Available"}
-                </span>
-              </dd>
-            </div>
-          </dl>
-          {["variants", "addons"].map((key) => (
-            <section
-              className="rounded-card border border-line bg-surface px-4 py-3"
-              key={key}
-            >
-              <h3 className="mb-1 text-[13px] font-semibold text-fg-2">
-                {key === "variants" ? "Sizes" : "Add-ons"}
-              </h3>
-              {p[`${key}Enabled`] && p[key]?.length ? (
-                p[key].map((option) => (
-                  <div
-                    key={option._id}
-                    className="flex justify-between gap-3 border-b border-line-soft py-2 text-[14px] last:border-0"
-                  >
-                    <span>{option.name}</span>
-                    <strong className="tabular-nums">
-                      {formatCurrency(option.price)}
-                    </strong>
+            {p.discount && (
+              <Block icon={Tag} title="Offer">
+                <div className="flex items-center justify-between gap-3 py-1.5 text-[14px]">
+                  <span>
+                    <b className="font-semibold">{offerText(p)}</b>
+                    <small className="block text-[12px] text-fg-2">
+                      {live ? (p.discount.endsOn ? `Ends ${endDate(p.discount.endsOn)}` : "No end date") : "Ended — customers pay the full price"}
+                    </small>
+                  </span>
+                  <span className={badge(live ? "brand" : "neutral")}>{live ? "Running" : "Ended"}</span>
+                </div>
+              </Block>
+            )}
+            <Block icon={Layers} title="Sizes" count={p.variantsEnabled ? p.variants?.length : 0}>
+              {p.variantsEnabled && p.variants?.length ? (
+                p.variants.map((v) => (
+                  <div key={v._id || v.id || v.name} className="flex items-center justify-between gap-3 border-b border-line-soft py-2 text-[14px] last:border-0">
+                    <span>{v.name}</span>
+                    <span className="text-right tabular-nums">
+                      <strong>{formatCurrency(live ? productPrice(p, v.price) : v.price)}</strong>
+                      {live && <s className="ml-1.5 text-[12px] text-fg-3">{formatCurrency(v.price)}</s>}
+                    </span>
                   </div>
                 ))
               ) : (
-                <p className="py-1 text-[13px] text-fg-2">
-                  No {key === "variants" ? "sizes" : "add-ons"} set up
-                </p>
+                <p className="py-1 text-[13px] text-fg-3">One size — sold at the base price</p>
               )}
-            </section>
-          ))}
-          <dl className={facts}>
-            <div>
-              <dt>Created</dt>
-              <dd>{p.createdAt ? formatDate(p.createdAt) : "—"}</dd>
-            </div>
-            <div>
-              <dt>Last updated</dt>
-              <dd>{p.updatedAt ? formatDate(p.updatedAt) : "—"}</dd>
-            </div>
-          </dl>
-          <div className="grid grid-cols-2 gap-2.5 [&>button]:min-h-12">
-            <button
-              className={cx(btn("primary"), "col-span-2")}
-              disabled={busy}
-              onClick={() => onEdit(p)}
-            >
+            </Block>
+            <Block icon={Plus} title="Add-ons" count={p.addonsEnabled ? p.addons?.length : 0}>
+              {p.addonsEnabled && p.addons?.length ? (
+                p.addons.map((a) => (
+                  <div key={a._id || a.id || a.name} className="flex justify-between gap-3 border-b border-line-soft py-2 text-[14px] last:border-0">
+                    <span>{a.name}</span>
+                    <strong className="tabular-nums">+{formatCurrency(a.price)}</strong>
+                  </div>
+                ))
+              ) : (
+                <p className="py-1 text-[13px] text-fg-3">No add-ons</p>
+              )}
+            </Block>
+            <Block icon={Clock3} title="History">
+              <dl className="grid grid-cols-2 gap-3 py-1 [&_dt]:text-[12px] [&_dt]:text-fg-2 [&_dd]:m-0 [&_dd]:text-[13px] [&_dd]:font-semibold">
+                <div>
+                  <dt>Added</dt>
+                  <dd>{p.createdAt ? formatDate(p.createdAt) : "—"}</dd>
+                </div>
+                <div>
+                  <dt>Last changed</dt>
+                  <dd>{p.updatedAt ? formatDate(p.updatedAt) : "—"}</dd>
+                </div>
+              </dl>
+            </Block>
+          </div>
+          <footer className="sticky bottom-0 grid grid-cols-[1fr_auto] gap-2.5 border-t border-line bg-surface px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 sm:px-5 [&>button]:min-h-12">
+            <button className={btn("primary")} disabled={busy} onClick={() => onEdit(p)}>
+              <PencilLine size={17} aria-hidden="true" />
               Edit product
             </button>
-            <button
-              className={btn("secondary")}
-              disabled={busy}
-              onClick={() => onToggle(p, "available")}
-            >
-              {busy
-                ? "Saving…"
-                : p.available === false
-                  ? "Mark available"
-                  : "Mark sold out"}
+            <button className={btn("secondary")} disabled={busy} onClick={() => onDuplicate(p)}>
+              <Copy size={17} aria-hidden="true" />
+              Duplicate
             </button>
-            <button className={btn("secondary")} onClick={onClose}>
-              Close
-            </button>
-          </div>
+          </footer>
         </div>
       )}
     </Notice>

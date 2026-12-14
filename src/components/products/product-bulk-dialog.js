@@ -20,7 +20,7 @@ import {
 
 // Yes/no fields: each is a row of three tap targets, Keep | yes | no.
 const toggles = [
-  ["active", "Status", "Active", "Inactive"],
+  ["active", "On menu", "Shown", "Hidden"],
   ["available", "Availability", "Available", "Sold out"],
   ["special", "Special", "Special", "Regular"],
 ];

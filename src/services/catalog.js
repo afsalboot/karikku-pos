@@ -121,6 +121,9 @@ export async function products(request, recordId) {
       timed("products_count", () => sql`select count(*) as total from pos.products p ${where}`),
       includeSummary
         ? sql`select count(*) as total, count(*) filter (where active) as active,
+                count(*) filter (where active and available) as onsale,
+                count(*) filter (where not available) as soldout,
+                count(*) filter (where discount is not null) as offers,
                 (select count(*) from pos.categories) as categories
               from pos.products`
         : null,
@@ -137,6 +140,9 @@ export async function products(request, recordId) {
               total: count.total,
               active: count.active,
               inactive: count.total - count.active,
+              onSale: Number(count.onsale || 0),
+              soldOut: Number(count.soldout || 0),
+              offers: Number(count.offers || 0),
               categories: count.categories,
             },
           }

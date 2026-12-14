@@ -6,7 +6,7 @@ import { reconciliationState } from "@/lib/day-closing";
 import AnimatedNumber from "@/components/ui/animated-number";
 import { alert, badge, cx } from "@/components/ui/kit";
 
-// Shared pieces of the Day close screen: the progress strip, the "cash in
+// Shared pieces of the Cash register screen: the progress strip, the "cash in
 // the drawer" sum, payment split, drawer activity and the result badge.
 
 const daySteps = [
