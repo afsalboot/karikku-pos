@@ -175,6 +175,23 @@ try {
   check(await saveButton.isEnabled(),"Reset stages defaults for review");
   await page.getByRole("button",{name:"Discard changes",exact:true}).click();await page.getByRole("alertdialog").getByRole("button",{name:"Discard",exact:true}).click();
   check((await getConfig()).invoicePrefix==="KJ-","Staged reset never changes database");
+  // Phone: Back from an open section returns to the settings list, not the previous page.
+  let confirms=0;const countConfirm=d=>{confirms++;d.dismiss();};page.on("dialog",countConfirm);
+  await page.goto(base+"/dashboard");await page.goto(base+"/settings");
+  const phoneList=page.getByRole("navigation",{name:"Settings sections"});
+  await phoneList.getByRole("button",{name:"Payments",exact:true}).click();
+  check(new URL(page.url()).searchParams.get("section")==="payments","Phone section adds a history entry");
+  await page.goBack();await phoneList.waitFor();
+  check(new URL(page.url()).pathname==="/settings","Phone Back from a section returns to the settings list");
+  await phoneList.getByRole("button",{name:"Printing",exact:true}).click();
+  await page.getByRole("switch",{name:/auto-print/i}).first().click();check(await saveButton.isEnabled(),"Phone edit marks settings dirty");
+  await page.getByRole("button",{name:"All settings",exact:true}).click();await phoneList.waitFor();
+  await phoneList.getByRole("button",{name:"Payments",exact:true}).click();await page.goBack();await phoneList.waitFor();
+  check(confirms===0&&await saveButton.isEnabled(),"Phone Back inside settings keeps the draft without a discard prompt");
+  await page.getByRole("button",{name:"Discard changes",exact:true}).click();await page.getByRole("alertdialog").getByRole("button",{name:"Discard",exact:true}).click();
+  await page.goBack();await page.waitForURL(url=>new URL(url).pathname==="/dashboard");
+  check(true,"Phone Back from the settings list leaves Settings");
+  page.off("dialog",countConfirm);
   for(const kind of ["sales","expenses","products","customers"]){const response=await fetch(base+"/api/settings?export="+kind,{headers:{Cookie:cookie}});check(response.ok&&response.headers.get("content-type").includes("text/csv"),kind+" CSV export works");}
   config=await getConfig();
   const category=await call("/categories","POST",{name:"Test Juice",active:true},cookie);

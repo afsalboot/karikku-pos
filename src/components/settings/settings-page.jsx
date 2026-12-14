@@ -32,8 +32,13 @@ export default function SettingsPage({initial,initialLoyalty}) {
  const [savedSettings,setSavedSettings]=useState(()=>prepare(initial,initialLoyalty)),[draftSettings,setDraftSettings]=useState(()=>prepare(initial,initialLoyalty));
  const params=useSearchParams(),initialTab=categories.some(c=>c[0]===params.get("section"))?params.get("section"):"invoice";
  const [tab,setTab]=useState(initialTab),[query,setQuery]=useState(""),[expanded,setExpanded]=useState(null),[highlight,setHighlight]=useState(""),[errors,setErrors]=useState({}),[saving,setSaving]=useState(false),[saveError,setSaveError]=useState(""),[confirm,setConfirm]=useState(null),[receipt,setReceipt]=useState(null),[now,setNow]=useState(()=>new Date());
- const lock=useRef(false),skipGuard=useRef(false),root=useRef(null);
+ const lock=useRef(false),skipGuard=useRef(false),root=useRef(null),pushed=useRef(false);
  const phone=usePhone(),[phoneOpen,setPhoneOpen]=useState(initialTab!=="invoice"||params.has("section"));
+ // On phone an open section is a history entry (?section=…), so Android Back returns to the list.
+ useEffect(()=>{
+   const pop=()=>{const section=new URLSearchParams(location.search).get("section"),valid=categories.some(c=>c[0]===section);if(valid)setTab(section);setPhoneOpen(valid);if(!valid){pushed.current=false;setQuery("");}};
+   window.addEventListener("popstate",pop);return()=>window.removeEventListener("popstate",pop);
+ },[]);
  const dirty=JSON.stringify(payload(draftSettings))!==JSON.stringify(payload(savedSettings));
  useEffect(()=>{const timer=setInterval(()=>setNow(new Date()),30000);return()=>clearInterval(timer);},[]);
  useEffect(()=>{
@@ -41,13 +46,14 @@ export default function SettingsPage({initial,initialLoyalty}) {
    const unload=e=>{if(!skipGuard.current){e.preventDefault();e.returnValue="";}};
    const click=e=>{const link=e.target.closest?.("a[href]");if(!link||link.target==="_blank"||link.hasAttribute("download")||e.ctrlKey||e.metaKey||e.shiftKey||skipGuard.current)return;const url=new URL(link.href);if(url.origin===location.origin&&url.pathname===location.pathname)return;e.preventDefault();e.stopPropagation();setConfirm({type:"leave",href:link.href});};
    // Navigation API covers browser back/forward without changing the history stack.
-   const navigate=e=>{if(e.navigationType==="traverse"&&e.cancelable&&!skipGuard.current&&!window.confirm("Discard changes? Your unsaved settings will be lost."))e.preventDefault();};
+   const navigate=e=>{if(e.navigationType==="traverse"&&e.cancelable&&new URL(e.destination.url).pathname!==location.pathname&&!skipGuard.current&&!window.confirm("Discard changes? Your unsaved settings will be lost."))e.preventDefault();};
    window.addEventListener("beforeunload",unload);document.addEventListener("click",click,true);window.navigation?.addEventListener("navigate",navigate);
    return()=>{window.removeEventListener("beforeunload",unload);document.removeEventListener("click",click,true);window.navigation?.removeEventListener("navigate",navigate);};
  },[dirty]);
  useEffect(()=>{if(!highlight)return;const target=root.current?.querySelector('[data-setting="'+CSS.escape(highlight)+'"]');target?.scrollIntoView({block:"center",behavior:"instant"});target?.classList.add("sm-highlight");const timer=setTimeout(()=>{target?.classList.remove("sm-highlight");setHighlight("");},1800);return()=>{clearTimeout(timer);target?.classList.remove("sm-highlight");};},[highlight,tab,expanded]);
+ function closePhoneSection(){if(pushed.current){window.history.back();return;}window.history.replaceState(null,"",location.pathname);setPhoneOpen(false);setQuery("");}
  function set(path,value){setDraftSettings(current=>setPath(current,path,value));setErrors(current=>({...current,[path]:""}));setSaveError("");}
- function navigate(category,path=""){setTab(category);if(phone)setPhoneOpen(true);setQuery("");if(path.startsWith("loyalty.")&&path!=="loyalty.enabled")setExpanded(path.split(".")[1]);setHighlight(path);}
+ function navigate(category,path=""){setTab(category);if(phone){const url=location.pathname+"?section="+category;if(phoneOpen)window.history.replaceState(null,"",url);else{window.history.pushState(null,"",url);pushed.current=true;}setPhoneOpen(true);}setQuery("");if(path.startsWith("loyalty.")&&path!=="loyalty.enabled")setExpanded(path.split(".")[1]);setHighlight(path);}
  function showErrors(issues){const next=Object.fromEntries(issues.map(i=>[i.path.join("."),i.message]));setErrors(next);const path=issues[0]?.path.join(".")||"businessName",match=index.find(row=>row[1]===path)||index.find(row=>path.startsWith(row[1]+"."));
    navigate(match?.[0]||"invoice",path);setSaveError("Check the highlighted fields before saving.");}
  async function save(){if(!dirty||lock.current)return;const parsed=settingSchema.safeParse(payload(draftSettings));if(!draftSettings.businessName.trim()){showErrors([{path:["businessName"],message:"Business Name is required."}]);return;}if(!parsed.success){showErrors(parsed.error.issues);return;}
@@ -70,7 +76,7 @@ export default function SettingsPage({initial,initialLoyalty}) {
  const icon=key=>key==="users"?usersLink[2]:categories.find(c=>c[0]===key)[2];
  const visible=key=>!q||key!=="users"&&shown.some(c=>c[0]===key);
  return <SettingsContext.Provider value={{draft:draftSettings,set,errors}}><div className={cx("settings-modern flex min-w-0 flex-col gap-4",phone&&dirty&&"pb-20")} ref={root}>
- {phone&&phoneOpen?<header className="flex items-center gap-1.5"><button type="button" className={cx(iconBtn,"bg-surface text-fg")} aria-label="All settings" onClick={()=>{setPhoneOpen(false);setQuery("");}}><ChevronLeft size={22}/></button><h1 className="font-display text-[22px] font-semibold">{label(tab)}</h1></header>
+ {phone&&phoneOpen?<header className="flex items-center gap-1.5"><button type="button" className={cx(iconBtn,"bg-surface text-fg")} aria-label="All settings" onClick={closePhoneSection}><ChevronLeft size={22}/></button><h1 className="font-display text-[22px] font-semibold">{label(tab)}</h1></header>
  :<header className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0 flex-[1_1_260px]"><h1 className={pageTitle}>Settings</h1><p className={pageLead}>Business, billing, checkout, payments, rewards and staff.</p></div>{!phone&&<div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}</header>}
  {saveError&&<div className="sm-save-error" role="alert">{saveError}</div>}
  {!phone&&<div className="flex flex-wrap items-center gap-x-3 gap-y-2">{search}<span className="text-[13px] text-fg-2">{overview}</span></div>}
