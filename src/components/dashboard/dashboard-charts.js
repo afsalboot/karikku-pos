@@ -15,6 +15,7 @@ import { formatCurrency as currency } from "@/lib/client";
 import { DashboardCard, DashboardEmpty } from "./dashboard-cards";
 import { chartAxis, chartTooltip, cx, segment, segmented } from "@/components/ui/kit";
 import { hourlySeries } from "./period";
+import { useChartMotion } from "@/components/ui/use-media";
 // Categorical slots in fixed order (validated for light and dark in theme.css).
 const colors = [
   "var(--k-chart-1)",
@@ -43,9 +44,9 @@ export function Sparkline({ values, compare, label }) {
   return (
     <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="shrink-0 overflow-visible" role="img" aria-label={label}>
       {compare?.length > 1 && (
-        <polyline points={points(compare)} fill="none" stroke="var(--k-chart-compare)" strokeWidth="1.5" strokeDasharray="5 4" strokeLinecap="round" strokeLinejoin="round" />
+        <polyline className="spark-fade" points={points(compare)} fill="none" stroke="var(--k-chart-compare)" strokeWidth="1.5" strokeDasharray="5 4" strokeLinecap="round" strokeLinejoin="round" />
       )}
-      <polyline points={points(values)} fill="none" stroke="var(--k-chart-1)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <polyline className="spark-draw" pathLength="1" points={points(values)} fill="none" stroke="var(--k-chart-1)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -70,6 +71,7 @@ const money = (value) =>
 // Today against the chosen comparison day, hour by hour: today solid up to
 // the current hour, the comparison dashed across the whole day.
 export function CompareChart({ hourly, compare, compareLabel, nowHour, nowLabel }) {
+  const motion = useChartMotion();
   const [metric, setMetric] = useState("sales");
   const count = metric === "orders";
   const now = hourlySeries(hourly);
@@ -121,8 +123,8 @@ export function CompareChart({ hourly, compare, compareLabel, nowHour, nowLabel 
             <XAxis dataKey="label" {...chartAxis} minTickGap={28} />
             <YAxis width={48} {...chartAxis} allowDecimals={false} tickFormatter={count ? undefined : money} />
             <Tooltip content={<SalesTooltip count={count} />} />
-            <Area type="monotone" dataKey="then" name={compareLabel} stroke="var(--k-chart-compare)" strokeDasharray="4 3" strokeWidth={2} fill="transparent" isAnimationActive={false} />
-            <Area type="monotone" dataKey="today" name="Today" stroke="var(--k-chart-1)" strokeWidth={2.5} fill="var(--k-chart-1)" fillOpacity={0.14} connectNulls={false} isAnimationActive={false} />
+            <Area type="monotone" dataKey="then" name={compareLabel} stroke="var(--k-chart-compare)" strokeDasharray="4 3" strokeWidth={2} fill="transparent" {...motion} />
+            <Area type="monotone" dataKey="today" name="Today" stroke="var(--k-chart-1)" strokeWidth={2.5} fill="var(--k-chart-1)" fillOpacity={0.14} connectNulls={false} {...motion} />
           </AreaChart>
         </ResponsiveContainer>
       </div>
@@ -130,6 +132,7 @@ export function CompareChart({ hourly, compare, compareLabel, nowHour, nowLabel 
   );
 }
 export function SalesPerformanceChart({ data, today }) {
+  const motion = useChartMotion();
   const series = today
     ? hourlySeries(data.hourly)
     : data.daily.map((item) => ({
@@ -196,7 +199,7 @@ export function SalesPerformanceChart({ data, today }) {
                   strokeWidth={2.5}
                   fill="var(--k-chart-1)"
                   fillOpacity={0.14}
-                  isAnimationActive={false}
+                  {...motion}
                 />
                 {!today && (
                   <Area
@@ -207,7 +210,7 @@ export function SalesPerformanceChart({ data, today }) {
                     fill="var(--k-chart-3)"
                     fillOpacity={0.1}
                     strokeWidth={2}
-                    isAnimationActive={false}
+                    {...motion}
                   />
                 )}
               </AreaChart>
@@ -243,6 +246,7 @@ export function SalesPerformanceChart({ data, today }) {
 // Donut on the left, amounts and shares on the right (TabDashboardLive), and
 // how the biggest method's share moved against the comparison day.
 export function PaymentMethodChart({ payments, previous, compareLabel = "", title = "Payment split" }) {
+  const motion = useChartMotion();
   const rows = paymentRows(payments)
     .filter((row) => row.total > 0 || row.name !== "Other")
     .sort((a, b) => b.total - a.total);
@@ -277,7 +281,7 @@ export function PaymentMethodChart({ payments, previous, compareLabel = "", titl
                   endAngle={-270}
                   stroke="var(--k-surface)"
                   strokeWidth={3}
-                  isAnimationActive={false}
+                  {...motion}
                 >
                   {rows
                     .filter((row) => row.total > 0)

@@ -17,11 +17,13 @@ import {
 } from "recharts";
 import { Download, Printer } from "lucide-react";
 import { useData } from "@/hooks/useData";
-import { previousRange } from "./dashboard/period";
+import { previousRange, shiftDate } from "./dashboard/period";
+import { istMinutes } from "./dashboard/dashboard-live";
+import AnimatedNumber from "@/components/ui/animated-number";
 import { formatCurrency } from "@/lib/client";
 import { businessDate } from "@/lib/dates";
 import { ErrorBanner, PageHeading } from "@/components/ui/shared";
-import { usePhone, useDelayed } from "@/components/ui/use-media";
+import { usePhone, useDelayed, useChartMotion } from "@/components/ui/use-media";
 import {
   reportRange,
   reportPayments,
@@ -55,7 +57,7 @@ import {
 const reportCard =
   "flex min-w-0 flex-col gap-4 overflow-hidden rounded-card border border-line bg-surface p-4 sm:p-5 print:break-inside-avoid print:shadow-none";
 const twoUp = "grid items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0";
-const bar = "block h-full rounded-full bg-[var(--k-chart-1)]";
+const bar = "bar-grow block h-full rounded-full bg-[var(--k-chart-1)]";
 const track = "block h-2 overflow-hidden rounded-full bg-surface-3";
 
 const methods = ["Cash", "UPI", "Card"],
@@ -68,12 +70,41 @@ const dateLabel = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
 });
 const getRange = (period) => reportRange(period, businessDate());
+
+// The same calendar days one month earlier (the 31st falls back to the
+// month's last day).
+function shiftMonth(date) {
+  const [y, m, d] = date.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 2, Math.min(d, last))).toISOString().slice(0, 10);
+}
+// What the period is compared with. Today is compared up to the same time of
+// day, so a morning is not measured against a whole day.
+const compareModes = [
+  ["previous", "vs previous period"],
+  ["lastWeek", "vs last week"],
+  ["lastMonth", "vs last month"],
+  ["none", "No comparison"],
+];
+function compareRange(range, mode, cut) {
+  if (mode === "none") return null;
+  const base =
+    mode === "lastWeek"
+      ? { from: shiftDate(range.from, -7), to: shiftDate(range.to, -7) }
+      : mode === "lastMonth"
+        ? { from: shiftMonth(range.from), to: shiftMonth(range.to) }
+        : previousRange(range);
+  return cut == null ? base : { ...base, until: String(cut) };
+}
 const rows = (items) => (Array.isArray(items) ? items : []);
 
 export default function ReportsAnalytics() {
   const [period, setPeriod] = useState("today"),
     [range, setRange] = useState(() => getRange("today")),
-    [sort, setSort] = useState("revenue");
+    [sort, setSort] = useState("revenue"),
+    [compare, setCompare] = useState("previous"),
+    // Minutes into today (IST) when today was chosen: the comparison stops there.
+    [cut, setCut] = useState(() => istMinutes());
   const [draft, setDraft] = useState(range);
   const [rangeError, setRangeError] = useState("");
   const [showAll, setShowAll] = useState(false);
@@ -81,9 +112,11 @@ export default function ReportsAnalytics() {
   const report = useData(`/reports?${new URLSearchParams(range)}`),
     data = report.data,
     summary = data?.summary;
-  // The same number of days immediately before, for the change chips.
-  const previous = useData(`/reports?view=summary&${new URLSearchParams(previousRange(range))}`);
+  const today = period === "today" && range.from === businessDate() && range.to === range.from;
+  const against = compareRange(range, compare, today ? cut : null);
+  const previous = useData(against && `/reports?view=summary&${new URLSearchParams(against)}`);
   const before = previous.data?.summary;
+  const motion = useChartMotion();
   const slow = useDelayed(report.loading);
   const days = Math.max(
     1,
@@ -92,7 +125,21 @@ export default function ReportsAnalytics() {
         86400000,
     ) + 1,
   );
-  const compareText = days === 1 ? "vs day before" : `vs previous ${days} days`;
+  const weekday = (date) => new Date(`${date}T12:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "long", timeZone: "Asia/Kolkata" });
+  const compareText = !against
+    ? ""
+    : compare === "lastWeek"
+      ? days === 1 ? `vs last ${weekday(range.from)}` : "vs same days last week"
+      : compare === "lastMonth"
+        ? days === 1 ? `vs ${dateLabel.format(new Date(`${against.from}T12:00:00+05:30`))}` : "vs same days last month"
+        : today
+          ? "vs yesterday by now"
+          : period === "yesterday"
+            ? "vs day before"
+            : days === 1
+              ? "vs day before"
+              : `vs previous ${days} days`;
+  const compareName = compareText.replace(/^vs /, "");
   const payments = useMemo(
     () => reportPayments(data?.payments),
     [data?.payments],
@@ -124,13 +171,28 @@ export default function ReportsAnalytics() {
     [data?.products, sort],
   );
   const hourly = useMemo(() => {
-    if (days > 1)
-      return rows(data?.daily).map((item) => ({
+    const was = previous.data;
+    if (days > 1) {
+      const start = against?.from;
+      return rows(data?.daily).map((item, i) => ({
         label: dateLabel.format(new Date(`${item.date}T12:00:00+05:30`)),
         sales: item.sales,
+        before: was && start ? rows(was.daily).find((d) => d._id === shiftDate(start, i))?.sales || 0 : undefined,
       }));
-    return reportHours(data?.hourly);
-  }, [data?.daily, data?.hourly, days]);
+    }
+    const then = was ? reportHours(was.hourly) : null;
+    return reportHours(data?.hourly).map((item, i) => ({ ...item, before: then?.[i].sales }));
+  }, [data?.daily, data?.hourly, days, previous.data, against?.from]);
+  const beforeProducts = useMemo(
+    () => new Map(rows(previous.data?.products).map((p) => [p._id, Number(p.revenue) || 0])),
+    [previous.data?.products],
+  );
+  // The product whose sales grew the most against the comparison.
+  const riser = previous.data
+    ? ranked
+        .map((p) => ({ ...p, gain: p.revenue - (beforeProducts.get(p._id) || 0) }))
+        .sort((a, b) => b.gain - a.gain)[0]
+    : null;
   const topProduct = ranked[0],
     topCategory = rows(data?.categories)[0],
     peak = hourly.reduce(
@@ -140,6 +202,7 @@ export default function ReportsAnalytics() {
     topPayment = [...payments].sort((a, b) => b.amount - a.amount)[0];
   const setPreset = (next) => {
     setPeriod(next);
+    if (next === "today") setCut(istMinutes());
     setRangeError("");
     setShowAll(false);
     if (next !== "custom") {
@@ -213,6 +276,11 @@ export default function ReportsAnalytics() {
               </Select>
             </div>
           )}
+          {!phone && (
+            <div className="flex w-52 items-center">
+              <CompareSelect value={compare} onChange={setCompare} />
+            </div>
+          )}
           <button
             className={phone ? iconBtn : btn("secondary")}
             disabled={!data}
@@ -255,6 +323,11 @@ export default function ReportsAnalytics() {
               {l}
             </button>
           ))}
+        </div>
+      )}
+      {phone && (
+        <div className="print:hidden">
+          <CompareSelect value={compare} onChange={setCompare} />
         </div>
       )}
       {period === "custom" && (
@@ -334,36 +407,81 @@ export default function ReportsAnalytics() {
               }
             />
           </section>
-          <section
-            className={cx(
-              twoUp,
-              "lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]",
-            )}
-          >
+          <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-8" aria-label="More figures">
+            {[
+              ["Bills", "orders", false],
+              ["Items sold", "itemsSold", false],
+              ["Discounts", "discount", true, true],
+              ["Refunds", "refunds", true, true],
+              ["New customers", "newCustomers", false],
+              ["Returning", "returningCustomers", false],
+              ["Wallet used", "walletUsed", true],
+              ["Cashback given", "cashbackGiven", true],
+            ].map(([name, key, money, inverse]) => (
+              <Mini
+                key={key}
+                label={name}
+                value={money ? formatCurrency(summary[key] || 0) : Number(summary[key] || 0).toLocaleString("en-IN")}
+                current={Number(summary[key] || 0)}
+                before={before ? Number(before[key] || 0) : undefined}
+                inverse={inverse}
+              />
+            ))}
+          </section>
+          {(topProduct || topCategory || peak?.sales || topPayment?.amount) && (
+            <section className={cx(reportCard, "business-summary")}>
+              <Heading
+                title="Highlights"
+                sub={compareText ? `Calculated from the selected period · ${compareText}` : "Calculated from the selected period"}
+              />
+              <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 xl:grid-cols-5">
+                {topProduct && <Insight label="Best seller" value={topProduct.name} />}
+                {topCategory && <Insight label="Top category" value={topCategory.name} />}
+                {peak?.sales > 0 && <Insight label={days === 1 ? "Busiest hour" : "Best day"} value={peak.label} />}
+                {topPayment?.amount > 0 && (
+                  <Insight label="Most used payment" value={topPayment.name === "UPI" ? "UPI / GPay" : topPayment.name} />
+                )}
+                {riser?.gain > 0 && (
+                  <Insight label="Biggest rise" value={riser.name} note={`+${formatCurrency(riser.gain)}`} />
+                )}
+              </dl>
+            </section>
+          )}
+          <section className={cx(twoUp, "lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]")}>
             <article className={reportCard}>
               <Heading
-                title="Sales vs expenses"
-                sub={
-                  days === 1
-                    ? "Daily totals · hourly sales shown below"
-                    : days > 180
-                      ? "Monthly totals for the selected period"
-                      : days > 62
-                        ? "Weekly totals for the selected period"
-                        : "Daily performance for the selected period"
-                }
+                title={days === 1 ? "Sales by hour" : "Sales by day"}
+                sub={compareText ? `Bars ${compareText} beside each ${days === 1 ? "hour" : "day"}` : "Find your busiest selling times"}
               />
-              {summary.orders || summary.expenses ? (
-                <SalesChart data={timeline} />
+              {summary.orders || before?.orders ? (
+                <>
+                  <div className="h-64">
+                    <ResponsiveContainer>
+                      <BarChart data={hourly} accessibilityLayer barGap={2}>
+                        <CartesianGrid stroke="var(--k-chart-grid)" vertical={false} />
+                        <XAxis dataKey="label" {...chartAxis} interval="preserveStartEnd" />
+                        <YAxis {...chartAxis} width={44} tickFormatter={(v) => `₹${v}`} />
+                        <Tooltip {...chartTooltip} formatter={(v, n) => [formatCurrency(v), n]} />
+                        {previous.data && (
+                          <Bar {...motion} dataKey="before" name={compareName.replace(/^./, (c) => c.toUpperCase())} fill="var(--k-chart-compare)" radius={[4, 4, 0, 0]} />
+                        )}
+                        <Bar {...motion} dataKey="sales" name={days === 1 && today ? "Today" : "This period"} fill="var(--k-chart-1)" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                  {previous.data && (
+                    <div className="flex flex-wrap gap-4 text-xs text-fg-2 [&_i]:inline-block [&_i]:size-2.5 [&_i]:rounded-full [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.5">
+                      <span><i style={{ background: "var(--k-chart-1)" }} />{days === 1 && today ? "Today" : "This period"}</span>
+                      <span className="first-letter:uppercase"><i style={{ background: "var(--k-chart-compare)" }} />{compareName}</span>
+                    </div>
+                  )}
+                </>
               ) : (
-                <Empty text="No sales or expenses were recorded for this period." />
+                <Empty text="No sales were recorded for this period." />
               )}
             </article>
             <article className={reportCard}>
-              <Heading
-                title="Payment methods"
-                sub="Completed payment allocations"
-              />
+              <Heading title="Payment methods" sub="Completed payment allocations" />
               {payments.some((p) => p.amount) ? (
                 <>
                   <div className="relative h-52">
@@ -371,7 +489,7 @@ export default function ReportsAnalytics() {
                       <PieChart>
                         <Pie
                           data={payments.filter((p) => p.amount)}
-                          isAnimationActive={false}
+                          {...motion}
                           dataKey="amount"
                           nameKey="name"
                           innerRadius={58}
@@ -381,46 +499,26 @@ export default function ReportsAnalytics() {
                           {payments
                             .filter((p) => p.amount)
                             .map((p) => (
-                              <Cell
-                                key={p.name}
-                                fill={colors[methods.indexOf(p.name)]}
-                              />
+                              <Cell key={p.name} fill={colors[methods.indexOf(p.name)]} />
                             ))}
                         </Pie>
-                        <Tooltip
-                          {...chartTooltip}
-                          formatter={(v) => formatCurrency(v)}
-                        />
+                        <Tooltip {...chartTooltip} formatter={(v) => formatCurrency(v)} />
                       </PieChart>
                     </ResponsiveContainer>
                     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                       <strong className="font-display text-[20px] font-semibold tabular-nums">
-                        {formatCurrency(
-                          payments.reduce((s, p) => s + p.amount, 0),
-                        )}
+                        <AnimatedNumber value={formatCurrency(payments.reduce((s, p) => s + p.amount, 0))} />
                       </strong>
                       <span className="text-[12px] text-fg-2">Payments</span>
                     </div>
                   </div>
                   <div className="payment-list flex flex-col divide-y divide-line-soft">
-                    {payments.map((p, i) => (
-                      <div
-                        key={p.name}
-                        className="flex items-center gap-2.5 py-2.5 text-[13px]"
-                      >
-                        <i
-                          className="size-2.5 shrink-0 rounded-full"
-                          style={{ background: colors[methods.indexOf(p.name)] }}
-                        />
-                        <span className="mr-auto">
-                          {p.name === "UPI" ? "UPI / GPay" : p.name}
-                        </span>
-                        <strong className="font-semibold tabular-nums">
-                          {formatCurrency(p.amount)}
-                        </strong>
-                        <small className="w-12 text-right text-[12px] tabular-nums text-fg-2">
-                          {p.percent.toFixed(1)}%
-                        </small>
+                    {payments.map((p) => (
+                      <div key={p.name} className="flex items-center gap-2.5 py-2.5 text-[13px]">
+                        <i className="size-2.5 shrink-0 rounded-full" style={{ background: colors[methods.indexOf(p.name)] }} />
+                        <span className="mr-auto">{p.name === "UPI" ? "UPI / GPay" : p.name}</span>
+                        <strong className="font-semibold tabular-nums">{formatCurrency(p.amount)}</strong>
+                        <small className="w-12 text-right text-[12px] tabular-nums text-fg-2">{p.percent.toFixed(1)}%</small>
                       </div>
                     ))}
                   </div>
@@ -430,86 +528,46 @@ export default function ReportsAnalytics() {
               )}
             </article>
           </section>
-          <section className={twoUp}>
+          <section className={cx(twoUp, "lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]")}>
             <article className={reportCard}>
               <Heading
-                title={days === 1 ? "Sales by hour" : "Sales by day"}
-                sub="Find your busiest selling times"
+                title="Sales vs expenses"
+                sub={
+                  days > 180
+                    ? "Monthly totals for the selected period"
+                    : days > 62
+                      ? "Weekly totals for the selected period"
+                      : "Daily totals for the selected period"
+                }
               />
-              {summary.orders ? (
-                <div className="h-60">
-                  <ResponsiveContainer>
-                    <BarChart data={hourly} accessibilityLayer>
-                      <CartesianGrid
-                        stroke="var(--k-chart-grid)"
-                        vertical={false}
-                      />
-                      <XAxis
-                        dataKey="label"
-                        {...chartAxis}
-                        interval="preserveStartEnd"
-                      />
-                      <YAxis
-                        {...chartAxis}
-                        width={44}
-                        tickFormatter={(v) => `₹${v}`}
-                      />
-                      <Tooltip
-                        {...chartTooltip}
-                        formatter={(v) => formatCurrency(v)}
-                      />
-                      <Bar
-                        isAnimationActive={false}
-                        dataKey="sales"
-                        name="Sales"
-                        fill="var(--k-chart-1)"
-                        radius={[4, 4, 0, 0]}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
+              {summary.orders || summary.expenses ? (
+                <SalesChart data={timeline} />
               ) : (
-                <Empty text="No sales were recorded for this period." />
+                <Empty text="No sales or expenses were recorded for this period." />
               )}
             </article>
             <article className={reportCard}>
-              <Heading title="Top products" sub="By selected-period revenue" />
+              <Heading title="Top products" sub={compareText ? `By revenue · change ${compareText}` : "By selected-period revenue"} />
               {products.length ? (
                 <div className="top-products flex flex-col gap-3.5">
                   {ranked.slice(0, 5).map((p, i) => (
-                    <div
-                      key={p._id || p.name}
-                      className="flex items-center gap-3"
-                    >
-                      <b
-                        className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-2 text-[13px] font-bold text-fg-2"
-                        aria-label={`Rank ${i + 1}`}
-                      >
+                    <div key={p._id || p.name} className="flex items-center gap-3">
+                      <b className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-2 text-[13px] font-bold text-fg-2" aria-label={`Rank ${i + 1}`}>
                         {i + 1}
                       </b>
                       <span className="flex min-w-0 flex-1 flex-col gap-1">
-                        <strong className="truncate text-[13px] font-semibold">
-                          {p.name}
-                        </strong>
+                        <strong className="truncate text-[13px] font-semibold">{p.name}</strong>
                         <small className="text-[12px] text-fg-2">
-                          {p.quantity} sold ·{" "}
-                          {grossTotal
-                            ? ((p.revenue / grossTotal) * 100).toFixed(1)
-                            : 0}
-                          % of gross revenue
+                          {p.quantity} sold · {grossTotal ? ((p.revenue / grossTotal) * 100).toFixed(1) : 0}% of gross revenue
                         </small>
                         <em className={track}>
-                          <i
-                            className={bar}
-                            style={{
-                              width: `${(p.revenue / (grossTotal || 1)) * 100}%`,
-                            }}
-                          />
+                          <i className={bar} style={{ width: `${(p.revenue / (grossTotal || 1)) * 100}%` }} />
                         </em>
                       </span>
-                      <strong className="text-[13px] font-semibold tabular-nums">
-                        {formatCurrency(p.revenue)}
-                      </strong>
+                      <span className="flex shrink-0 flex-col items-end gap-1">
+                        <strong className="text-[13px] font-semibold tabular-nums">{formatCurrency(p.revenue)}</strong>
+                        {previous.data && <Change now={p.revenue} before={beforeProducts.get(p._id)} />}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -657,36 +715,6 @@ export default function ReportsAnalytics() {
             ]}
             value={(r, k, m) => (m ? formatCurrency(r[k]) : r[k])}
           />
-          {(topProduct || topCategory || peak?.sales || topPayment?.amount) && (
-            <section className={cx(reportCard, "business-summary")}>
-              <Heading
-                title="Highlights"
-                sub="Calculated from the selected period"
-              />
-              <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 xl:grid-cols-4">
-                {topProduct && (
-                  <Insight label="Best seller" value={topProduct.name} />
-                )}{" "}
-                {topCategory && (
-                  <Insight label="Top category" value={topCategory.name} />
-                )}{" "}
-                {peak?.sales > 0 && (
-                  <Insight
-                    label={days === 1 ? "Busiest hour" : "Best day"}
-                    value={peak.label}
-                  />
-                )}{" "}
-                {topPayment?.amount > 0 && (
-                  <Insight
-                    label="Most used payment"
-                    value={
-                      topPayment.name === "UPI" ? "UPI / GPay" : topPayment.name
-                    }
-                  />
-                )}
-              </dl>
-            </section>
-          )}
           <p className="text-[12px] leading-relaxed text-fg-2">
             Completed orders only. Product, category and cashier reports include
             up to 500 groups. Payment breakdown shows Cash, UPI and Card
@@ -719,7 +747,7 @@ function Kpi({ label, value, note, tone = "", current, before, compare, inverse 
   return (
     <article className={cx("report-kpi", statCard, "print:shadow-none")}>
       <small className={statLabel}>{label}</small>
-      <strong className={cx(statValue, "truncate", tone)}>{value}</strong>
+      <strong className={cx(statValue, "truncate", tone)}><AnimatedNumber value={value} /></strong>
       {note && <em className={cx(statNote, "not-italic")}>{note}</em>}
       {percent !== null && (
         <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-fg-2">
@@ -739,6 +767,53 @@ function Kpi({ label, value, note, tone = "", current, before, compare, inverse 
     </article>
   );
 }
+// A smaller figure with its change against the comparison.
+function Mini({ label, value, current, before, inverse = false }) {
+  return (
+    <article className="flex min-w-0 flex-col gap-1 rounded-[14px] border border-line bg-surface px-3.5 py-3">
+      <small className="truncate text-[12px] text-fg-2">{label}</small>
+      <span className="flex items-end justify-between gap-2">
+        <strong className="truncate font-display text-[18px] font-semibold leading-none tabular-nums">
+          <AnimatedNumber value={value} />
+        </strong>
+        {before !== undefined && <Change now={current} before={before} inverse={inverse} />}
+      </span>
+    </article>
+  );
+}
+// ▲/▼ percent against the comparison; "new" when there was nothing before.
+function Change({ now, before, inverse = false }) {
+  if (before === undefined) return null;
+  if (!before)
+    return now ? (
+      <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[11px] font-bold text-brand-ink">New</span>
+    ) : null;
+  const percent = Math.round(((now - before) / Math.abs(before)) * 100);
+  const good = inverse ? percent < 0 : percent > 0;
+  return (
+    <span
+      className={cx(
+        "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums",
+        percent === 0 ? "bg-surface-3 text-neutral-ink" : good ? "bg-brand-soft text-brand-ink" : "bg-danger-soft text-danger-ink",
+      )}
+    >
+      {percent > 0 ? "▲" : percent < 0 ? "▼" : ""}
+      <span className="sr-only">{percent > 0 ? "Up " : percent < 0 ? "Down " : "No change "}</span>
+      {Math.abs(percent)}%
+    </span>
+  );
+}
+function CompareSelect({ value, onChange }) {
+  return (
+    <Select aria-label="Compare with" value={value} onChange={(e) => onChange(e.target.value)}>
+      {compareModes.map(([v, l]) => (
+        <option key={v} value={v}>
+          {l}
+        </option>
+      ))}
+    </Select>
+  );
+}
 function Heading({ title, sub }) {
   return (
     <header>
@@ -750,6 +825,7 @@ function Heading({ title, sub }) {
   );
 }
 function SalesChart({ data }) {
+  const motion = useChartMotion();
   return (
     <div className="h-72 max-sm:h-[265px]">
       <ResponsiveContainer>
@@ -774,14 +850,14 @@ function SalesChart({ data }) {
             formatter={(v, n) => [formatCurrency(v), n]}
           />
           <Bar
-            isAnimationActive={false}
+            {...motion}
             dataKey="sales"
             name="Sales"
             fill="var(--k-chart-1)"
             radius={[4, 4, 0, 0]}
           />
           <Bar
-            isAnimationActive={false}
+            {...motion}
             dataKey="expenses"
             name="Expenses"
             fill="var(--k-chart-2)"
@@ -861,12 +937,13 @@ function Table({
     </section>
   );
 }
-function Insight({ label, value }) {
+function Insight({ label, value, note }) {
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-control bg-surface-2 px-3.5 py-3">
       <dt className="text-[12px] text-fg-2">{label}</dt>
       <dd className="truncate font-display text-[18px] font-semibold">
         {value}
+        {note && <small className="ml-1.5 font-sans text-[12px] font-bold text-brand-fg">{note}</small>}
       </dd>
     </div>
   );

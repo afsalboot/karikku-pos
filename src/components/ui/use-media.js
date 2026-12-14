@@ -17,6 +17,16 @@ function useMedia(query, serverValue) {
 // Phone layout (DESIGN.md 4.1): under 768px. Pickers become bottom sheets.
 export const usePhone = () => useMedia("(max-width: 767px)", false);
 
+// Reduced motion from the device setting. Charts read it to skip their
+// draw-in animation (CSS motion is already cut in globals.css).
+export const useReducedMotion = () => useMedia("(prefers-reduced-motion: reduce)", false);
+
+// Draw-in for Recharts series: on unless the device asks for less motion.
+export function useChartMotion(duration = 900) {
+  const reduce = useReducedMotion();
+  return { isAnimationActive: !reduce, animationDuration: duration, animationEasing: "ease-out" };
+}
+
 // DESIGN.md 10: show skeletons only when loading takes more than 300ms, so a
 // fast load does not flash grey bars.
 export function useDelayed(active, delay = 300) {

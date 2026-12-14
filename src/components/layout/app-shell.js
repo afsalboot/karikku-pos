@@ -336,6 +336,7 @@ export default function AppShell({ user, settings, children }) {
             permitted={permitted}
             moreOpen={moreOpen}
             onMore={() => setMoreOpen((open) => !open)}
+            onTab={() => setMoreOpen(false)}
           />
         </div>
       </MotionConfig>
@@ -346,7 +347,7 @@ export default function AppShell({ user, settings, children }) {
 // Phone bottom bar: a 68px pill floating 10px above the screen edge with Home,
 // Sales, New sale (a mango button raised out of the bar), Products and More.
 // The current tab sits on a soft pill that slides across when the tab changes.
-function BottomBar({ pathname, permitted, moreOpen, onMore }) {
+function BottomBar({ pathname, permitted, moreOpen, onMore, onTab }) {
   const tabs = [
     ["Home", "/dashboard", HomeIcon],
     ["Sales", "/sales", SalesIcon],
@@ -387,6 +388,7 @@ function BottomBar({ pathname, permitted, moreOpen, onMore }) {
             <Link
               key={href}
               href={href}
+              onClick={onTab}
               aria-current={current ? "page" : undefined}
               className="flex flex-1 flex-col items-center gap-0.5 self-end pb-2.5 text-[11px] font-bold leading-tight text-fg hover:text-fg"
             >
@@ -397,9 +399,13 @@ function BottomBar({ pathname, permitted, moreOpen, onMore }) {
             </Link>
           );
         return (
+          // A tab closes More itself: tapping the tab of the screen already
+          // underneath does not change the address, so the close on
+          // navigation never fires.
           <Link
             key={href}
             href={href}
+            onClick={onTab}
             className={tab}
             aria-current={current ? "page" : undefined}
           >

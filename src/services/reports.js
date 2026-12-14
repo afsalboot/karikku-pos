@@ -78,18 +78,21 @@ export async function reports(request) {
           sum(i.quantity) as quantity, sum(i."lineTotal") as revenue
         from ${lineItems} ${salesWhere}
         group by i."productId" order by quantity desc limit ${limit}`;
-  // Dashboard comparisons: totals, the hourly curve, product totals and the
-  // payment split only.
+  const salesDailyQuery = () => sql`select to_char(s.created_at at time zone ${IST}, 'YYYY-MM-DD') as _id, sum(s.total) as sales
+        from pos.sales s ${salesWhere} group by 1 order by 1`;
+  // Comparisons (dashboard and Reports): totals, the hourly curve, sales by
+  // day, product totals and the payment split only.
   if (url.searchParams.get("view") === "summary") {
-    const [[sales], [expenses], extras, hourly, products, payments] = await Promise.all([
+    const [[sales], [expenses], extras, hourly, daily, products, payments] = await Promise.all([
       timed("report_sales_summary", salesSummary),
       timed("report_expenses_summary", expensesSummary),
       timed("report_extras_summary", extrasSummary),
       hourlyQuery(),
+      salesDailyQuery(),
       productsQuery(100),
       paymentTotals(sql, salesWhere),
     ]);
-    return ok({ summary: reportSummary(sales, expenses, extras), hourly, products, payments });
+    return ok({ summary: reportSummary(sales, expenses, extras), hourly, daily, products, payments });
   }
   const [
     hourly, recent, [salesTotals], payments, salesDaily, products, categories, cashiers,
@@ -104,8 +107,7 @@ export async function reports(request) {
       : [],
     salesSummary(),
     paymentTotals(sql, salesWhere),
-    sql`select to_char(s.created_at at time zone ${IST}, 'YYYY-MM-DD') as _id, sum(s.total) as sales
-        from pos.sales s ${salesWhere} group by 1 order by 1`,
+    salesDailyQuery(),
     // "Last" name per product/category: the most recent sale's snapshot.
     productsQuery(500),
     sql`select i."categoryId" as _id,

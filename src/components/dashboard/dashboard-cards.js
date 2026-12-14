@@ -130,7 +130,7 @@ function Track({ percent }) {
   return (
     <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-3">
       <span
-        className="block h-full rounded-full bg-brand"
+        className="bar-grow block h-full rounded-full bg-brand transition-[width] duration-500"
         style={{ width: `${percent}%` }}
       />
     </div>
