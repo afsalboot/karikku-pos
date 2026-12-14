@@ -23,6 +23,9 @@ const config = {
     allowNavigation: [hostname],
     errorPath: "error.html",
   },
+  // The WebView's own colour, seen while a slow first page loads after the
+  // native launch screen hides: the splash green, never a white flash.
+  backgroundColor: "#0f2219",
   android: {
     // Lets Chrome's remote inspector (chrome://inspect) attach in debug builds.
     webContentsDebuggingEnabled: true,
