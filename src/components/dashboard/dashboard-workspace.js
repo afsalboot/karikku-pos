@@ -5,6 +5,7 @@ import { useData } from "@/hooks/useData";
 import { formatCurrency as currency } from "@/lib/client";
 import { businessDate } from "@/lib/dates";
 import DashboardHeader from "./dashboard-header";
+import SegmentedTabs from "@/components/ui/segmented-tabs";
 import {
   ChangeChip,
   StatCard,
@@ -159,14 +160,23 @@ export default function DashboardWorkspace() {
       >
         {today && data && (
           <>
-            <div className={cx(segmented, "w-full p-1 sm:w-auto")} role="group" aria-label="Compare today with">
-              {[["day", "Yesterday"], ["week", `Last ${weekdays[weekday]}`], ["month", "Last month"]].map(([value, label]) => (
-                <button type="button" key={value} className={cx(segment, "flex-1 px-2.5 sm:flex-none sm:px-3.5")} aria-pressed={mode === value} onClick={() => { setMode(value); setNow(istMinutes()); }}>
-                  <span className="max-sm:hidden">vs </span>{label}
-                </button>
-              ))}
+            <div className="flex min-w-0 items-center gap-2 max-md:w-full">
+              <span className="shrink-0 text-[12px] font-semibold text-fg-3 md:hidden">Compare</span>
+              <SegmentedTabs
+                id="dashboard-compare"
+                label="Compare today with"
+                variant="soft"
+                className="min-w-0 overflow-x-auto [scrollbar-width:none]"
+                options={[
+                  ["day", "vs Yesterday", "Yesterday"],
+                  ["week", `vs Last ${weekdays[weekday]}`, `Last ${weekdays[weekday].slice(0, 3)}`],
+                  ["month", "vs Last month", "Last month"],
+                ]}
+                value={mode}
+                onChange={(value) => { setMode(value); setNow(istMinutes()); }}
+              />
             </div>
-            <span className="text-[13px] text-fg-2">Same time of day</span>
+            <span className="text-[13px] text-fg-2 max-md:hidden">Same time of day</span>
           </>
         )}
       </DashboardHeader>
