@@ -9,7 +9,6 @@ import Modal from "@/components/modal";
 import { salePayments, paymentLabel } from "@/lib/payments";
 import { useData } from "@/hooks/useData";
 import { printThermalReceipt } from "@/lib/receipt-print";
-import ThermalReceiptPrinter from "./thermal-receipt-printer";
 import { btn, cx, modalFooter } from "@/components/ui/kit";
 // The receipt is paper (DESIGN.md 11): pure black on white in both themes,
 // sized in mm for 80mm and 58mm thermal rolls. Solid black parts (printer
@@ -164,10 +163,10 @@ export function ReceiptModal({ sale, onClose, success = false, autoPrint = false
       hideHeader={success}
     >
       <div
-        className={cx("receipt-preview", success ? "payment-success-preview mx-auto grid min-h-0 w-full max-w-[920px] flex-1 content-start gap-5 overflow-y-auto px-4 pb-4 pt-[calc(1.75rem+env(safe-area-inset-top))] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-center md:gap-8 md:px-8" : "overflow-auto bg-surface-3 px-3 py-6 [&_.receipt]:shadow-card")}
+        className={cx("receipt-preview", success ? "payment-success-preview mx-auto grid min-h-0 w-full max-w-[560px] flex-1 content-center gap-5 overflow-y-auto px-4 pb-4 pt-[calc(1.75rem+env(safe-area-inset-top))] md:px-8" : "overflow-auto bg-surface-3 px-3 py-6 [&_.receipt]:shadow-card")}
       >
         {success
-          ? <><SaleComplete sale={sale} loyaltyEnabled={settings.data?.loyaltyEnabled === true} /><div className="flex h-[min(620px,75dvh)] min-w-0 justify-center md:h-[min(780px,calc(100dvh-140px))]"><ThermalReceiptPrinter key={sale._id || sale.invoiceNumber} invoice={sale}><Receipt sale={sale} loyaltyEnabled={settings.data?.loyaltyEnabled === true}/></ThermalReceiptPrinter></div><div className="receipt-print-source fixed -left-[10000px] top-0" aria-hidden="true"><div ref={contentRef}>{renderReceipt(sale)}</div></div></>
+          ? <><SaleComplete sale={sale} loyaltyEnabled={settings.data?.loyaltyEnabled === true} /><div className="receipt-print-source fixed -left-[10000px] top-0" aria-hidden="true"><div ref={contentRef}>{renderReceipt(sale)}</div></div></>
           : <div ref={contentRef}>{renderReceipt(sale)}</div>}
       </div>
       <footer className={success ? "flex shrink-0 items-center justify-center gap-2.5 border-t border-line-soft bg-surface px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 md:pt-4" : modalFooter}>

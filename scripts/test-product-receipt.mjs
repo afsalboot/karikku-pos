@@ -79,17 +79,8 @@ try {
   await page.getByRole("button", { name: /Complete sale/ }).click();
   await page.locator(".receipt").first().waitFor();
   assert.equal(checkoutRequests.length, 1, "One checkout submission creates one sale request");
-  const printer = page.locator(".thermal-printer");
-  await page.waitForFunction(() => document.querySelector('.thermal-printer')?.dataset.state === 'printing');
-  await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.querySelector('.thermal-paper')).transform).m42 < -5);
-  const initialY = await page.locator('.thermal-paper').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m42);
-  const bodyBox = await page.locator('.thermal-printer-body').boundingBox();
-  await printer.screenshot({path:'test-results/thermal-feed-start.png',animations:'allow'});
-  await page.waitForFunction(() => document.querySelector('.thermal-printer')?.dataset.state === 'completed');
-  assert.ok(await page.locator('.thermal-paper').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m42) > initialY, 'Paper translates downward without vertical scaling');
-  await printer.screenshot({path:'test-results/thermal-feed-completed.png',animations:'allow'});
-  assert.match(await printer.innerText(), /Special Mango/);
-  assert.deepEqual(await page.locator('.thermal-printer-body').boundingBox(), bodyBox, 'Printer remains fixed');
+  assert.equal(await page.locator('.thermal-printer').count(), 0, 'Sale complete shows no receipt preview');
+  assert.equal(await page.locator('.receipt-print-source .receipt').count(), 1, 'Receipt stays ready to print');
   await page.getByRole('button', {name:"Print receipt",exact:true}).click();
   await page.waitForFunction(() => window.__printedReceipt?.pageRule?.includes('@page'));
   const earlyPrint = await page.evaluate(() => {
@@ -98,15 +89,10 @@ try {
   });
   assert.equal(earlyPrint.receipts,1);
   assert.equal(earlyPrint.animatedWrappers,0,'Printed invoice contains no moving wrappers');
-  await page.waitForTimeout(8200);
-  assert.equal(await printer.getAttribute('data-state'), 'completed', 'Printing occurs only once');
-  assert.equal(await page.locator('.thermal-paper').evaluate(el => getComputedStyle(el).transform), 'none');
-  assert.equal(await page.getByRole('button', {name:/Replay animation|Pause & view/}).count(),0);
   const fullscreen = await page.locator('dialog[open]').boundingBox();
   assert.equal(fullscreen.width,1280); assert.equal(fullscreen.height,900);
   assert.equal(await page.locator('dialog[open]').evaluate(el=>getComputedStyle(el).borderWidth),'0px');
-  assert.equal(await page.locator('.thermal-paper .receipt').innerText(), await page.locator('.receipt-print-source .receipt').first().innerText(), 'Animation uses the actual website receipt');
-  await page.screenshot({path:'test-results/thermal-fullscreen-desktop.png'});
+  await page.screenshot({path:'test-results/sale-complete-desktop.png'});
   assert.doesNotMatch(await page.locator(".receipt").first().innerText(), /Cashback earned|Stamps earned|Wallet used/);
   assert.doesNotMatch(await page.locator(".receipt").first().innerText(), /Juice POS/);
   assert.doesNotMatch(await page.locator(".receipt").first().innerText(), /Powered by/);
@@ -211,17 +197,12 @@ try {
   await page.route('**/api/sales', route => route.request().method() === 'POST'
     ? route.fulfill({ status: 201, json: { success: true, data: longInvoice } }) : route.continue());
   await page.getByRole('button', { name: /Complete sale/ }).click();
-  await page.waitForFunction(() => document.querySelector('.thermal-printer')?.dataset.state === 'completed');
-  assert.equal(await page.locator('.thermal-paper').evaluate(el => el.getAnimations().length), 0);
-  const feed = page.locator('.thermal-feed-window');
-  assert.ok(await feed.evaluate(el => el.scrollHeight > el.clientHeight));
-  await feed.evaluate(el => { el.scrollTop = el.scrollHeight; });
-  assert.match(await feed.innerText(), /Thanks for visiting Karikku\./);
-  await page.screenshot({ path: 'test-results/thermal-tablet-reduced-motion.png' });
+  await page.getByRole('region', { name: 'Sale summary' }).waitFor();
+  assert.match(await page.locator('.receipt-print-source').innerText(), /Thanks for visiting Karikku\./);
+  await page.screenshot({ path: 'test-results/sale-complete-tablet.png' });
   await page.setViewportSize({ width: 390, height: 844 });
-  assert.ok(await page.locator('.thermal-printer').evaluate(el => el.scrollWidth <= el.clientWidth));
-  await feed.evaluate(el => { el.scrollTop = el.scrollHeight; });
-  await page.screenshot({ path: 'test-results/thermal-mobile-long-receipt.png' });
+  assert.ok(await page.locator('dialog[open]').evaluate(el => el.scrollWidth <= el.clientWidth), 'No sideways scroll on phone');
+  await page.screenshot({ path: 'test-results/sale-complete-mobile.png' });
   await page.getByRole('button', { name: 'New sale', exact: true }).click();
   await page.unroute('**/api/sales');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -292,7 +273,7 @@ try {
   assert.equal(revokedPage.status, 307, "Server-rendered page rejects revoked authentication");
   console.log("PASS: Settings removal and save, 58mm PDF, reference fixture, mobile receipt, no browser runtime errors.");
   assert.deepEqual(animationErrors, []);
-  console.log("PASS: single downward feed, stationary printer, no repeat after 8 seconds, borderless fullscreen, shared website receipt, print actions, reduced motion, long receipts, tablet/mobile layouts, no animation runtime errors.");
+  console.log("PASS: sale complete without receipt preview, borderless fullscreen, shared website receipt, print actions, reduced motion, long receipts, tablet/mobile layouts, no animation runtime errors.");
   console.log("PASS: bulk update/delete, atomic stale selection, Special filter, preserved invoices, browser bulk editor, payment spacing, disabled loyalty receipt, print styling.");
 } finally {
   await browser?.close();
