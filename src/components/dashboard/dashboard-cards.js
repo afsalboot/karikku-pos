@@ -121,7 +121,6 @@ export function DashboardSkeleton() {
         <div className={cx(skeleton, "h-80 rounded-xl")} />
         <div className={cx(skeleton, "h-80 rounded-xl")} />
       </div>
-      <span className={muted}>Loading your shop’s performance…</span>
     </div>
   );
 }

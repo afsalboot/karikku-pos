@@ -7,7 +7,7 @@ import { businessDate } from "@/lib/dates";
 import Modal from "@/components/modal";
 import { AlertCircle, AlertTriangle, Inbox, RotateCw } from "lucide-react";
 import { useDelayed } from "@/components/ui/use-media";
-import { btn, cx, label, control, pageLead, pageTitle } from "@/components/ui/kit";
+import { btn, cx, label, control, pageLead, pageTitle, skeleton } from "@/components/ui/kit";
 // Every page opens with: title, what the page is for, its key actions on the
 // right, and optionally a row of controls (`below`). `masthead` is a legacy
 // hook some screens and tests still look for.
@@ -33,19 +33,14 @@ export function Field({ label: labelText, children, ...props }) {
     </label>
   );
 }
-// Loading, error and content in one place. The spinner only appears after
+// Loading, error and content in one place. The skeleton only appears after
 // 300ms (DESIGN.md 10), and errors are a danger-tint banner with Retry.
 export function Notice({ error, loading, children, retry }) {
   const slow = useDelayed(Boolean(loading));
   if (loading)
     return (
-      <div className="flex min-h-40 items-center justify-center gap-3 px-6 py-14 text-fg-2" role="status" aria-label="Loading">
-        {slow && (
-          <>
-            <span className="size-4 animate-spin rounded-full border-2 border-line-strong border-t-brand" aria-hidden="true" />
-            Loading…
-          </>
-        )}
+      <div className="grid min-h-40 content-start gap-2.5 py-2" role="status" aria-label="Loading">
+        {slow && [0, 1, 2, 3].map((i) => <span key={i} className={cx(skeleton, "h-14")} />)}
       </div>
     );
   if (error) return <ErrorBanner message={error} retry={retry} className="my-5" />;
