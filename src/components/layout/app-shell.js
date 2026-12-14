@@ -1,6 +1,6 @@
 "use client";
 // App frame (DESIGN.md 6). Tablet and desktop: a 96px rail and a white top
-// bar whose profile menu holds Your account, Settings, Day closing, theme and
+// bar whose profile menu holds Your account, Settings, Day close, theme and
 // Log out. Phone (< 768px): no rail or top bar; a bottom bar (Home, Sales,
 // New sale, Products, More) and a More panel for everything else.
 import Link from "next/link";
@@ -51,13 +51,13 @@ const moreLinks = [
   ["Customers", "/customers", CustomersIcon, "Buyers and their history"],
   ["Expenses", "/expenses", ExpensesIcon, "Money going out"],
   ["Reports", "/reports", ReportsIcon, "Sales, expenses and profit"],
-  ["Day closing", "/day-closing", DayClosingIcon, "Open and close the counter"],
+  ["Day close", "/day-closing", DayClosingIcon, "Start, count and close the day"],
 ];
 const accountLinks = [
   ["Your account", "/account", AccountIcon, "Name and password"],
   ["Settings", "/settings", SettingsIcon, "Billing, payments, rewards, users and roles"],
 ];
-// Profile menu (tablet and desktop): Your account, Settings, Day closing.
+// Profile menu (tablet and desktop): Your account, Settings, Day close.
 const profileLinks = [
   accountLinks[0],
   ["Settings", "/settings", SettingsIcon, "Billing, payments, rewards, users"],
@@ -66,7 +66,7 @@ const profileLinks = [
 // Breadcrumb titles.
 const titles = [
   ["New sale", "/pos"],
-  ["Day closing", "/day-closing"],
+  ["Day close", "/day-closing"],
   ["Users and roles", "/users"],
   ["Your account", "/account"],
   ["Settings", "/settings"],

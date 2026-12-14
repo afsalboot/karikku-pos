@@ -1735,12 +1735,12 @@ try {
     ["Sales", "Sales history"],
     ["Expenses", "Expenses"],
     ["Reports", "Reports"],
-    ["Day closing", "Day closing"],
+    ["Day close", "Day close"],
     ["Settings", "Settings"],
     ["Users and roles", "Users and roles"],
   ]) {
-    // Day closing and Settings live in the profile menu; Users and roles in Settings.
-    if (["Day closing", "Settings"].includes(label)) await page.getByLabel("Profile options", { exact: true }).click();
+    // Day close and Settings live in the profile menu; Users and roles in Settings.
+    if (["Day close", "Settings"].includes(label)) await page.getByLabel("Profile options", { exact: true }).click();
     await page.getByRole("link", { name: label, exact: true }).click();
     await page
       .getByRole("heading", { name: heading, exact: true, level: 1 })
