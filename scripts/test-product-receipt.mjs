@@ -74,6 +74,18 @@ try {
   await page.getByRole("group", { name: "Availability" }).getByRole("button", { name: "Sold out", exact: true }).click();
   assert.match(await page.getByRole("dialog").getByRole("region", { name: "Selected products" }).innerText(), /₹80\.00\s*₹95\.00/, "Preview shows the price before and after");
   await page.getByRole("dialog").screenshot({ path: "test-results/mass-update.png" });
+  const desktopViewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const footer = page.getByRole("dialog").locator(".modal-footer");
+  const [cancelBox, applyBox, summaryBox] = await Promise.all([
+    footer.getByRole("button", { name: "Cancel" }).boundingBox(),
+    footer.getByRole("button", { name: "Apply changes" }).boundingBox(),
+    footer.locator("span[aria-live]").boundingBox(),
+  ]);
+  assert.ok(Math.abs(cancelBox.y - applyBox.y) < 2, "Phone footer keeps Cancel and Apply on one row");
+  assert.ok(cancelBox.y > summaryBox.y + summaryBox.height - 1, "Phone footer puts the summary above the buttons");
+  await footer.screenshot({ path: "test-results/mass-update-footer-phone.png" });
+  await page.setViewportSize(desktopViewport);
   await page.getByRole("group", { name: "Availability" }).getByRole("button", { name: "Keep", exact: true }).click();
   await page.getByRole("button", { name: "Apply changes" }).click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });

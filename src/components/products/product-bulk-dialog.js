@@ -231,7 +231,7 @@ export default function ProductBulkDialog({
         </fieldset>
         <footer className={modalFooter}>
           {!deleting && (
-            <span className="mr-auto text-[13px] text-fg-2" aria-live="polite">
+            <span className="mr-auto text-[13px] text-fg-2 max-md:w-full" aria-live="polite">
               {changed
                 ? `${changed} ${changed === 1 ? "change" : "changes"} to ${count} ${count === 1 ? "product" : "products"}`
                 : "Nothing chosen yet"}
@@ -239,7 +239,7 @@ export default function ProductBulkDialog({
           )}
           <button
             type="button"
-            className={btn("secondary")}
+            className={`${btn("secondary")} max-md:flex-1`}
             disabled={pending}
             onClick={onClose}
             autoFocus={deleting}
@@ -247,7 +247,7 @@ export default function ProductBulkDialog({
             Cancel
           </button>
           <button
-            className={btn(deleting ? "danger" : "primary")}
+            className={`${btn(deleting ? "danger" : "primary")} max-md:flex-1`}
             disabled={pending || (!deleting && !changed)}
           >
             {pending ? "Saving..." : deleting ? "Delete" : "Apply changes"}
