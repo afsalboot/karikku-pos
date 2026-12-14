@@ -58,6 +58,10 @@ export function reportHours(hourly = []) {
     sales: hourly.find((item) => item._id === hour)?.sales || 0,
   }));
 }
+// A titled block of rows; left out when the report has none.
+function section(header, items, row) {
+  return Array.isArray(items) && items.length ? [[], header, ...items.map(row)] : [];
+}
 export function reportCsv(data, range) {
   const s = data.summary;
   const entries = [
@@ -110,6 +114,18 @@ export function reportCsv(data, range) {
       r.sales,
       r.averageBill,
     ]),
+    ...section(["Refunded / cancelled bill", "Status", "Reason", "Cashier", "Amount"], data.voids, (r) => [r.invoiceNumber, r.status, r.statusReason, r.cashierName, r.total]),
+    ...section(["Product", "Size", "Quantity", "Sales"], data.variants, (r) => [r.product, r.variant, r.quantity, r.revenue]),
+    ...section(["Add-on", "Quantity", "Sales"], data.addons, (r) => [r.name, r.quantity, r.revenue]),
+    ...section(["Not sold in period", "Category"], data.unsold, (r) => [r.name, r.categoryName]),
+    ...section(["Top customer", "Phone", "Bills", "Spent", "Last visit"], data.topCustomers, (r) => [r.name, r.phone, r.orders, r.sales, r.lastVisit]),
+    ...section(["Expense payment", "Entries", "Amount"], data.expensePayments, (r) => [r._id, r.entries, r.amount]),
+    ...section(["Item bought", "Times", "Last quantity", "Total spent"], data.purchasedItems, (r) => [r.name, r.times, r.lastQuantity, r.amount]),
+    ...section(
+      ["Cash register day", "Status", "Opening", "Cash sales", "Cash expenses", "Expected", "Counted", "Over / short", "Reason"],
+      data.sessions,
+      (r) => [r.businessDate, r.status, r.openingCash, r.cashSales, r.cashExpenses, r.expectedCash, r.actualCash, r.difference, r.differenceReason],
+    ),
     [],
     [
       "Product, category and cashier groups are limited to 500 by the report API.",

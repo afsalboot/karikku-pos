@@ -134,6 +134,7 @@ export async function reports(request) {
     extrasSummary(),
   ]));
   const summary = reportSummary(salesTotals, expenseTotals, extras);
+  const insights = dashboard ? {} : await timed("report_insights", () => reportInsights(dates, salesWhere, expensesWhere, lineItems));
   const daily = timedSync("report_daily", () => {
     const daily = [];
     for (
@@ -167,7 +168,86 @@ export async function reports(request) {
     categories,
     cashiers,
     expenseCategories,
+    ...insights,
   });
+}
+
+const istDay = (date) => new Intl.DateTimeFormat("en-CA", { timeZone: IST }).format(date);
+
+// The Reports page's deeper sections: when the shop is busy, bill sizes,
+// voids, sizes and add-ons, products that did not sell, top customers,
+// where expense money went and each cash-register day.
+async function reportInsights(dates, salesWhere, expensesWhere, lineItems) {
+  const changedWhere = sql`where s.status in ('REFUNDED', 'CANCELLED')
+    and coalesce(s.status_changed_at, s.created_at) >= ${dates.$gte}
+    and coalesce(s.status_changed_at, s.created_at) < ${dates.$lt}`;
+  const [
+    heatmap, billSizes, [salesExtras], voidTotals, voids, variants, addons, unsold,
+    topCustomers, expensePayments, purchasedItems, largestExpenses, sessions,
+  ] = await Promise.all([
+    sql`select extract(isodow from s.created_at at time zone ${IST})::int as day,
+          extract(hour from s.created_at at time zone ${IST})::int as hour,
+          sum(s.total) as sales, count(*) as orders
+        from pos.sales s ${salesWhere} group by 1, 2`,
+    sql`select case when s.total < 100 then 0 when s.total < 200 then 1 when s.total < 300 then 2
+                    when s.total < 500 then 3 when s.total < 1000 then 4 else 5 end as _id,
+          count(*) as orders, sum(s.total) as sales
+        from pos.sales s ${salesWhere} group by 1 order by 1`,
+    sql`select count(*) filter (where coalesce((s.discount->>'amount')::numeric, 0) > 0) as discount_bills,
+          coalesce(sum(s.loyalty_discount), 0) as loyalty_discount,
+          count(*) filter (where s.payment_method = 'Split') as split_bills,
+          coalesce(max(s.total), 0) as largest_bill
+        from pos.sales s ${salesWhere}`,
+    sql`select s.status as _id, count(*) as orders, sum(s.total) as amount from pos.sales s ${changedWhere} group by 1`,
+    sql`select s._id, s.invoice_number, s.status, s.status_reason, s.total, s.created_at,
+          coalesce(s.status_changed_at, s.created_at) as changed_at,
+          s.cashier->>'name' as cashier_name, s.customer->>'name' as customer_name
+        from pos.sales s ${changedWhere} order by changed_at desc limit 100`,
+    sql`select i."productName" as product, i.variant->>'name' as variant,
+          sum(i.quantity) as quantity, sum(i."lineTotal") as revenue
+        from pos.sales s cross join lateral jsonb_to_recordset(s.items)
+          as i("productName" text, variant jsonb, quantity numeric, "lineTotal" numeric)
+        ${salesWhere} and i.variant is not null and i.variant->>'name' <> ''
+        group by 1, 2 order by quantity desc, revenue desc limit 100`,
+    sql`select a->>'name' as name, sum(i.quantity) as quantity,
+          sum(coalesce((a->>'price')::numeric, 0) * i.quantity) as revenue
+        from pos.sales s cross join lateral jsonb_to_recordset(s.items) as i(addons jsonb, quantity numeric)
+          cross join lateral jsonb_array_elements(coalesce(i.addons, '[]'::jsonb)) a
+        ${salesWhere} group by 1 order by quantity desc, revenue desc limit 100`,
+    sql`select p._id, p.name, c.name as category_name, p.available
+        from pos.products p left join pos.categories c on c._id = p.category_id
+        where p.active and p.created_at < ${dates.$lt}
+          and p._id not in (select i."productId" from ${lineItems} ${salesWhere} and i."productId" is not null)
+        order by c.name, p.name limit 200`,
+    sql`select s.customer_id as _id,
+          (array_agg(s.customer->>'name' order by s.created_at desc))[1] as name,
+          (array_agg(s.customer->>'phone' order by s.created_at desc))[1] as phone,
+          count(*) as orders, sum(s.total) as sales, max(s.created_at) as last_visit
+        from pos.sales s ${salesWhere} and s.customer_id is not null
+        group by s.customer_id order by sales desc, orders desc limit 20`,
+    sql`select coalesce(payment_method, 'Other') as _id, sum(amount) as amount, count(*) as entries
+        from pos.expenses ${expensesWhere} group by 1 order by amount desc`,
+    sql`select lower(trim(i->>'name')) as _id,
+          (array_agg(i->>'name' order by e.created_at desc))[1] as name,
+          count(*) as times, sum((i->>'amount')::numeric) as amount,
+          (array_agg(i->>'quantity' order by e.created_at desc))[1] as last_quantity
+        from pos.expenses e cross join lateral jsonb_array_elements(coalesce(e.items, '[]'::jsonb)) i
+        ${expensesWhere} group by 1 order by amount desc limit 50`,
+    sql`select _id, description, category_name, amount, payment_method, expense_date,
+          jsonb_array_length(coalesce(items, '[]'::jsonb)) as item_count
+        from pos.expenses ${expensesWhere} order by amount desc, expense_date desc limit 10`,
+    sql`select _id, business_date, session_number, session_code, status, opening_cash,
+          cash_sales, cash_expenses, cash_refunds, cash_in, cash_out, expected_cash, actual_cash,
+          difference, difference_reason, total_sales, payment_breakdown,
+          opened_by->>'name' as opened_by_name, closed_by->>'name' as closed_by_name, opened_at, closed_at
+        from pos.day_sessions
+        where business_date >= ${istDay(dates.$gte)} and business_date <= ${istDay(new Date(dates.$lt.getTime() - 1))}
+        order by business_date desc, session_number desc nulls last limit 400`,
+  ]);
+  return {
+    heatmap, billSizes, salesExtras, voidTotals, voids, variants, addons, unsold,
+    topCustomers, expensePayments, purchasedItems, largestExpenses, sessions,
+  };
 }
 
 // Daily target and the shop's rhythm: sales by weekday and hour over the
