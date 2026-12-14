@@ -59,9 +59,23 @@ export const productSchema = z
     addonsEnabled: z.boolean(),
     variants: z.array(option).max(30),
     addons: z.array(option).max(30),
+    // Off each unit's item price; null removes it.
+    discount: z
+      .object({
+        type: z.enum(["percentage", "fixed"]),
+        value: z.number().positive("Enter a discount above zero").max(1000000),
+        endsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a valid end date").nullable().optional(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
   })
   .strict()
   .superRefine((p, ctx) => {
+    if (p.discount?.type === "percentage" && p.discount.value > 100)
+      ctx.addIssue({ code: "custom", path: ["discount", "value"], message: "A percentage discount cannot exceed 100%" });
+    if (p.discount?.type === "fixed" && !p.variantsEnabled && p.discount.value > p.basePrice)
+      ctx.addIssue({ code: "custom", path: ["discount", "value"], message: "The discount cannot be more than the price" });
     for (const key of ["variants", "addons"])
       if (p[`${key}Enabled`]) {
         if (!p[key].length)

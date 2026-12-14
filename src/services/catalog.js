@@ -112,7 +112,7 @@ export async function products(request, recordId) {
     const [items, [{ total }], counts] = await Promise.all([
       timed("products_page", () => sql`
         select ${posCatalog
-          ? sql`p._id, p.name, p.category_id, p.base_price, p.image_url, p.active, p.available, p.special, p.variants_enabled, p.addons_enabled, p.variants, p.addons`
+          ? sql`p._id, p.name, p.category_id, p.base_price, p.image_url, p.active, p.available, p.special, p.variants_enabled, p.addons_enabled, p.variants, p.addons, p.discount`
           : sql`p.*`},
           json_build_object('_id', c._id, 'name', c.name, 'active', c.active) as category
         from pos.products p left join pos.categories c on c._id = p.category_id

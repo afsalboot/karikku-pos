@@ -1,3 +1,4 @@
+import { businessDate } from "./dates.js";
 export const cents = (value) => Math.round(value * 100);
 export const money = (value) => Math.round(value) / 100;
 export function calculateTotals(items, discount, settings, _user, loyaltyDiscount = 0) {
@@ -47,7 +48,21 @@ export function calculateTotals(items, discount, settings, _user, loyaltyDiscoun
     total: money(subtotalCents - discountCents - loyaltyCents + taxCents),
   };
 }
-export function buildSaleItems(cart, products, categories) {
+// A product's own discount (set on the product form): a percentage or a
+// fixed amount off each unit's item price (its base price or size price, not
+// add-ons), through the end of `endsOn` (an IST business date) when set.
+// Shared by checkout on the server and the POS cart, so both price alike.
+export function productDiscountCents(product, priceCents, today = businessDate()) {
+  const d = product?.discount;
+  if (!d || !(d.value > 0) || (d.endsOn && today > d.endsOn)) return 0;
+  const off = d.type === "percentage" ? Math.round((priceCents * Math.min(d.value, 100)) / 100) : cents(d.value);
+  return Math.max(0, Math.min(off, priceCents));
+}
+// The price after the product's discount, in rupees.
+export const productPrice = (product, price, today) =>
+  money(cents(price) - productDiscountCents(product, cents(price), today));
+
+export function buildSaleItems(cart, products, categories, today = businessDate()) {
   return cart.map((row) => {
     const product = products.find((p) => String(p._id) === row.productId);
     if (!product || !product.active || product.available === false)
@@ -73,7 +88,9 @@ export function buildSaleItems(cart, products, categories) {
       if (!addon) throw new Error("Invalid add-on");
       return { name: addon.name, price: addon.price };
     });
-    const unitPrice = variant ? variant.price : product.basePrice;
+    const listPrice = variant ? variant.price : product.basePrice;
+    const offCents = productDiscountCents(product, cents(listPrice), today);
+    const unitPrice = money(cents(listPrice) - offCents);
     const addonCents = addons.reduce((sum, a) => sum + cents(a.price), 0);
     return {
       productId: product._id,
@@ -87,6 +104,12 @@ export function buildSaleItems(cart, products, categories) {
       note: row.note,
       quantity: row.quantity,
       unitPrice,
+      ...(offCents
+        ? {
+            listPrice,
+            productDiscount: { type: product.discount.type, value: product.discount.value, amount: money(offCents) },
+          }
+        : {}),
       addonTotal: money(addonCents),
       lineTotal: money((cents(unitPrice) + addonCents) * row.quantity),
     };

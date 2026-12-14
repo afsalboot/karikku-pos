@@ -2,6 +2,7 @@
 import { memo } from "react";
 import { Search } from "lucide-react";
 import { formatCurrency, formatPrice } from "@/lib/client";
+import { productDiscountCents, productPrice } from "@/lib/calculations";
 import { Notice, EmptyState, Pagination } from "@/components/ui/shared";
 import { btn } from "@/components/ui/kit";
 
@@ -136,8 +137,21 @@ function ProductBrowser({
 }
 export default memo(ProductBrowser);
 
+// "20% off" / "₹10 off" while the product's own discount runs.
+const discountTag = (product) =>
+  productDiscountCents(product, 100000) > 0
+    ? product.discount.type === "percentage"
+      ? `${product.discount.value}% off`
+      : `${formatPrice(product.discount.value)} off`
+    : "";
+
 function ProductCard({ product, pending, select, count }) {
   const soldOut = product.available === false;
+  const list = product.variantsEnabled
+    ? Math.min(...product.variants.map((variant) => variant.price))
+    : product.basePrice;
+  const price = productPrice(product, list);
+  const tag = discountTag(product);
   return (
     <button
       type="button"
@@ -147,6 +161,11 @@ function ProductCard({ product, pending, select, count }) {
     >
       <div className={`pos-product-media relative aspect-[4/3] w-full min-w-0 overflow-hidden rounded-[10px] bg-surface-3 ${soldOut ? "opacity-45 grayscale" : ""}`}>
         <ProductImage src={product.imageUrl} size={30} fit="cover" tint={product.name} />
+        {tag && !soldOut && (
+          <span className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-on-accent shadow-mango">
+            {tag}
+          </span>
+        )}
         {count > 0 && (
           <span
             key={count}
@@ -172,10 +191,10 @@ function ProductCard({ product, pending, select, count }) {
               {product.variantsEnabled && (
                 <small className="mr-1 font-sans text-[11px] font-medium text-fg-2">from</small>
               )}
-              {formatPrice(product.variantsEnabled
-                  ? Math.min(...product.variants.map((variant) => variant.price))
-                  : product.basePrice,
+              {price < list && (
+                <s className="mr-1 font-sans text-[11px] font-medium text-fg-3">{formatPrice(list)}</s>
               )}
+              {formatPrice(price)}
             </span>
           )}
         </span>

@@ -11,7 +11,7 @@ import { CartProvider, useCart } from "@/context/CartContext";
 import { useAuth } from "@/components/layout/app-shell";
 import { useOfflineProducts } from "@/hooks/useOfflineProducts";
 import { api, formatCurrency } from "@/lib/client";
-import { calculateTotals, cents, money } from "@/lib/calculations";
+import { calculateTotals, cents, money, productPrice } from "@/lib/calculations";
 import { ConfirmModal } from "@/components/ui/shared";
 import Modal from "@/components/modal";
 import { btn, checkbox, label, modalBody, modalFooter } from "@/components/ui/kit";
@@ -92,7 +92,7 @@ function Pos({ duplicateId }) {
       addonIds: addons.map((a) => a._id),
       addonNames: addons.map((a) => a.name),
       unitTotal: money(
-        cents(variant?.price ?? product.basePrice) +
+        cents(productPrice(product, variant?.price ?? product.basePrice)) +
           addons.reduce((sum, a) => sum + cents(a.price), 0),
       ),
     });
@@ -307,7 +307,7 @@ function ConfigureProduct({ product, onClose, onAdd }) {
                 </option>
                 {product.variants.map((v) => (
                   <option key={v._id} value={v._id}>
-                    {v.name} — {formatCurrency(v.price)}
+                    {v.name} — {formatCurrency(productPrice(product, v.price))}
                   </option>
                 ))}
               </Select>

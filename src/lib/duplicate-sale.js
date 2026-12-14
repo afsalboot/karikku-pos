@@ -1,4 +1,4 @@
-import { cents, money } from "./calculations.js";
+import { cents, money, productPrice } from "./calculations.js";
 export function duplicateItems(sale, products) {
   return sale.items.map((item) => {
     const product = products.find(
@@ -40,7 +40,7 @@ export function duplicateItems(sale, products) {
       addonIds: addons.map((a) => a._id),
       addonNames: addons.map((a) => a.name),
       unitTotal: money(
-        cents(variant?.price ?? product.basePrice) +
+        cents(productPrice(product, variant?.price ?? product.basePrice)) +
           addons.reduce((sum, a) => sum + cents(a.price), 0),
       ),
       quantity: item.quantity,

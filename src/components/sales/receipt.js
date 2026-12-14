@@ -77,6 +77,7 @@ export function Receipt({ sale, contentRef, loyaltyEnabled = false }) {
               {(item.addons || []).map((addon, i) => (
                 <div className={cx(cols, "[&>span]:text-[0.88em]")} key={i}><span className="pl-[2mm]">+ {addon.name}</span><span>{item.quantity}</span><span>{amount(addon.price)}</span><span /></div>
               ))}
+              {item.productDiscount && <p className="pl-[2mm] text-[0.88em]">Offer: {item.productDiscount.type === "percentage" ? `${item.productDiscount.value}% off` : `${amount(item.productDiscount.value)} off`} (was {amount(item.listPrice)})</p>}
               {item.note && <p className="pl-[2mm] text-[0.88em] italic">Note: {item.note}</p>}
             </section>
           );
