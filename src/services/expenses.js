@@ -28,7 +28,7 @@ export async function expenses(request, recordId) {
     // The creator list ignores the creator filter itself.
     const base = sql`where deleted_at is null
       and expense_date >= ${dates.$gte} and expense_date < ${dates.$lt}
-      ${q ? sql`and (description ilike ${contains(q)} or category_name ilike ${contains(q)})` : sql``}
+      ${q ? sql`and (description ilike ${contains(q)} or category_name ilike ${contains(q)} or exists (select 1 from jsonb_array_elements(coalesce(items, '[]'::jsonb)) i where i->>'name' ilike ${contains(q)}))` : sql``}
       ${category ? sql`and category_id = ${category}` : sql``}
       ${method ? sql`and payment_method = ${method}` : sql``}`;
     const where = sql`${base} ${createdBy ? sql`and created_by->>'userId' = ${createdBy}` : sql``}`;
@@ -87,6 +87,8 @@ export async function expenses(request, recordId) {
     if (!category) fail(400, "Choose an active expense category");
     const value = defined({
       ...input,
+      // An empty list is a single-amount expense; null also clears items on edit.
+      items: input.items?.length ? input.items : null,
       categoryName: category.name,
       expenseDate: new Date(`${input.expenseDate}T12:00:00+05:30`),
       daySessionId: day._id,

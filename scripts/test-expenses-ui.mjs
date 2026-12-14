@@ -189,9 +189,64 @@ try {
   await expect(page.locator(".expense-summary-card").nth(1)).toContainText(
     "112",
   );
+  // Purchases can list several items; the amount must equal their total.
+  const mismatch = await page.request.post(`${base}/api/expenses`, {
+    headers: { Origin: base },
+    data: {
+      categoryId: category._id,
+      description: "Mismatched items",
+      amount: 100,
+      paymentMethod: "Cash",
+      expenseDate: businessDate(),
+      items: [{ name: "Sugar", quantity: "1 kg", amount: 60 }],
+    },
+  });
+  if (mismatch.status() !== 400) throw new Error("Item total mismatch was accepted");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Add expense" });
+  await form.getByRole("button", { name: "Purchase", exact: true }).click();
+  await expect(form.getByText("Items bought", { exact: true })).toBeVisible();
+  await form.getByLabel("Item 1 name").fill("Tender coconut");
+  await form.getByLabel("Item 1 quantity").fill("40 pcs");
+  await form.getByLabel("Item 1 cost").fill("1600");
+  await form.getByLabel("Item 2 name").fill("Sugar");
+  await form.getByLabel("Item 2 quantity").fill("2 kg");
+  await form.getByLabel("Item 2 cost").fill("90");
+  await form.getByLabel("Item 2 cost").press("Enter");
+  await expect(form.getByLabel("Item 3 name")).toBeFocused();
+  await form.getByLabel("Item 3 name").fill("Straws");
+  await form.getByLabel("Item 3 cost").fill("40.50");
+  await expect(form.locator(".expense-items-total")).toContainText("1,730.50");
+  await form.getByRole("button", { name: "Remove item 3" }).click();
+  await expect(form.locator(".expense-items-total")).toContainText("1,690.00");
+  await form.getByRole("button", { name: "Cash", exact: true }).click();
+  await page.screenshot({ path: "test-results/expense-items-form-mobile.png", fullPage: true });
+  await form.getByRole("button", { name: "Save expense", exact: true }).click();
+  await expect(page.getByText("Expense added successfully.")).toBeVisible();
+  await page.getByLabel("Search expenses").fill("Sugar");
+  await expect(page.locator(".expense-mobile-card")).toHaveCount(1);
+  await expect(page.locator(".expense-mobile-card")).toContainText("Tender coconut 40 pcs, Sugar 2 kg");
+  await expect(page.locator(".expense-mobile-card")).toContainText("1,690.00");
+  await page.locator(".expense-mobile-card button").first().click();
+  const details = page.getByRole("dialog", { name: "Expense details" });
+  await expect(details.locator(".expense-detail-items li")).toHaveCount(2);
+  await expect(details.locator(".expense-detail-items")).toContainText("40 pcs");
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: "test-results/expense-items-details-mobile.png" });
+  // Editing back to one amount clears the item list.
+  await details.getByRole("button", { name: "Edit expense", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Edit expense" });
+  await expect(edit.getByLabel("Item 2 name")).toHaveValue("Sugar");
+  await edit.getByRole("button", { name: "Use one amount", exact: true }).click();
+  await expect(edit.locator('[name="amount"]')).toHaveValue("1690");
+  await edit.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByText("Expense updated successfully.")).toBeVisible();
+  const saved = await (await page.request.get(`${base}/api/expenses?q=Tender`)).json();
+  if (saved.data.items[0].items !== undefined && saved.data.items[0].items !== null)
+    throw new Error("Switching to one amount kept the item list");
   if (errors.length) throw new Error(errors.join("; "));
   console.log(
-    "PASS: authenticated expense create/edit/delete, validation, totals, search, pagination, custom dates, mobile filters and layout; no browser runtime errors.",
+    "PASS: authenticated expense create/edit/delete, validation, totals, search, pagination, custom dates, mobile filters and layout, itemised purchases; no browser runtime errors.",
   );
 } finally {
   await browser?.close();

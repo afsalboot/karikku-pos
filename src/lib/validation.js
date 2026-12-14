@@ -188,8 +188,25 @@ export const expenseSchema = z
     paymentMethod: payment,
     expenseDate: z.iso.date(),
     note: z.string().trim().max(500).default(""),
+    items: z
+      .array(
+        z
+          .object({
+            name: text(80),
+            quantity: z.string().trim().max(30).default(""),
+            amount: amount.refine((n) => n > 0, "Each item needs a cost"),
+          })
+          .strict(),
+      )
+      .max(50)
+      .nullable()
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (e) => !e.items?.length || Math.abs(e.items.reduce((sum, i) => sum + i.amount, 0) - e.amount) < 0.005,
+    { message: "The amount must equal the items' total", path: ["amount"] },
+  );
 export const passwordSchema = z
   .string()
   .min(8, "Use at least 8 characters")

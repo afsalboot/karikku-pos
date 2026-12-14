@@ -4,11 +4,12 @@ import Select from "@/components/ui/select";
 import SegmentedTabs from "@/components/ui/segmented-tabs";
 import AnimatedNumber from "@/components/ui/animated-number";
 import ActionMenu from "@/components/ui/action-menu";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Copy,
   Eye,
   Home,
+  ListPlus,
   Megaphone,
   MoreHorizontal,
   Pencil,
@@ -186,7 +187,7 @@ export default function ExpensesWorkspace({ initialAdd = false }) {
   }
   function addAgain(expense) {
     setViewing(null);
-    setEditor({ ...blankExpense(), categoryId: expense.categoryId, description: expense.description, amount: expense.amount, paymentMethod: expense.paymentMethod, note: expense.note || "" });
+    setEditor({ ...blankExpense(), categoryId: expense.categoryId, description: expense.description, amount: expense.amount, paymentMethod: expense.paymentMethod, note: expense.note || "", items: expense.items || null });
   }
   function choosePeriod(key) {
     setPeriod(key);
@@ -665,6 +666,7 @@ function ExpenseTable({ items, onView, onMenu, menuFor }) {
                       </button>
                       <small className="block max-w-72 truncate text-[12px] text-fg-2">
                         <span title="Time this entry was recorded">{recordedTime(expense.createdAt)}</span>
+                        {expense.items?.length > 0 && ` · ${expense.items.length} items`}
                         {expense.note && ` · ${expense.note}`}
                       </small>
                     </span>
@@ -706,7 +708,7 @@ function ExpenseMobileList({ items, onView, onMenu, menuFor }) {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-semibold">{expense.description}</span>
                   <span className="block truncate text-[12px] text-fg-2">
-                    {expense.categoryName || "Other"} · {paymentLabel(expense.paymentMethod)}
+                    {expense.categoryName || "Other"} · {expense.items?.length > 0 ? `${expense.items.length} items` : paymentLabel(expense.paymentMethod)}
                   </span>
                 </span>
                 <strong className="shrink-0 text-[15px] tabular-nums">{formatCurrency(expense.amount)}</strong>
@@ -767,6 +769,28 @@ function ExpensePagination({ data, page, setPage, limit, setLimit, phone }) {
   );
 }
 
+// Categories where one bill usually covers several things.
+const isPurchaseCategory = (name) => /purchase|stock|grocer|suppl|raw|vegetable|fruit|market/i.test(name || "");
+let itemRowKey = 0;
+const itemRow = (item = {}) => ({
+  key: ++itemRowKey,
+  name: item.name || "",
+  quantity: item.quantity || "",
+  amount: item.amount ?? "",
+});
+function itemsTitle(items) {
+  const parts = items.map((i) => [i.name.trim(), String(i.quantity || "").trim()].filter(Boolean).join(" "));
+  let title = "";
+  for (let n = 0; n < parts.length; n++) {
+    const rest = parts.length - n - 1;
+    const next = (title ? `${title}, ` : "") + parts[n];
+    if (next.length + (rest ? 10 : 0) > 200) return `${title} +${parts.length - n} more`;
+    title = next;
+    if (n === 2 && rest) return `${title} +${rest} more`;
+  }
+  return title;
+}
+
 function ExpenseFormModal({
   initial,
   categories,
@@ -787,6 +811,51 @@ function ExpenseFormModal({
   const [pending, setPending] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [extraCategories, setExtraCategories] = useState([]);
+  const [itemMode, setItemMode] = useState(Boolean(initial.items?.length));
+  const [rows, setRows] = useState(() =>
+    initial.items?.length ? initial.items.map(itemRow) : [itemRow(), itemRow()],
+  );
+  const [focusKey, setFocusKey] = useState(null);
+  const filled = rows.filter((r) => r.name.trim() || Number(r.amount));
+  const itemsTotal = Math.round(filled.reduce((sum, r) => sum + (Number(r.amount) || 0), 0) * 100) / 100;
+  const autoTitle = itemsTitle(filled);
+  useEffect(() => {
+    if (focusKey != null) document.querySelector(`[data-item-name="${focusKey}"]`)?.focus();
+  }, [focusKey]);
+  function addRow() {
+    const row = itemRow();
+    setRows((current) => [...current, row]);
+    setFocusKey(row.key);
+    setErrors((current) => ({ ...current, items: "" }));
+  }
+  function updateRow(key, field, value) {
+    setRows((current) => current.map((r) => (r.key === key ? { ...r, [field]: value } : r)));
+    setErrors((current) => ({ ...current, items: "" }));
+  }
+  function removeRow(key) {
+    setRows((current) => (current.length > 1 ? current.filter((r) => r.key !== key) : [itemRow()]));
+  }
+  function switchToItems() {
+    if (form.amount && !filled.length)
+      setRows([itemRow({ name: form.description, amount: form.amount }), itemRow()]);
+    setItemMode(true);
+    setErrors({});
+  }
+  function switchToOneAmount() {
+    if (filled.length) {
+      setForm((current) => ({
+        ...current,
+        amount: itemsTotal || "",
+        description: current.description || autoTitle,
+      }));
+    }
+    setItemMode(false);
+    setErrors({});
+  }
+  function chooseCategory(c) {
+    update("categoryId", c._id);
+    if (!isEdit && !itemMode && !form.amount && !form.description && isPurchaseCategory(c.name)) setItemMode(true);
+  }
   const choices = [
     ...categories,
     ...extraCategories.filter(
@@ -801,11 +870,17 @@ function ExpenseFormModal({
 
   function validate() {
     const nextErrors = {};
-    if (!Number(form.amount) || Number(form.amount) <= 0)
-      nextErrors.amount = "Amount must be greater than 0.";
+    if (itemMode) {
+      if (!filled.length) nextErrors.items = "Add at least one item.";
+      else if (filled.some((r) => !r.name.trim() || !(Number(r.amount) > 0)))
+        nextErrors.items = "Each item needs a name and a cost.";
+    } else {
+      if (!Number(form.amount) || Number(form.amount) <= 0)
+        nextErrors.amount = "Amount must be greater than 0.";
+      if (!form.description.trim())
+        nextErrors.description = "Enter an expense description.";
+    }
     if (!form.categoryId) nextErrors.categoryId = "Choose a category.";
-    if (!form.description.trim())
-      nextErrors.description = "Enter an expense description.";
     if (!form.paymentMethod)
       nextErrors.paymentMethod = "Choose a payment method.";
     if (!form.expenseDate) nextErrors.expenseDate = "Choose an expense date.";
@@ -821,12 +896,25 @@ function ExpenseFormModal({
     try {
       await api(initial._id ? `/expenses/${initial._id}` : "/expenses", {
         method: initial._id ? "PATCH" : "POST",
-        body: {
-          ...form,
-          amount: Number(form.amount),
-          note: form.note.trim(),
-          description: form.description.trim(),
-        },
+        body: itemMode
+          ? {
+              ...form,
+              amount: itemsTotal,
+              note: form.note.trim(),
+              description: form.description.trim() || autoTitle,
+              items: filled.map((r) => ({
+                name: r.name.trim(),
+                quantity: r.quantity.trim(),
+                amount: Number(r.amount),
+              })),
+            }
+          : {
+              ...form,
+              amount: Number(form.amount),
+              note: form.note.trim(),
+              description: form.description.trim(),
+              items: null,
+            },
       });
       toast.success(
         isEdit
@@ -850,6 +938,27 @@ function ExpenseFormModal({
         {errors[key]}
       </small>
     );
+  const paidBy = (
+    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+      <legend className="mb-2 text-[13px] font-semibold">
+        Paid by
+      </legend>
+      <div className="flex flex-wrap gap-2">
+        {paymentMethods.map((method) => (
+          <button
+            type="button"
+            key={method}
+            className={chip}
+            aria-pressed={form.paymentMethod === method}
+            onClick={() => update("paymentMethod", method)}
+          >
+            {paymentLabel(method)}
+          </button>
+        ))}
+      </div>
+      {errorText("paymentMethod")}
+    </fieldset>
+  );
   return (
     <>
       <Modal
@@ -861,6 +970,19 @@ function ExpenseFormModal({
             className={cx(modalBody, "m-0 gap-4 border-0")}
             disabled={pending}
           >
+            {itemMode ? (
+              <div className="flex items-center justify-between gap-3 rounded-card bg-surface-2 px-4 py-3" aria-live="polite">
+                <span>
+                  <span className="block text-[13px] font-semibold">Total</span>
+                  <span className="block text-[12px] text-fg-2">
+                    {filled.length} {filled.length === 1 ? "item" : "items"} · adds up as you type
+                  </span>
+                </span>
+                <strong className="expense-items-total font-display text-[28px] font-semibold tabular-nums">
+                  {formatCurrency(itemsTotal)}
+                </strong>
+              </div>
+            ) : (
             <label className={fieldLabel}>
               Amount
               <span className="relative">
@@ -886,6 +1008,7 @@ function ExpenseFormModal({
               </span>
               {errorText("amount")}
             </label>
+            )}
             <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
               <legend className="mb-2 text-[13px] font-semibold">
                 Category
@@ -899,7 +1022,7 @@ function ExpenseFormModal({
                       key={c._id}
                       className={chip}
                       aria-pressed={form.categoryId === c._id}
-                      onClick={() => update("categoryId", c._id)}
+                      onClick={() => chooseCategory(c)}
                     >
                       {c.name}
                     </button>
@@ -915,36 +1038,52 @@ function ExpenseFormModal({
               </div>
               {errorText("categoryId")}
             </fieldset>
-            <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-              <legend className="mb-2 text-[13px] font-semibold">
-                Paid by
-              </legend>
-              <div className="flex flex-wrap gap-2">
-                {paymentMethods.map((method) => (
-                  <button
-                    type="button"
-                    key={method}
-                    className={chip}
-                    aria-pressed={form.paymentMethod === method}
-                    onClick={() => update("paymentMethod", method)}
-                  >
-                    {paymentLabel(method)}
-                  </button>
-                ))}
+            {!itemMode && paidBy}
+            {itemMode ? (
+              <>
+                <ExpenseItems
+                  rows={rows}
+                  total={itemsTotal}
+                  error={errorText("items")}
+                  onAdd={addRow}
+                  onChange={updateRow}
+                  onRemove={removeRow}
+                  onOneAmount={switchToOneAmount}
+                />
+                {paidBy}
+                <label className={fieldLabel}>
+                  <span>
+                    Title <span className="font-normal text-fg-2">(optional)</span>
+                  </span>
+                  <input
+                    name="description"
+                    placeholder={autoTitle || "e.g. Weekly market run"}
+                    maxLength={200}
+                    value={form.description}
+                    onChange={(event) => update("description", event.target.value)}
+                  />
+                  <small className="text-[12px] font-normal text-fg-2">Left empty, the item names are used.</small>
+                </label>
+              </>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                <label className={fieldLabel}>
+                  What was it for?
+                  <input
+                    name="description"
+                    placeholder="e.g. Tender coconuts, 40 pcs"
+                    maxLength={200}
+                    value={form.description}
+                    onChange={(event) => update("description", event.target.value)}
+                  />
+                  {errorText("description")}
+                </label>
+                <button type="button" className={cx(btn("ghost", "sm"), "self-start text-brand-fg")} onClick={switchToItems}>
+                  <ListPlus size={16} />
+                  Bought several things? List items
+                </button>
               </div>
-              {errorText("paymentMethod")}
-            </fieldset>
-            <label className={fieldLabel}>
-              What was it for?
-              <input
-                name="description"
-                placeholder="e.g. Tender coconuts, 40 pcs"
-                maxLength={200}
-                value={form.description}
-                onChange={(event) => update("description", event.target.value)}
-              />
-              {errorText("description")}
-            </label>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <label className={fieldLabel}>
                 Date
@@ -1008,6 +1147,96 @@ function ExpenseFormModal({
         />
       )}
     </>
+  );
+}
+
+function ExpenseItems({ rows, total, error, onAdd, onChange, onRemove, onOneAmount }) {
+  const cell =
+    "h-11 w-full min-w-0 rounded-control border border-line bg-surface px-3 text-[16px] text-fg placeholder:text-fg-4 focus:border-brand focus:outline-none focus:shadow-[var(--shadow-ring)]";
+  const grid = "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-2 sm:grid-cols-[minmax(0,1fr)_6.5rem_8rem_2.75rem]";
+  function next(event, index) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    if (index === rows.length - 1) onAdd();
+    else document.querySelector(`[data-item-name="${rows[index + 1].key}"]`)?.focus();
+  }
+  return (
+    <div role="group" aria-labelledby="expense-items-heading" className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <span id="expense-items-heading" className="text-[13px] font-semibold">
+          Items bought
+        </span>
+        <button type="button" className={cx(btn("ghost", "sm"), "-mr-2")} onClick={onOneAmount}>
+          Use one amount
+        </button>
+      </div>
+      <div className={cx(grid, "px-0.5 text-[12px] font-semibold text-fg-2 max-sm:hidden")} aria-hidden="true">
+        <span>Item</span>
+        <span>Qty</span>
+        <span>Cost</span>
+      </div>
+      <ol className="m-0 flex list-none flex-col gap-2 p-0">
+        {rows.map((r, index) => (
+          <li key={r.key} className={cx(grid, "expense-item-row items-center rounded-control max-sm:border max-sm:border-line-soft max-sm:bg-surface-2/60 max-sm:p-2")}>
+            <input
+              data-item-name={r.key}
+              className={cx(cell, "col-span-2 sm:col-span-1")}
+              aria-label={`Item ${index + 1} name`}
+              placeholder={index === 0 ? "e.g. Tender coconut" : "Item"}
+              maxLength={80}
+              value={r.name}
+              onChange={(event) => onChange(r.key, "name", event.target.value)}
+              onKeyDown={(event) => next(event, index)}
+            />
+            <button
+              type="button"
+              className="inline-grid size-11 place-items-center rounded-control text-fg-3 hover:bg-danger-soft hover:text-danger-ink sm:order-last"
+              aria-label={`Remove item ${index + 1}`}
+              onClick={() => onRemove(r.key)}
+            >
+              <X size={18} />
+            </button>
+            <input
+              className={cell}
+              aria-label={`Item ${index + 1} quantity`}
+              placeholder="Qty, e.g. 40 pcs"
+              maxLength={30}
+              value={r.quantity}
+              onChange={(event) => onChange(r.key, "quantity", event.target.value)}
+              onKeyDown={(event) => next(event, index)}
+            />
+            <span className="relative col-span-2 sm:col-span-1">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[15px] text-fg-2" aria-hidden="true">
+                ₹
+              </span>
+              <input
+                className={cx(cell, "pl-7 text-right font-semibold tabular-nums")}
+                aria-label={`Item ${index + 1} cost`}
+                type="number"
+                inputMode="decimal"
+                min="0.01"
+                max="1000000"
+                step="0.01"
+                placeholder="0"
+                value={r.amount}
+                onChange={(event) => onChange(r.key, "amount", event.target.value)}
+                onKeyDown={(event) => next(event, index)}
+              />
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="flex items-center justify-between gap-3">
+        <button type="button" className={cx(btn("secondary", "sm"), "border-dashed text-brand-fg")} onClick={onAdd}>
+          <Plus size={16} />
+          Add item
+        </button>
+        <span className="text-[14px] text-fg-2">
+          Total <b className="font-semibold text-fg tabular-nums">{formatCurrency(total)}</b>
+        </span>
+      </div>
+      {error}
+    </div>
   );
 }
 
@@ -1129,6 +1358,29 @@ function ExpenseDetails({ expense, canManage, onClose, onEdit, onAgain, onDelete
             <span className="flex-1 text-[14px] text-fg-2">Paid by</span>
             <b className="text-[14px] font-semibold">{paymentLabel(expense.paymentMethod)}</b>
           </div>
+          {expense.items?.length > 0 && (
+            <section className="expense-detail-items overflow-hidden rounded-card border border-line bg-surface" aria-label="Items bought">
+              <header className="flex items-center justify-between border-b border-line-soft px-4 py-2.5 text-[13px] font-semibold text-fg-2">
+                <span>Items bought</span>
+                <span>{expense.items.length} {expense.items.length === 1 ? "item" : "items"}</span>
+              </header>
+              <ul className="m-0 list-none p-0">
+                {expense.items.map((item, index) => (
+                  <li key={index} className="flex min-h-12 items-center justify-between gap-3 border-b border-line-soft px-4 py-2 last:border-b-0">
+                    <span className="min-w-0">
+                      <b className="block text-[14px] font-semibold [overflow-wrap:anywhere]">{item.name}</b>
+                      {item.quantity && <small className="block text-[12px] text-fg-2">{item.quantity}</small>}
+                    </span>
+                    <span className="shrink-0 text-[14px] font-semibold tabular-nums">{formatCurrency(item.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+              <footer className="flex items-center justify-between border-t border-line bg-surface-2 px-4 py-2.5 text-[14px]">
+                <span className="font-semibold">Total</span>
+                <b className="font-bold tabular-nums">{formatCurrency(expense.amount)}</b>
+              </footer>
+            </section>
+          )}
           {expense.note && (
             <div className="rounded-card border border-line bg-surface-2 px-4 py-3">
               <span className="block text-[12px] font-semibold text-fg-2">Note</span>
