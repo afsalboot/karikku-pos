@@ -487,6 +487,22 @@
   }
 }
 
+/* Theme switch (setTheme in theme-toggle.jsx): the new theme grows as a
+   circle from the tapped control over a still snapshot of the old one. Where
+   view transitions are missing, colours fade for a moment instead. */
+html[data-theme-switch]::view-transition-old(root),
+html[data-theme-switch]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-theme-switch]::view-transition-old(root) { z-index: 1; }
+html[data-theme-switch]::view-transition-new(root) { z-index: 2; }
+html[data-theme-fade] *,
+html[data-theme-fade] *::before,
+html[data-theme-fade] *::after {
+  transition: background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease, fill 0.35s ease, stroke 0.35s ease !important;
+}
+
 /* Launch splash (src/components/native/launch-splash.jsx): a close-up of a
    vendor's hand topping a karikku with a vettukathi. "hold" is the plain green
    of the native launch screen; "play" runs the scene, holds on the name (~4.8s), then fades to

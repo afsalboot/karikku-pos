@@ -10,6 +10,7 @@ import Modal from "@/components/modal";
 import { api, formatCurrency as currency } from "@/lib/client";
 import { badge, btn, control, cx, hint, label, modalBody, modalFooter } from "@/components/ui/kit";
 import { ChangeChip, DashboardCard, DashboardEmpty, muted } from "./dashboard-cards";
+import AnimatedNumber from "@/components/ui/animated-number";
 
 export const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const hourName = (hour) => `${hour % 12 || 12} ${hour % 24 < 12 ? "am" : "pm"}`;
@@ -149,7 +150,7 @@ function TargetRing({ progress, reached }) {
         />
       </svg>
       <span className="absolute inset-0 grid place-content-center text-center">
-        <strong className="font-display text-[22px] font-bold leading-none tabular-nums sm:text-[26px]">{Math.round(progress)}%</strong>
+        <strong className="font-display text-[22px] font-bold leading-none tabular-nums sm:text-[26px]"><AnimatedNumber value={`${Math.round(progress)}%`} /></strong>
         <small className="mt-1 text-[11px] text-fg-2">of target</small>
       </span>
     </div>
@@ -178,7 +179,7 @@ export function DailyTarget({ target, sales, openedAt, usualClose, onSaved }) {
           <TargetRing progress={progress} reached={sales >= target} />
           <div className="grid min-w-[150px] flex-1 gap-1.5">
             <p className="font-display text-[22px] font-bold leading-tight tabular-nums">
-              {currency(sales)} <span className="font-sans text-[14px] font-medium text-fg-2">of {currency(target)}</span>
+              <AnimatedNumber value={currency(sales)} /> <span className="font-sans text-[14px] font-medium text-fg-2">of {currency(target)}</span>
             </p>
             <p className="text-[13px] text-fg-2">
               {sales >= target ? `Target reached · ${currency(sales - target)} over` : `${currency(target - sales)} to go · ${hoursLeft}`}
@@ -193,7 +194,7 @@ export function DailyTarget({ target, sales, openedAt, usualClose, onSaved }) {
         </div>
       ) : (
         <div className="grid gap-2">
-          <p className="font-display text-[22px] font-bold tabular-nums">{currency(sales)}</p>
+          <p className="font-display text-[22px] font-bold tabular-nums"><AnimatedNumber value={currency(sales)} /></p>
           <p className={muted}>Set a daily sales target to track progress and pace through the day.</p>
         </div>
       )}
@@ -333,7 +334,7 @@ function MiniStat({ label, value, chip }) {
     <div className="flex min-w-0 flex-col gap-1 rounded-[14px] border border-line px-3.5 py-3">
       <span className="text-[12px] text-fg-2">{label}</span>
       <span className="flex items-end justify-between gap-2">
-        <strong className="font-display text-[20px] font-semibold leading-none tabular-nums">{value}</strong>
+        <strong className="font-display text-[20px] font-semibold leading-none tabular-nums"><AnimatedNumber value={value} /></strong>
         {chip}
       </span>
     </div>

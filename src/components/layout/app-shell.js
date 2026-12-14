@@ -283,7 +283,7 @@ export default function AppShell({ user, settings, children }) {
                       role="switch"
                       aria-checked={theme === "dark"}
                       className="flex min-h-12 w-full items-center gap-3 rounded-control px-3 py-1 text-left text-fg hover:bg-surface-2"
-                      onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+                      onClick={(event) => setTheme(theme === "dark" ? "light" : "dark", event)}
                     >
                       <Moon size={18} aria-hidden="true" className="shrink-0 text-fg-2" />
                       <span className="flex-1 text-[14px] font-semibold">Dark theme</span>
@@ -458,7 +458,7 @@ function MorePanel({ user, role, initial, theme, permitted, pathname, pending, o
             type="button"
             className={cx(iconBtn, "border border-line bg-surface text-fg")}
             aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            onClick={(event) => setTheme(theme === "dark" ? "light" : "dark", event)}
           >
             {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
           </button>

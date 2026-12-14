@@ -3,6 +3,7 @@ import Link from "next/link";
 import { formatCurrency as currency } from "@/lib/client";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { badge, btn, card, cx, paymentTone, skeleton } from "@/components/ui/kit";
+import AnimatedNumber from "@/components/ui/animated-number";
 
 export const muted = "text-[13px] text-fg-3";
 const valueRow = "flex items-center justify-between gap-3 text-[13px]";
@@ -56,7 +57,7 @@ export function StatCard({ label, value, icon: Icon, children, compact = false, 
             minor && "max-md:text-[20px] max-md:font-semibold",
           )}
         >
-          {value}
+          <AnimatedNumber value={value} />
         </strong>
         {spark && <span className={cx("shrink-0", minor && "max-md:hidden")}>{spark}</span>}
         {chip && <span className="shrink-0 text-[12px]">{chip}</span>}
@@ -252,7 +253,7 @@ export function ExpenseOverview({ categories, total, today }) {
   return (
     <DashboardCard title="Expenses" href="/expenses" linkLabel="View expenses">
       <p className={muted}>{today ? "Today's Expenses" : "Period Expenses"}</p>
-      <strong className="figure mb-4 mt-1 block text-[30px] leading-none">{currency(total)}</strong>
+      <strong className="figure mb-4 mt-1 block text-[30px] leading-none"><AnimatedNumber value={currency(total)} /></strong>
       {categories.length ? (
         <div className="grid gap-3.5">
           {categories.map((category) => (
