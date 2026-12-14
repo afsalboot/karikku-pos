@@ -42,6 +42,11 @@
   // Capacitor shows this page when the shop server can't be loaded.
   var plugins = window.Capacitor && window.Capacitor.Plugins;
   if (plugins && plugins.SplashScreen) plugins.SplashScreen.hide();
+  // The shop page that handled the Back button never loaded, so handle it
+  // here: Back leaves the app (the next launch tries the shop again).
+  if (plugins && plugins.App) {
+    plugins.App.addListener("backButton", function () { plugins.App.exitApp(); });
+  }
   document.getElementById("retry").addEventListener("click", function () {
     // server.js is written by `npm run app:sync` with the shop's address.
     if (window.KARIKKU_SERVER_URL) window.location.replace(window.KARIKKU_SERVER_URL);

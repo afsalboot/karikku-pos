@@ -1,5 +1,5 @@
 // Bump the version to drop every older cache on activate.
-const CACHE = "karikku-static-v3";
+const CACHE = "karikku-static-v4";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

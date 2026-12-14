@@ -47,5 +47,12 @@
       </p>
       <a href="/">Try again</a>
     </main>
+    <script>
+      // In the Android app the page that handled the Back button never
+      // loaded, so handle it here: Back leaves the app (the next launch
+      // tries the shop again).
+      var app = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+      if (app) app.addListener("backButton", function () { app.exitApp(); });
+    </script>
   </body>
 </html>
