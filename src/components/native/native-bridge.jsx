@@ -110,18 +110,20 @@ export default function NativeBridge() {
       ]);
       if (disposed) return;
       // The web splash (launch-splash.jsx) sits under the native one showing
-      // the same still logo: drop the native one at once (a cross-fade would
-      // ghost the two logos), then play the animation.
+      // the same still logo. Let the native one fade away first (200ms,
+      // launchFadeOutDuration): animating during the fade ghosts two logos.
       if (root.dataset.splash) {
         const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-        SplashScreen.hide({ fadeOutDuration: 0 })
+        SplashScreen.hide()
           .catch(() => {})
           .finally(() => {
-            root.dataset.splash = "play";
-            setTimeout(() => {
+            const end = () => {
               delete root.dataset.splash;
               syncBars();
-            }, reduce ? 0 : 2450);
+            };
+            if (reduce) return void setTimeout(end, 250);
+            setTimeout(() => (root.dataset.splash = "play"), 250);
+            setTimeout(end, 250 + 2450);
           });
       } else SplashScreen.hide().catch(() => {});
 
