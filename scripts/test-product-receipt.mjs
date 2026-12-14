@@ -281,7 +281,7 @@ try {
   visual.on("pageerror", error => browserErrors.push(error.message));
   await visual.route(`**/api/sales/${sales[0]._id}`, route => route.fulfill({ json: { success: true, data: sample } }));
   await visual.goto(`${base}/sales/${sales[0]._id}`);
-  await visual.getByRole("button", { name: "Print / Reprint", exact: true }).click();
+  await visual.getByRole("button", { name: "Print receipt", exact: true }).click();
   const sampleReceipt = visual.locator(".receipt").first();
   await sampleReceipt.waitFor();
   await sampleReceipt.locator("img").evaluate(img => img.decode());

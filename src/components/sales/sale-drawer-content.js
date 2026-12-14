@@ -1,139 +1,179 @@
-import { Printer, RotateCcw, Ban } from "lucide-react";
-import { paymentLabel } from "@/lib/payments";
-import PaymentBreakdown from "./payment-breakdown";
+import { Printer, RotateCcw, Ban, Repeat2, Phone, UserRound, ReceiptText, Wallet, AlertTriangle } from "lucide-react";
+import { paymentLabel, salePayments } from "@/lib/payments";
 import { formatCurrency, formatPhone } from "@/lib/client";
-import { saleDate, statusLabel } from "./history-utils";
-import { badge, btn, cx, statusTone } from "@/components/ui/kit";
+import { Initials } from "@/components/ui/action-menu";
+import { saleDate, saleDay } from "./history-utils";
+import { PayTile, StatusChip, payBar } from "./sale-bits";
+import { btn, cx } from "@/components/ui/kit";
 
 const box = "rounded-card border border-line bg-surface";
-
-export default function SaleDrawerContent({
-  sale: s,
-  onPrint,
-  onAction,
-  admin,
-  onClose,
-}) {
+function Heading({ icon: Icon, children, aside }) {
   return (
-    <div className="sale-drawer-content flex flex-col gap-4 p-4 sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="font-display text-[20px] font-semibold leading-tight text-fg">
-            {s.invoiceNumber}
-          </h3>
-          <p className="mt-1 text-[13px] text-fg-2">
-            {saleDate(s.createdAt)} · {saleDate(s.createdAt, true)} IST
-          </p>
-        </div>
-        <span className={badge(statusTone[s.status] || "neutral")}>
-          {s.status === "COMPLETED" ? "Paid" : statusLabel(s.status)}
-        </span>
-      </div>
-      <dl className="grid grid-cols-2 gap-3 rounded-card bg-surface-2 p-3.5 text-[14px]">
-        <div className="min-w-0">
-          <dt className="text-[12px] text-fg-2">Customer</dt>
-          <dd className="truncate font-semibold">
-            {s.customer?.name || "Walk-in"}
-            {s.customer?.phone && (
-              <small className="block text-[12px] font-normal text-fg-2">
-                {formatPhone(s.customer.phone)}
-              </small>
-            )}
-          </dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-[12px] text-fg-2">Cashier</dt>
-          <dd className="truncate font-semibold">{s.cashier.name}</dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-[12px] text-fg-2">Payment method</dt>
-          <dd className="font-semibold">{paymentLabel(s.paymentMethod)}</dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-[12px] text-fg-2">Payment status</dt>
-          <dd className="font-semibold">{statusLabel(s.status)}</dd>
-        </div>
-      </dl>
-      <section className={box}>
-        <h4 className="border-b border-line-soft px-4 py-3 text-[13px] font-semibold text-fg-2">
-          Items
-        </h4>
-        <ul className="divide-y divide-line-soft">
-          {s.items.map((item, i) => (
-            <li className="flex gap-3 px-4 py-3 text-[14px]" key={i}>
-              <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-2 text-[13px] font-bold tabular-nums">
-                {item.quantity}
-              </span>
-              <div className="min-w-0 flex-1">
-                <strong className="block font-semibold">{item.productName}</strong>
-                <p className="text-[12px] text-fg-2">
-                  {formatCurrency(item.unitPrice + item.addonTotal)} each
-                  {item.variant && ` · ${item.variant.name}`}
-                </p>
-                {item.addons.map((addon, j) => (
-                  <p className="text-[12px] text-fg-2" key={j}>
-                    + {addon.name} ({formatCurrency(addon.price)} each)
-                  </p>
-                ))}
-                {item.note && (
-                  <p className="mt-0.5 text-[12px] italic text-fg-2">
-                    Note: {item.note}
-                  </p>
-                )}
-              </div>
-              <strong className="tabular-nums">{formatCurrency(item.lineTotal)}</strong>
-            </li>
-          ))}
-        </ul>
-        <div className="space-y-2 border-t border-line-soft px-4 py-3 text-[14px] text-fg-2">
-          {[
-            ["Subtotal", s.subtotal],
-            ...(s.discount?.amount ? [["Discount", -s.discount.amount]] : []),
-            ...(s.tax?.enabled ? [[`GST (${s.tax.rate}%)`, s.tax.amount]] : []),
-          ].map(([label, value]) => (
-            <div className="flex justify-between" key={label}>
-              <span>{label}</span>
-              <span className="tabular-nums text-fg">{formatCurrency(value)}</span>
+    <h4 className="flex items-center gap-2 border-b border-line-soft px-4 py-3 text-[13px] font-semibold text-fg-2">
+      <Icon size={15} aria-hidden="true" />
+      <span className="flex-1">{children}</span>
+      {aside}
+    </h4>
+  );
+}
+
+// The bill, as the drawer shows it: amount and status first, who bought and
+// who sold, the items, the money, then print / sell again / refund.
+export default function SaleDrawerContent({ sale: s, onPrint, onAction, onDuplicate, admin }) {
+  const payments = salePayments(s);
+  const count = s.items.reduce((sum, item) => sum + item.quantity, 0);
+  const paid = s.status === "COMPLETED";
+  return (
+    <div className="sale-drawer-content flex min-h-full flex-col">
+      <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
+        <section className={cx("relative overflow-hidden rounded-card p-4", paid ? "bg-brand-soft" : s.status === "REFUNDED" ? "bg-warning-soft" : "bg-danger-soft")}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[12px] font-medium text-fg-2">{s.invoiceNumber}</p>
+              <strong className={cx("figure block text-[32px] font-bold leading-tight tabular-nums text-fg", !paid && "line-through decoration-2 opacity-70")}>{formatCurrency(s.total)}</strong>
+              <p className="text-[13px] text-fg-2">
+                {saleDay(s.createdAt)}, {saleDate(s.createdAt, true)} · {count} {count === 1 ? "item" : "items"}
+              </p>
             </div>
-          ))}
-          <div className="flex items-baseline justify-between border-t border-line-soft pt-2.5 text-fg">
-            <span className="font-semibold">Total</span>
-            <span className="font-display text-[24px] font-semibold tabular-nums">
-              {formatCurrency(s.total)}
+            <StatusChip status={s.status} />
+          </div>
+          {s.statusReason && (
+            <p className="mt-3 flex items-start gap-2 rounded-control bg-surface/70 px-3 py-2 text-[13px] text-fg">
+              <AlertTriangle size={15} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
+              <span>
+                <b className="font-semibold">Reason:</b> {s.statusReason}
+              </span>
+            </p>
+          )}
+        </section>
+
+        <section className="grid grid-cols-2 gap-2.5">
+          <div className={cx(box, "flex min-w-0 items-center gap-3 p-3")}>
+            {s.customer ? <Initials name={s.customer.name} size="sm" /> : <span className="inline-grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-fg-3" aria-hidden="true"><UserRound size={17} /></span>}
+            <span className="min-w-0">
+              <small className="block text-[11px] text-fg-3">Customer</small>
+              <b className="block truncate text-[14px] font-semibold">{s.customer?.name || "Walk-in"}</b>
+              {s.customer?.phone && (
+                <a href={`tel:${s.customer.phone}`} className="flex items-center gap-1 truncate text-[12px] text-brand-fg">
+                  <Phone size={11} aria-hidden="true" />
+                  {formatPhone(s.customer.phone)}
+                </a>
+              )}
             </span>
           </div>
-        </div>
-      </section>
-      <PaymentBreakdown sale={s} />
-      {s.statusReason && (
-        <p className="rounded-control bg-warning-soft px-3.5 py-2.5 text-[13px] text-fg">
-          Reason: {s.statusReason}
-        </p>
-      )}
-      <div className="grid grid-cols-2 gap-2.5 [&>button]:min-h-12">
-        <button className={cx(btn("primary"), "col-span-2")} onClick={onPrint}>
-          <Printer size={17} />
-          Reprint Receipt
-        </button>
-        <button className={btn("secondary")} onClick={onPrint}>
-          Print Invoice
-        </button>
-        <button className={btn("secondary")} onClick={onClose}>
-          Close
-        </button>
+          <div className={cx(box, "flex min-w-0 items-center gap-3 p-3")}>
+            <Initials name={s.cashier?.name} size="sm" className="bg-surface-2 text-fg-2" />
+            <span className="min-w-0">
+              <small className="block text-[11px] text-fg-3">Billed by</small>
+              <b className="block truncate text-[14px] font-semibold">{s.cashier?.name || "Unknown"}</b>
+              <small className="block text-[12px] text-fg-2">{saleDate(s.createdAt)}</small>
+            </span>
+          </div>
+        </section>
+
+        <section className={box}>
+          <Heading icon={ReceiptText} aside={<span className="font-normal text-fg-3">{s.items.length} {s.items.length === 1 ? "line" : "lines"}</span>}>
+            Items
+          </Heading>
+          <ul className="divide-y divide-line-soft">
+            {s.items.map((item, i) => (
+              <li className="flex gap-3 px-4 py-3 text-[14px]" key={i}>
+                <span className="grid h-7 min-w-7 shrink-0 place-items-center rounded-lg bg-brand-soft px-1.5 text-[13px] font-bold tabular-nums text-brand-ink">{item.quantity}×</span>
+                <div className="min-w-0 flex-1">
+                  <strong className="block font-semibold">
+                    {item.productName}
+                    {item.variant && <span className="font-normal text-fg-2"> · {item.variant.name}</span>}
+                  </strong>
+                  <p className="text-[12px] text-fg-2">
+                    {formatCurrency(item.unitPrice + item.addonTotal)} each
+                    {item.productDiscount?.amount > 0 && item.listPrice ? <s className="ml-1 text-fg-3">{formatCurrency(item.listPrice + item.addonTotal)}</s> : null}
+                  </p>
+                  {item.addons.map((addon, j) => (
+                    <p className="text-[12px] text-fg-2" key={j}>
+                      + {addon.name} ({formatCurrency(addon.price)})
+                    </p>
+                  ))}
+                  {item.note && <p className="mt-1 rounded-md bg-surface-2 px-2 py-1 text-[12px] italic text-fg-2">“{item.note}”</p>}
+                </div>
+                <strong className="tabular-nums">{formatCurrency(item.lineTotal)}</strong>
+              </li>
+            ))}
+          </ul>
+          <div className="space-y-1.5 border-t border-line-soft bg-surface-2/60 px-4 py-3 text-[14px] text-fg-2">
+            {[
+              ["Subtotal", s.subtotal],
+              ...(s.discount?.amount ? [["Discount", -s.discount.amount]] : []),
+              ...(s.tax?.enabled ? [[`GST (${s.tax.rate}%)`, s.tax.amount]] : []),
+            ].map(([label, value]) => (
+              <div className="flex justify-between" key={label}>
+                <span>{label}</span>
+                <span className={cx("tabular-nums", value < 0 ? "text-brand-ink" : "text-fg")}>{value < 0 ? `−${formatCurrency(-value)}` : formatCurrency(value)}</span>
+              </div>
+            ))}
+            <div className="flex items-baseline justify-between border-t border-line pt-2 text-fg">
+              <span className="font-semibold">Total</span>
+              <span className="figure text-[22px] font-bold tabular-nums">{formatCurrency(s.total)}</span>
+            </div>
+          </div>
+        </section>
+
+        <section className={box}>
+          <Heading icon={Wallet}>Payment</Heading>
+          <div className="flex flex-col gap-3 px-4 py-3">
+            {payments.length > 1 && (
+              <div className="flex h-2.5 overflow-hidden rounded-full bg-track" aria-hidden="true">
+                {payments.map((p) => (
+                  <span key={p.method} className={payBar[p.method] || "bg-fg-4"} style={{ width: `${(p.amount / s.total) * 100}%` }} />
+                ))}
+              </div>
+            )}
+            {payments.map((p) => (
+              <div key={p.method} className="flex items-center gap-3 text-[14px]">
+                <PayTile method={p.method} size="sm" />
+                <span className="flex-1 font-medium">{paymentLabel(p.method)}</span>
+                <b className="tabular-nums">{formatCurrency(p.amount)}</b>
+              </div>
+            ))}
+            {s.cashReceived !== undefined && s.cashReceived !== null && (
+              <dl className="grid grid-cols-2 gap-2 border-t border-line-soft pt-3 text-[13px] [&_dd]:m-0 [&_dd]:font-semibold [&_dd]:tabular-nums [&_dd]:text-fg [&_dt]:text-fg-2">
+                <div>
+                  <dt>Cash received</dt>
+                  <dd>{formatCurrency(s.cashReceived)}</dd>
+                </div>
+                <div>
+                  <dt>Change given</dt>
+                  <dd>{formatCurrency(s.changeGiven)}</dd>
+                </div>
+              </dl>
+            )}
+          </div>
+        </section>
+
+        {admin && paid && (
+          <section className="flex flex-col gap-1 rounded-card border border-dashed border-line p-2">
+            <button className={cx(btn("dangerText"), "justify-start")} onClick={() => onAction("REFUNDED")}>
+              <RotateCcw size={16} aria-hidden="true" />
+              Refund this sale
+            </button>
+            <button className={cx(btn("dangerText"), "justify-start")} onClick={() => onAction("CANCELLED")}>
+              <Ban size={16} aria-hidden="true" />
+              Cancel this sale
+            </button>
+          </section>
+        )}
       </div>
-      {admin && s.status === "COMPLETED" && (
-        <div className="flex flex-wrap gap-2 border-t border-line-soft pt-3">
-          <button className={btn("dangerText")} onClick={() => onAction("CANCELLED")}>
-            <Ban size={16} />
-            Cancel / Void Sale
+      <footer className="sticky bottom-0 grid grid-cols-[1fr_auto] gap-2.5 border-t border-line bg-surface px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 sm:px-5 [&>button]:min-h-12">
+        <button className={btn("primary")} onClick={onPrint}>
+          <Printer size={17} aria-hidden="true" />
+          Print receipt
+        </button>
+        {onDuplicate && (
+          <button className={btn("secondary")} onClick={onDuplicate}>
+            <Repeat2 size={17} aria-hidden="true" />
+            Sell again
           </button>
-          <button className={btn("dangerText")} onClick={() => onAction("REFUNDED")}>
-            <RotateCcw size={16} />
-            Refund
-          </button>
-        </div>
-      )}
+        )}
+      </footer>
     </div>
   );
 }

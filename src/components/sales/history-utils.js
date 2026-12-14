@@ -1,7 +1,7 @@
 import { businessDate } from "../../lib/dates.js";
 import { shiftDate } from "../dashboard/period.js";
 export const statusLabel = (status) =>
-  ({ COMPLETED: "Paid", CANCELLED: "Cancelled / Void", REFUNDED: "Refunded" })[
+  ({ COMPLETED: "Paid", CANCELLED: "Cancelled", REFUNDED: "Refunded" })[
     status
   ] || status;
 export function salesRange(preset, today = businessDate()) {
@@ -40,4 +40,15 @@ export function saleDate(value, time = false) {
       ? { hour: "numeric", minute: "2-digit" }
       : { day: "numeric", month: "short", year: "numeric" }),
   }).format(new Date(value));
+}
+// "Today", "Yesterday", "5 days ago", then a short date: for last-visit
+// labels on customers and expenses.
+export function ago(value, now = new Date()) {
+  if (!value) return "";
+  const day = (date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(date);
+  const days = Math.round((Date.parse(day(now)) - Date.parse(day(new Date(value)))) / 86400000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days} days ago`;
+  return saleDay(value, now);
 }

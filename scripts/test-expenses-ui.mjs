@@ -105,14 +105,14 @@ try {
       note: "Disposable browser test",
     });
   await page.reload();
-  await expect(page.locator(".expense-table tbody tr")).toHaveCount(10);
+  await expect(page.locator(".expense-table tbody tr.expense-row")).toHaveCount(10);
   await expect(page.locator(".expense-summary-card").first()).toContainText(
     "1,800.00",
   );
   await page.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(page.locator(".expense-table tbody tr")).toHaveCount(2);
+  await expect(page.locator(".expense-table tbody tr.expense-row")).toHaveCount(2);
   await page.getByLabel("Rows per page").selectOption("25");
-  await expect(page.locator(".expense-table tbody tr")).toHaveCount(12);
+  await expect(page.locator(".expense-table tbody tr.expense-row")).toHaveCount(12);
   await mkdir("test-results", { recursive: true });
   await page.screenshot({
     path: "test-results/expenses-desktop.png",
@@ -121,7 +121,7 @@ try {
   await page
     .getByLabel("Search expenses")
     .fill("1250");
-  await expect(page.locator(".expense-table tbody tr")).toHaveCount(1);
+  await expect(page.locator(".expense-table tbody tr.expense-row")).toHaveCount(1);
   await page
     .getByRole("button", { name: "Open actions for Fruit supplier delivery" })
     .click();
@@ -154,7 +154,7 @@ try {
   await page.getByLabel("From date", { exact: true }).fill(businessDate());
   await page.getByLabel("To date", { exact: true }).fill(businessDate());
   await page.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(page.locator(".expense-table tbody tr")).toHaveCount(11);
+  await expect(page.locator(".expense-table tbody tr.expense-row")).toHaveCount(11);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator(".expense-table-scroll")).toBeHidden();
   await page.getByRole("button", { name: "Filters", exact: true }).click();

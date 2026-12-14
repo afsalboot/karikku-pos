@@ -1,74 +1,40 @@
-import { useEffect, useRef } from "react";
-import { createPortal } from "react-dom";
-import { UserRound, History } from "lucide-react";
-import { floatingMenu, menuItem } from "@/components/ui/kit";
-export default function CustomerActions({ menu, onClose, onView }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    ref.current?.querySelector("button")?.focus();
-    const outside = (e) => {
-      if (!ref.current?.contains(e.target)) onClose();
-    };
-    const key = (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-        menu.trigger.focus();
-      }
-      if (e.key === "Tab") onClose();
-      if (["ArrowUp", "ArrowDown"].includes(e.key)) {
-        e.preventDefault();
-        const buttons = [...ref.current.querySelectorAll("button")];
-        buttons[
-          (buttons.indexOf(document.activeElement) + 1) % buttons.length
-        ]?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", key);
-    window.addEventListener("resize", onClose);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", key);
-      window.removeEventListener("resize", onClose);
-    };
-  }, [menu, onClose]);
-  return createPortal(
-    <div
-      className={floatingMenu}
-      ref={ref}
-      role="menu"
-      aria-label="Customer actions"
-      style={{
-        top: Math.max(
-          8,
-          Math.min(menu.rect.bottom + 5, window.innerHeight - 115),
-        ),
-        left: Math.max(
-          8,
-          Math.min(menu.rect.right - 190, window.innerWidth - 198),
-        ),
-      }}
-    >
-      {[
-        ["View Customer", UserRound, false],
-        ["Purchase History", History, true],
-      ].map(([label, Icon, full]) => (
-        <button
-          type="button"
-          role="menuitem"
-          className={menuItem}
-          key={label}
-          onClick={() => {
-            onClose();
-            onView(menu.customer._id, full);
-          }}
-        >
-          <Icon size={16} />
-          {label}
-        </button>
-      ))}
-    </div>,
-    document.body,
+import { UserRound, History, Phone, Copy } from "lucide-react";
+import { toast } from "sonner";
+import ActionMenu, { Initials } from "../ui/action-menu";
+import { formatPhone } from "@/lib/client";
+
+// The ⋯ menu for one customer: open their card or history, call, copy number.
+export default function CustomerActions({ menu, phone, onClose, onView }) {
+  const c = menu.customer;
+  const digits = String(c.phone || "").replace(/\D/g, "");
+  return (
+    <ActionMenu
+      menu={menu}
+      phone={phone}
+      label="Customer actions"
+      onClose={onClose}
+      header={{ title: c.name || "Customer", subtitle: formatPhone(c.phone), visual: <Initials name={c.name} size="sm" /> }}
+      groups={[
+        [
+          { label: "View customer", note: "Wallet, rewards and visits", icon: UserRound, onSelect: () => onView(c._id) },
+          { label: "Purchase history", note: "Every bill they paid", icon: History, onSelect: () => onView(c._id, true) },
+        ],
+        digits
+          ? [
+              { label: "Call", note: formatPhone(c.phone), icon: Phone, onSelect: () => (window.location.href = `tel:${digits}`) },
+              {
+                label: "Copy phone number",
+                note: "To paste in WhatsApp or SMS",
+                icon: Copy,
+                onSelect: () =>
+                  navigator.clipboard?.writeText(digits).then(
+                    () => toast.success("Phone number copied"),
+                    () => toast.error("Could not copy"),
+                  ),
+              },
+            ]
+          : [],
+      ]}
+    />
   );
 }

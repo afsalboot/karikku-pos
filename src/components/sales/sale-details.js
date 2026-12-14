@@ -1,27 +1,30 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { ArrowLeft, Ban, RotateCcw } from "lucide-react";
 import { useData } from "@/hooks/useData";
-import { api, formatCurrency, formatDate } from "@/lib/client";
+import { api, formatCurrency } from "@/lib/client";
 import { useAuth } from "@/components/layout/app-shell";
-import { PageHeading, Notice } from "@/components/ui/shared";
+import { Notice } from "@/components/ui/shared";
 import Modal from "@/components/modal";
 import { ReceiptModal } from "./receipt";
 import SaleDrawerContent from "./sale-drawer-content";
-import PaymentBreakdown from "./payment-breakdown";
-import { alert, btn, cardPad, cx, label as fieldLabel, modalBody, modalFooter, table, td, textBtn, th } from "@/components/ui/kit";
-export default function SaleDetails({
-  id,
-  embedded = false,
-  onClose,
-  onUpdated,
-  initialAction = "",
-}) {
+import { alert, btn, cx, label as fieldLabel, modalBody, modalFooter, pill, textarea, textBtn } from "@/components/ui/kit";
+
+const quickReasons = {
+  REFUNDED: ["Customer changed mind", "Wrong item served", "Quality problem", "Charged twice"],
+  CANCELLED: ["Billed by mistake", "Customer left", "Wrong items entered", "Test bill"],
+};
+
+export default function SaleDetails({ id, embedded = false, onUpdated, initialAction = "" }) {
   const result = useData(`/sales/${id}`);
   const { user } = useAuth();
+  const router = useRouter();
   const [printing, setPrinting] = useState(false);
   const [action, setAction] = useState("");
+  const [reason, setReason] = useState("");
   useEffect(() => {
     if (!initialAction) return;
     const timer = setTimeout(() => setAction(initialAction), 0);
@@ -29,22 +32,21 @@ export default function SaleDetails({
   }, [initialAction]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  function open(next) {
+    setReason("");
+    setError("");
+    setAction(next);
+  }
   async function update(event) {
     event.preventDefault();
     setPending(true);
     setError("");
     try {
-      await api(`/sales/${id}`, {
-        method: "PATCH",
-        body: {
-          status: action,
-          reason: new FormData(event.currentTarget).get("reason"),
-        },
-      });
+      await api(`/sales/${id}`, { method: "PATCH", body: { status: action, reason: reason.trim() } });
+      toast.success(action === "REFUNDED" ? "Sale refunded" : "Sale cancelled");
       setAction("");
       result.refresh();
       onUpdated?.();
-      toast.success("Sale status updated");
     } catch (e) {
       setError(e.message);
     } finally {
@@ -52,161 +54,63 @@ export default function SaleDetails({
     }
   }
   const s = result.data;
+  const refund = action === "REFUNDED";
+  const content = s && (
+    <SaleDrawerContent
+      sale={s}
+      onPrint={() => setPrinting(true)}
+      onAction={open}
+      onDuplicate={() => router.push(`/pos?duplicate=${s._id}`)}
+      admin={user.role === "ADMIN"}
+    />
+  );
   return (
     <>
       {!embedded && (
-        <Link className={textBtn} href="/sales">
-          ← Sales history
+        <Link className={cx(textBtn, "mb-3")} href="/sales">
+          <ArrowLeft size={15} aria-hidden="true" />
+          Sales history
         </Link>
       )}
       <Notice {...result} retry={result.refresh}>
-        {s &&
-          (embedded ? (
-            <SaleDrawerContent
-              sale={s}
-              onPrint={() => setPrinting(true)}
-              onAction={setAction}
-              admin={user.role === "ADMIN"}
-              onClose={onClose}
-            />
-          ) : (
-            <>
-              <PageHeading
-                title={s.invoiceNumber}
-                description={`${formatDate(s.createdAt)} · ${s.cashier.name}`}
-              >
-                <button
-                  className={btn("primary")}
-                  onClick={() => setPrinting(true)}
-                >
-                  Print / Reprint
-                </button>
-              </PageHeading>
-              <section className={cx(cardPad, "mb-5")}>
-                <div className="mb-4 flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-fg-2 [&_strong]:text-fg">
-                  <span>
-                    Payment:{" "}
-                    <strong>
-                      {s.paymentMethod === "UPI"
-                        ? "GPay / UPI"
-                        : s.paymentMethod}
-                    </strong>
-                  </span>
-                  <span>
-                    Status:{" "}
-                    <strong>
-                      {s.status === "COMPLETED" ? "Paid" : s.status}
-                    </strong>
-                  </span>
-                </div>
-                <div className="-mx-5 overflow-x-auto sm:-mx-6">
-                  <table className={table}>
-                    <thead>
-                      <tr>
-                        <th className={th}>Item</th>
-                        <th className={th}>Quantity</th>
-                        <th className={th}>Unit price + add-ons</th>
-                        <th className={th}>Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {s.items.map((item, index) => (
-                        <tr key={index}>
-                          <td className={td}>
-                            <strong>{item.productName}</strong>
-                            {item.variant && <p className="text-xs text-fg-2">{item.variant.name}</p>}
-                            {item.addons.map((a, i) => (
-                              <p key={i} className="text-xs text-fg-2">
-                                + {a.name} ({formatCurrency(a.price)} each)
-                              </p>
-                            ))}
-                            {item.note && <p className="text-xs text-fg-2">Note: {item.note}</p>}
-                          </td>
-                          <td className={td}>{item.quantity}</td>
-                          <td className={td}>
-                            {formatCurrency(item.unitPrice + item.addonTotal)}
-                          </td>
-                          <td className={td}>{formatCurrency(item.lineTotal)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="ml-auto mt-4 flex max-w-xs flex-col gap-1.5 text-[13px] text-fg-2 [&>p]:flex [&>p]:justify-between [&_strong]:text-fg [&>p:last-child]:border-t [&>p:last-child]:border-line [&>p:last-child]:pt-2 [&>p:last-child]:text-base [&>p:last-child]:font-bold [&>p:last-child]:text-fg">
-                  <p>
-                    Subtotal <strong>{formatCurrency(s.subtotal)}</strong>
-                  </p>
-                  <p>
-                    Discount{" "}
-                    <strong>−{formatCurrency(s.discount.amount)}</strong>
-                  </p>
-                  {s.tax?.enabled && (
-                    <p>
-                      GST ({s.tax.rate}%){" "}
-                      <strong>{formatCurrency(s.tax.amount)}</strong>
-                    </p>
-                  )}
-                  <p>
-                    Total <strong>{formatCurrency(s.total)}</strong>
-                  </p>
-                </div>
-                <PaymentBreakdown sale={s} />
-                {s.statusReason && (
-                  <p className={cx(alert("warning"), "mt-4")}>
-                    {s.status}: {s.statusReason}
-                  </p>
-                )}
-                {user.role === "ADMIN" && s.status === "COMPLETED" && (
-                  <div className="mt-5 flex flex-wrap justify-end gap-2.5">
-                    <button
-                      className={btn("secondary")}
-                      onClick={() => setAction("CANCELLED")}
-                    >
-                      Cancel sale
-                    </button>
-                    <button
-                      className={btn("danger")}
-                      onClick={() => setAction("REFUNDED")}
-                    >
-                      Refund sale
-                    </button>
-                  </div>
-                )}
-              </section>
-            </>
-          ))}
+        {embedded ? content : <div className="mx-auto w-full max-w-2xl overflow-hidden rounded-card border border-line bg-surface">{content}</div>}
       </Notice>
-      {printing && s && (
-        <ReceiptModal sale={s} onClose={() => setPrinting(false)} />
-      )}
-      {action && (
+      {printing && s && <ReceiptModal sale={s} onClose={() => setPrinting(false)} />}
+      {action && s && (
         <Modal
-          title={action === "REFUNDED" ? "Refund sale" : "Cancel sale"}
+          title={refund ? "Refund sale" : "Cancel sale"}
+          description={`${s.invoiceNumber} · ${formatCurrency(s.total)}`}
           onClose={pending ? () => {} : () => setAction("")}
         >
           <form onSubmit={update}>
             <div className={modalBody}>
-              <p>
-                This changes the recorded sale status. Complete any actual
-                payment reversal separately.
-              </p>
+              <div className={cx(alert(refund ? "warning" : "danger"), "flex items-start gap-2.5")}>
+                {refund ? <RotateCcw size={17} className="mt-0.5 shrink-0" aria-hidden="true" /> : <Ban size={17} className="mt-0.5 shrink-0" aria-hidden="true" />}
+                <span>
+                  {refund
+                    ? "The bill is marked refunded and leaves today’s sales. Give the money back to the customer yourself."
+                    : "The bill is voided and leaves today’s sales. Use this for bills made by mistake."}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Common choices">
+                {quickReasons[action].map((r) => (
+                  <button key={r} type="button" className={pill} aria-pressed={reason === r} onClick={() => setReason(r)}>
+                    {r}
+                  </button>
+                ))}
+              </div>
               <label className={fieldLabel}>
                 Reason
-                <textarea name="reason" required maxLength={300} />
+                <textarea name="reason" className={textarea} required maxLength={300} placeholder="Why is this sale being changed?" value={reason} onChange={(e) => setReason(e.target.value)} />
               </label>
               {error && <p className={alert("danger")}>{error}</p>}
             </div>
             <footer className={modalFooter}>
-              <button
-                type="button"
-                className={btn("secondary")}
-                disabled={pending}
-                onClick={() => setAction("")}
-              >
+              <button type="button" className={btn("secondary")} disabled={pending} onClick={() => setAction("")}>
                 Keep sale
               </button>
-              <button className={btn("danger")} disabled={pending}>
-                {pending ? "Saving…" : "Confirm"}
+              <button className={btn("danger")} disabled={pending || !reason.trim()}>
+                {pending ? "Saving…" : refund ? `Refund ${formatCurrency(s.total)}` : "Cancel sale"}
               </button>
             </footer>
           </form>

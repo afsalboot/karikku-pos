@@ -1435,7 +1435,7 @@ try {
     exact: true,
   });
   await success.waitFor();
-  const receiptPayment = success.getByRole("region", { name: "Invoice details", exact: true }).locator(".sale-payment-breakdown");
+  const receiptPayment = success.locator(".receipt-print-source .sale-payment-breakdown");
   check(
     (await receiptPayment.textContent()).includes("Cash") &&
       (await receiptPayment.textContent()).includes("GPay / UPI") &&
@@ -1506,7 +1506,7 @@ try {
     .filter({ hasText: "Browser Customer" })
     .click();
   await page
-    .getByRole("dialog", { name: "Customer Details", exact: true })
+    .getByRole("dialog", { name: "Customer details", exact: true })
     .waitFor();
   await page.getByRole("dialog").getByRole("button", { name: /JS-/ }).waitFor();
   check(
@@ -1518,19 +1518,19 @@ try {
     fullPage: true,
   });
   const customerDrawer = page.getByRole("dialog", {
-    name: "Customer Details",
+    name: "Customer details",
     exact: true,
   });
   await customerDrawer
-    .getByRole("button", { name: "View Full Purchase History", exact: true })
+    .getByRole("button", { name: "See all purchases", exact: true })
     .click();
   const fullCustomerHistory = page.getByRole("dialog", {
-    name: "Customer Purchase History",
+    name: "Purchase history",
     exact: true,
   });
   await fullCustomerHistory.getByRole("button", { name: /JS-/ }).click();
   const customerSale = page.getByRole("dialog", {
-    name: "Sale Details",
+    name: "Sale details",
     exact: true,
   });
   await customerSale.locator(".sale-drawer-content").waitFor();
@@ -1539,7 +1539,7 @@ try {
     "Customer invoice opens shared Sale Details without leaving the directory",
   );
   await customerSale
-    .getByRole("button", { name: "Close", exact: true })
+    .getByRole("button", { name: "Close Sale details", exact: true })
     .click();
   check(
     await fullCustomerHistory.isVisible(),
@@ -1547,7 +1547,7 @@ try {
   );
   await fullCustomerHistory
     .getByRole("button", {
-      name: "Close Customer Purchase History",
+      name: "Close Purchase history",
       exact: true,
     })
     .click();
@@ -1580,7 +1580,7 @@ try {
     .getByRole("button", { name: "Actions for Browser Customer", exact: true })
     .click();
   await page
-    .getByRole("menuitem", { name: "Purchase History", exact: true })
+    .getByRole("menuitem", { name: "Purchase history", exact: true })
     .click();
   await fullCustomerHistory.getByRole("button", { name: /JS-/ }).waitFor();
   check(
@@ -1593,7 +1593,7 @@ try {
   });
   await fullCustomerHistory
     .getByRole("button", {
-      name: "Close Customer Purchase History",
+      name: "Close Purchase history",
       exact: true,
     })
     .click();
@@ -1645,7 +1645,7 @@ try {
   const historyUrl = page.url();
   await page.locator(".sales-invoice").first().click();
   const drawer = page.getByRole("dialog", {
-    name: "Sale Details",
+    name: "Sale details",
     exact: true,
   });
   await drawer.getByText("Browser Customer", { exact: false }).waitFor();
@@ -1657,7 +1657,7 @@ try {
     path: "test-results/sale-details-drawer.png",
     fullPage: true,
   });
-  await drawer.getByRole("button", { name: "Close", exact: true }).click();
+  await drawer.getByRole("button", { name: "Close Sale details", exact: true }).click();
   await page.locator(".sales-more").first().click();
   await page.getByRole("menuitem", { name: "Refund", exact: true }).click();
   const refundDialog = page.getByRole("dialog", {
@@ -1674,10 +1674,10 @@ try {
   await refundDialog
     .getByRole("button", { name: "Keep sale", exact: true })
     .click();
-  await drawer.getByRole("button", { name: "Close", exact: true }).click();
+  await drawer.getByRole("button", { name: "Close Sale details", exact: true }).click();
   await page.locator(".sales-more").first().click();
   await page
-    .getByRole("menuitem", { name: "Reprint Receipt", exact: true })
+    .getByRole("menuitem", { name: "Print receipt", exact: true })
     .click();
   await page
     .getByRole("dialog")
@@ -1693,7 +1693,7 @@ try {
     .click();
   await page.locator(".sales-more").first().click();
   await page
-    .getByRole("menuitem", { name: "Duplicate Sale", exact: true })
+    .getByRole("menuitem", { name: "Sell again", exact: true })
     .click();
   const duplicate = page.getByRole("dialog", {
     name: "Duplicate Sale",
@@ -1722,14 +1722,14 @@ try {
   });
   await page.locator(".sales-invoice").first().click();
   await page
-    .getByRole("dialog", { name: "Sale Details", exact: true })
+    .getByRole("dialog", { name: "Sale details", exact: true })
     .waitFor();
   check(
     Math.round((await page.getByRole("dialog").boundingBox()).width) === 390,
     "Sales drawer fills the mobile viewport",
   );
   await page
-    .getByRole("button", { name: "Close Sale Details", exact: true })
+    .getByRole("button", { name: "Close Sale details", exact: true })
     .click();
   await page.setViewportSize({ width: 1440, height: 1000 });
   for (const [label, heading] of [
