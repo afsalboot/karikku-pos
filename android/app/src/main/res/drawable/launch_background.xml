@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain launch screen: the animated splash in src/components/native/launch-splash.jsx
+     plays on this same green, so no logo shows before it. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#0f2219" />
+</shape>

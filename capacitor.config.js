@@ -35,6 +35,8 @@ const config = {
       backgroundColor: "#0f2219",
       showSpinner: false,
       androidScaleType: "CENTER_INSIDE",
+      // Plain green, no logo (see android/app/src/main/res/drawable/launch_background.xml).
+      androidSplashResourceName: "launch_background",
     },
     SystemBars: {
       // Pad the WebView under the status and navigation bars until the page

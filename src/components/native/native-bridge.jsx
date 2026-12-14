@@ -109,9 +109,9 @@ export default function NativeBridge() {
         import("@capgo/capacitor-printer"),
       ]);
       if (disposed) return;
-      // The web splash (launch-splash.jsx) sits under the native one showing
-      // the same still logo. Let the native one fade away first (200ms,
-      // launchFadeOutDuration): animating during the fade ghosts two logos.
+      // The web splash (launch-splash.jsx) sits under the native one on the
+      // same plain green. Let the native one fade away first (200ms,
+      // launchFadeOutDuration), then play the scene over the green.
       if (root.dataset.splash) {
         const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
         SplashScreen.hide()
@@ -123,7 +123,7 @@ export default function NativeBridge() {
             };
             if (reduce) return void setTimeout(end, 250);
             setTimeout(() => (root.dataset.splash = "play"), 250);
-            setTimeout(end, 250 + 2450);
+            setTimeout(end, 250 + 2950);
           });
       } else SplashScreen.hide().catch(() => {});
 
