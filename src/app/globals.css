@@ -333,7 +333,7 @@
 /*
  * Page frame (DESIGN.md 4): phone 16, tablet 20/24, desktop 28/32, content
  * capped at 1360px. On phone there is no top bar, so the page clears the
- * status bar itself, and its foot clears the 76px bottom bar.
+ * status bar itself, and its foot clears the floating bottom bar (78px).
  * .masthead and .stat-band are legacy hooks; they now sit in normal flow.
  */
 @layer components {
@@ -343,7 +343,7 @@
     width: 100%;
     max-width: 1360px;
     padding: calc(var(--page-top) + env(safe-area-inset-top)) var(--gutter)
-      calc(76px + 2rem + env(safe-area-inset-bottom));
+      calc(78px + 2rem + env(safe-area-inset-bottom));
   }
   @media (width >= 48rem) {
     .app-page {

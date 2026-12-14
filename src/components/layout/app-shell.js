@@ -94,6 +94,17 @@ export default function AppShell({ user, settings, children }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [moreAt, setMoreAt] = useState(pathname);
   const profileRef = useRef(null);
+  const pageRef = useRef(null);
+  const section = pathname.split("/")[1];
+  const shownSection = useRef(section);
+  // A new section (tab) fades in. Opacity only: a transform here would move
+  // the fixed cart bars inside the page while it runs.
+  useEffect(() => {
+    if (shownSection.current === section) return;
+    shownSection.current = section;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    pageRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+  }, [section]);
   // Any navigation closes the More panel.
   if (moreAt !== pathname) {
     setMoreAt(pathname);
@@ -305,7 +316,7 @@ export default function AppShell({ user, settings, children }) {
                 </details>
               </div>
             </header>
-            <div className="app-page lg:has-[.pos-workspace]:max-w-none lg:has-[.pos-workspace]:pr-[calc(var(--gutter)+386px)]" inert={moreOpen ? true : undefined}>{children}</div>
+            <div ref={pageRef} className="app-page lg:has-[.pos-workspace]:max-w-none lg:has-[.pos-workspace]:pr-[calc(var(--gutter)+386px)]" inert={moreOpen ? true : undefined}>{children}</div>
           </div>
           {moreOpen && (
             <MorePanel
@@ -332,7 +343,9 @@ export default function AppShell({ user, settings, children }) {
   );
 }
 
-// Phone bottom bar, 76px: Home, Sales, New sale (raised mango), Products, More.
+// Phone bottom bar: a 68px pill floating 10px above the screen edge with Home,
+// Sales, New sale (a mango button raised out of the bar), Products and More.
+// The current tab sits on a soft pill that slides across when the tab changes.
 function BottomBar({ pathname, permitted, moreOpen, onMore }) {
   const tabs = [
     ["Home", "/dashboard", HomeIcon],
@@ -344,11 +357,28 @@ function BottomBar({ pathname, permitted, moreOpen, onMore }) {
     isActive(pathname, href),
   );
   const tab =
-    "flex min-h-14 flex-1 flex-col items-center justify-center gap-[3px] rounded-control text-[11px] font-medium leading-none text-fg-2 transition-colors hover:text-fg aria-[current=page]:font-bold aria-[current=page]:text-brand-fg aria-expanded:font-bold aria-expanded:text-brand-fg";
+    "relative isolate flex min-h-14 flex-1 flex-col items-center justify-center gap-[3px] rounded-[16px] text-[11px] font-medium leading-none text-fg-2 transition-colors hover:text-fg aria-[current=page]:font-bold aria-[current=page]:text-brand-fg aria-expanded:font-bold aria-expanded:text-brand-fg";
+  const pill = (
+    <motion.span
+      layoutId="bottom-tab-pill"
+      className="absolute inset-x-1 inset-y-0.5 -z-10 rounded-[16px] bg-brand-soft"
+      transition={{ type: "spring", stiffness: 520, damping: 40 }}
+      aria-hidden="true"
+    />
+  );
+  const icon = (Icon, on) => (
+    <motion.span
+      className="grid"
+      animate={{ y: on ? -1 : 0, scale: on ? 1.1 : 1 }}
+      transition={{ type: "spring", stiffness: 600, damping: 26 }}
+    >
+      <Icon size={22} strokeWidth={on ? 2.2 : 1.8} aria-hidden="true" />
+    </motion.span>
+  );
   return (
     <nav
       aria-label="Bottom navigation"
-      className="bottom-bar fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-surface px-1.5 pb-[env(safe-area-inset-bottom)] pt-1.5 md:hidden"
+      className="bottom-bar fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-40 flex h-[68px] items-center rounded-[24px] border border-line bg-surface/95 px-1.5 shadow-pop backdrop-blur-md md:hidden"
     >
       {tabs.map(([label, href, Icon]) => {
         const current = isActive(pathname, href) && !moreOpen;
@@ -358,9 +388,9 @@ function BottomBar({ pathname, permitted, moreOpen, onMore }) {
               key={href}
               href={href}
               aria-current={current ? "page" : undefined}
-              className="flex flex-1 flex-col items-center gap-0.5 text-[11px] font-bold leading-tight text-fg hover:text-fg"
+              className="flex flex-1 flex-col items-center gap-0.5 self-end pb-2.5 text-[11px] font-bold leading-tight text-fg hover:text-fg"
             >
-              <span className="grid size-14 place-items-center rounded-[18px] bg-accent text-on-accent shadow-mango transition-transform active:scale-[.97]">
+              <span className="grid size-[54px] place-items-center rounded-[18px] bg-accent text-on-accent shadow-mango ring-4 ring-bg transition-transform duration-150 active:scale-[.92]">
                 <Plus size={26} strokeWidth={2.4} aria-hidden="true" />
               </span>
               {label}
@@ -373,7 +403,8 @@ function BottomBar({ pathname, permitted, moreOpen, onMore }) {
             className={tab}
             aria-current={current ? "page" : undefined}
           >
-            <Icon size={22} strokeWidth={current ? 2.2 : 1.8} aria-hidden="true" />
+            {current && pill}
+            {icon(Icon, current)}
             {label}
           </Link>
         );
@@ -385,7 +416,8 @@ function BottomBar({ pathname, permitted, moreOpen, onMore }) {
         aria-controls="more-panel"
         onClick={onMore}
       >
-        <MenuIcon size={22} strokeWidth={moreOpen ? 2.2 : 1.8} aria-hidden="true" />
+        {moreOpen && pill}
+        {icon(MenuIcon, moreOpen)}
         More
       </button>
     </nav>
@@ -440,7 +472,7 @@ function MorePanel({ user, role, initial, theme, permitted, pathname, pending, o
       role="dialog"
       aria-modal="true"
       aria-labelledby="more-title"
-      className="fixed inset-x-0 top-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-30 overflow-y-auto overscroll-contain bg-bg px-4 pb-6 pt-[calc(14px+env(safe-area-inset-top))] animate-fade-in md:hidden"
+      className="fixed inset-0 z-30 overflow-y-auto overscroll-contain bg-bg px-4 pb-[calc(102px+env(safe-area-inset-bottom))] pt-[calc(14px+env(safe-area-inset-top))] animate-fade-in md:hidden"
     >
       <h1 id="more-title" className="pb-2.5 font-display text-[24px] font-semibold">More</h1>
       <div className="flex flex-col gap-3.5">
