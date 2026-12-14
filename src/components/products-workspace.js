@@ -10,6 +10,8 @@ import {
   Package,
   Funnel,
   Check,
+  PencilLine,
+  Trash2,
 } from "lucide-react";
 import { usePhone, useDelayed } from "./ui/use-media";
 import { toast } from "sonner";
@@ -78,7 +80,7 @@ export default function ProductsWorkspace() {
   function selectProduct(product, checked) {
     setSelected((current) => {
       const next = { ...current };
-      if (checked) next[product._id] = product.name;
+      if (checked) next[product._id] = product;
       else delete next[product._id];
       return next;
     });
@@ -289,7 +291,7 @@ export default function ProductsWorkspace() {
     setSelected((current) => {
       const next = { ...current };
       for (const p of data?.items || [])
-        if (Object.keys(next).length < 500) next[p._id] = p.name;
+        if (Object.keys(next).length < 500) next[p._id] = p;
       return next;
     });
   }
@@ -411,38 +413,49 @@ export default function ProductsWorkspace() {
         )}
         {selectedCount > 0 && (
           <div
-            className="flex flex-wrap items-center gap-2.5 rounded-card border-2 border-brand bg-brand-soft px-4 py-2.5 text-[14px]"
+            className="flex flex-wrap items-center gap-x-1 gap-y-2.5 rounded-card border-2 border-brand bg-brand-soft px-3 py-2.5 text-[14px] md:gap-2.5 md:px-4"
             role="region"
             aria-label="Selected products"
           >
-            <strong className="mr-auto font-semibold text-brand-fg">
+            {/* Phone: count, Select all and Clear on one row, the two
+                actions side by side below. Tablet and up: one row. */}
+            <strong className="mr-auto pl-1 font-semibold text-brand-fg md:pl-0">
               {selectedCount} selected
             </strong>
             {!pageSelected && selectedCount < 500 && (
               <button className={btn("ghost", "sm")} onClick={selectPage}>
-                Select all on page
+                <span className="md:hidden">Select all</span>
+                <span className="max-md:hidden">Select all on page</span>
               </button>
             )}
             <button
               className={btn("ghost", "sm")}
               onClick={() => setSelected({})}
             >
-              Clear selection
+              <span className="md:hidden">Clear</span>
+              <span className="max-md:hidden">Clear selection</span>
             </button>
-            <button
-              className={btn("secondary", "sm")}
-              disabled={busy}
-              onClick={() => setBulkAction("update")}
-            >
-              Mass Update
-            </button>
-            <button
-              className={btn("danger", "sm")}
-              disabled={busy}
-              onClick={() => setBulkAction("delete")}
-            >
-              Mass Delete
-            </button>
+            <div className="flex w-full gap-2.5 md:w-auto">
+              <button
+                className={cx(btn("secondary", "sm"), "max-md:flex-1")}
+                disabled={busy}
+                onClick={() => setBulkAction("update")}
+              >
+                <PencilLine size={16} aria-hidden="true" />
+                Mass Update
+              </button>
+              <button
+                className={cx(
+                  btn("secondary", "sm"),
+                  "border-danger/45 text-danger-ink hover:enabled:border-danger hover:enabled:bg-danger-soft max-md:flex-1",
+                )}
+                disabled={busy}
+                onClick={() => setBulkAction("delete")}
+              >
+                <Trash2 size={16} aria-hidden="true" />
+                Mass Delete
+              </button>
+            </div>
           </div>
         )}
         {categories.error && (

@@ -62,6 +62,10 @@ try {
   assert.equal(await page.locator("main input[type=checkbox]").count(), 0, "Products list has no checkboxes");
   await page.getByRole("button", { name: "Mass Update", exact: true }).click();
   await page.getByLabel(/Base price \(INR\)/).fill("95");
+  await page.getByRole("group", { name: "Availability" }).getByRole("button", { name: "Sold out", exact: true }).click();
+  assert.match(await page.getByRole("dialog").getByRole("region", { name: "Selected products" }).innerText(), /₹80\.00\s*₹95\.00/, "Preview shows the price before and after");
+  await page.getByRole("dialog").screenshot({ path: "test-results/mass-update.png" });
+  await page.getByRole("group", { name: "Availability" }).getByRole("button", { name: "Keep", exact: true }).click();
   await page.getByRole("button", { name: "Apply changes" }).click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   assert.equal((await call(`/products/${a._id}`)).data.basePrice, 95);
