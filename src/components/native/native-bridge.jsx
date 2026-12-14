@@ -110,16 +110,20 @@ export default function NativeBridge() {
       ]);
       if (disposed) return;
       // The web splash (launch-splash.jsx) sits under the native one showing
-      // the same still logo: start its animation as the native splash goes.
+      // the same still logo: drop the native one at once (a cross-fade would
+      // ghost the two logos), then play the animation.
       if (root.dataset.splash) {
         const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-        root.dataset.splash = "play";
-        setTimeout(() => {
-          delete root.dataset.splash;
-          syncBars();
-        }, reduce ? 0 : 2450);
-      }
-      SplashScreen.hide().catch(() => {});
+        SplashScreen.hide({ fadeOutDuration: 0 })
+          .catch(() => {})
+          .finally(() => {
+            root.dataset.splash = "play";
+            setTimeout(() => {
+              delete root.dataset.splash;
+              syncBars();
+            }, reduce ? 0 : 2450);
+          });
+      } else SplashScreen.hide().catch(() => {});
 
       // Status bar icons follow what sits under them: dark icons on the white
       // top bar, light icons in dark mode and on the sign-in page's dark band.
