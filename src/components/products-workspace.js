@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Package,
   Funnel,
+  Check,
 } from "lucide-react";
 import { usePhone, useDelayed } from "./ui/use-media";
 import { toast } from "sonner";
@@ -24,7 +25,6 @@ import { EmptyState, ErrorBanner, PageHeading } from "./ui/shared";
 import {
   badge,
   btn,
-  checkbox,
   cx,
   iconBtn,
   pageStack,
@@ -258,11 +258,41 @@ export default function ProductsWorkspace() {
       <MoreHorizontal size={20} />
     </button>
   );
-  const thumb = (p) => (
-    <span className="relative block size-10 shrink-0 overflow-hidden rounded-[10px] bg-surface-2">
-      <ProductImage src={p.imageUrl} size={18} tint={p.name} />
-    </span>
-  );
+  // The picture is the selection control: tap it to select the product for
+  // Mass Update / Mass Delete, tap again to unselect. A tick on the picture
+  // shows it is selected. The name beside it opens the product details.
+  const thumb = (p) => {
+    const on = !!selected[p._id];
+    return (
+      <button
+        type="button"
+        className="product-select grid size-11 shrink-0 place-items-center rounded-xl disabled:cursor-not-allowed disabled:opacity-50"
+        aria-label={`Select ${p.name}`}
+        aria-pressed={on}
+        disabled={!on && selectedCount >= 500}
+        onClick={() => selectProduct(p, !on)}
+      >
+        <span className="relative block size-10 overflow-hidden rounded-[10px] bg-surface-2">
+          <ProductImage src={p.imageUrl} size={18} tint={p.name} />
+          {on && (
+            <span className="absolute inset-0 grid place-items-center bg-brand/80 text-on-brand" aria-hidden="true">
+              <Check size={22} strokeWidth={3} />
+            </span>
+          )}
+        </span>
+      </button>
+    );
+  };
+  const pageSelected =
+    !!data?.items.length && data.items.every((p) => selected[p._id]);
+  function selectPage() {
+    setSelected((current) => {
+      const next = { ...current };
+      for (const p of data?.items || [])
+        if (Object.keys(next).length < 500) next[p._id] = p.name;
+      return next;
+    });
+  }
   const nameNote = (p) =>
     [
       phone && (p.categoryId?.name || "Unavailable"),
@@ -388,6 +418,11 @@ export default function ProductsWorkspace() {
             <strong className="mr-auto font-semibold text-brand-fg">
               {selectedCount} selected
             </strong>
+            {!pageSelected && selectedCount < 500 && (
+              <button className={btn("ghost", "sm")} onClick={selectPage}>
+                Select all on page
+              </button>
+            )}
             <button
               className={btn("ghost", "sm")}
               onClick={() => setSelected({})}
@@ -450,14 +485,17 @@ export default function ProductsWorkspace() {
                 {data.items.map((p) => (
                   <li
                     key={p._id}
-                    className="flex min-h-16 items-center gap-3 py-2 pl-3.5 pr-1.5"
+                    className={cx(
+                      "flex min-h-16 items-center gap-2 py-2 pl-2.5 pr-1.5",
+                      selected[p._id] && "bg-brand-soft/60",
+                    )}
                   >
+                    {thumb(p)}
                     <button
                       className="product-name-button flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left"
                       onClick={() => setDetails(p._id)}
                       aria-label={p.name}
                     >
-                      {thumb(p)}
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5 text-[15px] font-semibold">
                           <span className="truncate">{p.name}</span>
@@ -483,28 +521,6 @@ export default function ProductsWorkspace() {
                 <table className={table}>
                   <thead>
                     <tr>
-                      <th className={cx(th, "w-12 pr-0")}>
-                        <label className="-my-2.5 -ml-2.5 inline-grid size-11 cursor-pointer place-items-center">
-                          <input
-                            type="checkbox"
-                            className={checkbox}
-                            aria-label="Select all products on this page"
-                            checked={data.items.every((p) => selected[p._id])}
-                            onChange={(e) => {
-                              const checked = e.target.checked;
-                              setSelected((current) => {
-                                const next = { ...current };
-                                for (const p of data.items) {
-                                  if (!checked) delete next[p._id];
-                                  else if (Object.keys(next).length < 500)
-                                    next[p._id] = p.name;
-                                }
-                                return next;
-                              });
-                            }}
-                          />
-                        </label>
-                      </th>
                       {[
                         "Product",
                         "Category",
@@ -538,29 +554,14 @@ export default function ProductsWorkspace() {
                           selected[p._id] && "bg-brand-soft/60",
                         )}
                       >
-                        <td className={cx(td, "pr-0")}>
-                          <label className="-my-2.5 -ml-2.5 inline-grid size-11 cursor-pointer place-items-center">
-                            <input
-                              type="checkbox"
-                              className={checkbox}
-                              aria-label={`Select ${p.name}`}
-                              checked={!!selected[p._id]}
-                              disabled={
-                                !selected[p._id] && selectedCount >= 500
-                              }
-                              onChange={(e) =>
-                                selectProduct(p, e.target.checked)
-                              }
-                            />
-                          </label>
-                        </td>
                         <td className={cx(td, "py-2")}>
+                          <span className="-ml-1 flex items-center gap-1.5">
+                          {thumb(p)}
                           <button
-                            className="product-name-button flex min-h-11 items-center gap-2.5 text-left"
+                            className="product-name-button flex min-h-11 items-center text-left"
                             onClick={() => setDetails(p._id)}
                             aria-label={p.name}
                           >
-                            {thumb(p)}
                             <span className="min-w-0">
                               <span className="flex flex-wrap items-center gap-1.5">
                                 <strong className="font-semibold hover:underline">
@@ -575,6 +576,7 @@ export default function ProductsWorkspace() {
                               )}
                             </span>
                           </button>
+                          </span>
                         </td>
                         <td className={cx(td, "text-fg-2")}>
                           {p.categoryId?.name || "Unavailable"}

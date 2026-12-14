@@ -57,7 +57,9 @@ try {
   await page.waitForURL("**/dashboard");
   console.log(`Browser login to dashboard: ${Date.now()-loginStarted}ms (isolated local database)`);
   await page.goto(`${base}/products`);
-  await page.getByRole("checkbox", { name: "Select Special Mango", exact: true }).check();
+  await page.getByRole("button", { name: "Select Special Mango", exact: true }).click();
+  assert.equal(await page.getByRole("button", { name: "Select Special Mango", exact: true }).getAttribute("aria-pressed"), "true", "Tapping the picture selects the product");
+  assert.equal(await page.locator("main input[type=checkbox]").count(), 0, "Products list has no checkboxes");
   await page.getByRole("button", { name: "Mass Update", exact: true }).click();
   await page.getByLabel(/Base price \(INR\)/).fill("95");
   await page.getByRole("button", { name: "Apply changes" }).click();
