@@ -21,6 +21,9 @@ export const btnTone = {
     "border-line bg-surface text-fg hover:enabled:border-line-strong hover:enabled:bg-surface-2 disabled:text-fg-4",
   danger:
     "border-transparent bg-danger text-white hover:enabled:brightness-95 disabled:bg-disabled dark:text-bg",
+  // White with a red edge: a destructive action that sits beside others.
+  dangerOutline:
+    "border-danger/45 bg-surface text-danger-ink hover:enabled:border-danger hover:enabled:bg-danger-soft disabled:opacity-45",
   ghost: "border-transparent bg-transparent text-fg-2 hover:enabled:bg-surface-3 hover:enabled:text-fg disabled:opacity-45",
   soft: "border-transparent bg-brand-soft text-brand-ink hover:enabled:bg-brand-muted/60 disabled:opacity-45",
   // Red text button for Clear and Delete (DESIGN.md 7, text link).

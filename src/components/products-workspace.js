@@ -10,6 +10,7 @@ import {
   Package,
   Funnel,
   Check,
+  Minus,
   PencilLine,
   Trash2,
 } from "lucide-react";
@@ -417,17 +418,27 @@ export default function ProductsWorkspace() {
             role="region"
             aria-label="Selected products"
           >
-            {/* Phone: count, Select all and Clear on one row, the two
-                actions side by side below. Tablet and up: one row. */}
-            <strong className="mr-auto pl-1 font-semibold text-brand-fg md:pl-0">
+            {/* Phone: select-all box, count and Clear on one row, the two
+                actions side by side below. Tablet and up: one row.
+                The box shows a minus while only some products on the page
+                are selected (tap to select them all) and a tick when all
+                are (tap to clear). */}
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={pageSelected ? true : "mixed"}
+              aria-label="Select all products on this page"
+              className="-ml-1.5 grid size-11 shrink-0 place-items-center rounded-control disabled:opacity-50"
+              disabled={!pageSelected && selectedCount >= 500}
+              onClick={() => (pageSelected ? setSelected({}) : selectPage())}
+            >
+              <span className="grid size-6 place-items-center rounded-[7px] bg-brand text-on-brand" aria-hidden="true">
+                {pageSelected ? <Check size={16} strokeWidth={3} /> : <Minus size={16} strokeWidth={3} />}
+              </span>
+            </button>
+            <strong className="mr-auto font-semibold text-brand-fg">
               {selectedCount} selected
             </strong>
-            {!pageSelected && selectedCount < 500 && (
-              <button className={btn("ghost", "sm")} onClick={selectPage}>
-                <span className="md:hidden">Select all</span>
-                <span className="max-md:hidden">Select all on page</span>
-              </button>
-            )}
             <button
               className={btn("ghost", "sm")}
               onClick={() => setSelected({})}
@@ -445,10 +456,7 @@ export default function ProductsWorkspace() {
                 Mass Update
               </button>
               <button
-                className={cx(
-                  btn("secondary", "sm"),
-                  "border-danger/45 text-danger-ink hover:enabled:border-danger hover:enabled:bg-danger-soft max-md:flex-1",
-                )}
+                className={cx(btn("dangerOutline", "sm"), "max-md:flex-1")}
                 disabled={busy}
                 onClick={() => setBulkAction("delete")}
               >

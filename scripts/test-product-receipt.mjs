@@ -60,6 +60,15 @@ try {
   await page.getByRole("button", { name: "Select Special Mango", exact: true }).click();
   assert.equal(await page.getByRole("button", { name: "Select Special Mango", exact: true }).getAttribute("aria-pressed"), "true", "Tapping the picture selects the product");
   assert.equal(await page.locator("main input[type=checkbox]").count(), 0, "Products list has no checkboxes");
+  const selectAll = page.getByRole("checkbox", { name: "Select all products on this page" });
+  assert.equal(await selectAll.getAttribute("aria-checked"), "mixed", "Some selected shows a minus");
+  await page.getByRole("region", { name: "Selected products" }).screenshot({ path: "test-results/selection-bar-some.png" });
+  await selectAll.click();
+  assert.equal(await selectAll.getAttribute("aria-checked"), "true", "Select all ticks the box");
+  await page.getByRole("region", { name: "Selected products" }).screenshot({ path: "test-results/selection-bar-all.png" });
+  await selectAll.click();
+  await page.getByRole("region", { name: "Selected products" }).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Select Special Mango", exact: true }).click();
   await page.getByRole("button", { name: "Mass Update", exact: true }).click();
   await page.getByLabel(/Base price \(INR\)/).fill("95");
   await page.getByRole("group", { name: "Availability" }).getByRole("button", { name: "Sold out", exact: true }).click();
