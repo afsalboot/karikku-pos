@@ -1,5 +1,5 @@
 import { sql, contains } from "../lib/db.js";
-import { admin, requireUser, fail } from "../lib/auth.js";
+import { allow, requireUser, fail } from "../lib/auth.js";
 import { z } from "zod";
 import { id, customerSchema } from "../lib/validation.js";
 import { body } from "../lib/http.js";
@@ -37,8 +37,9 @@ export async function customers(request, recordId) {
         order by name, _id limit 6`,
     });
   }
-  admin(user);
+  allow(user, "customers");
   if (request.method === "POST") return createCustomer(request);
+  if (request.method === "PATCH") return updateCustomer(request, recordId);
   const { page, limit, skip } = pagination(url);
   const settings = await getSettings();
   const config = loyaltyConfig(settings);
@@ -203,6 +204,30 @@ const createSchema = z
       .or(z.literal("")),
   })
   .strict();
+
+// Name, phone and birthday can be corrected later. Past bills keep the name
+// and phone they were printed with.
+async function updateCustomer(request, recordId) {
+  id.parse(recordId);
+  const input = createSchema.parse(await body(request));
+  const { phone } = customerSchema.parse({ name: input.name, phone: input.phone });
+  const [clash] = await sql`select _id from pos.customers where phone = ${phone} and _id <> ${recordId}`;
+  if (clash) fail(409, "Another customer already has this phone number");
+  let saved;
+  try {
+    [saved] = await sql`
+      update pos.customers set
+        name = ${input.name},
+        phone = ${phone},
+        date_of_birth = ${input.dateOfBirth ? `${input.dateOfBirth}T00:00:00Z` : null}
+      where _id = ${recordId} returning *`;
+  } catch (error) {
+    if (error.code === "23505") fail(409, "Another customer already has this phone number");
+    throw error;
+  }
+  if (!saved) fail(404, "Customer not found");
+  return ok(saved, "Customer updated");
+}
 
 async function createCustomer(request) {
   const input = createSchema.parse(await body(request));

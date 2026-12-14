@@ -1,8 +1,9 @@
 import { sql, contains, newId, defined } from "../lib/db.js";
-import { admin, fail, requireUser } from "../lib/auth.js";
+import { allow, fail, requireUser } from "../lib/auth.js";
+import { can } from "../lib/permissions.js";
 import { body, ok, pagination } from "../lib/http.js";
 import { id, categorySchema, productSchema, productBulkSchema } from "../lib/validation.js";
-import { getSettings, transaction } from "./settings.js";
+import { transaction } from "./settings.js";
 import { timed } from "../lib/request-timing.js";
 
 // Product listings embed their category as { _id, name, active }, as before.
@@ -17,26 +18,25 @@ export async function categories(request, recordId, expense = false) {
   const user = await requireUser();
   const table = sql(expense ? "pos.expense_categories" : "pos.categories");
   if (recordId) id.parse(recordId);
-  if (
-    expense &&
-    user.role !== "ADMIN" &&
-    !(await getSettings()).allowCashierExpenses
-  )
-    fail(403, "Expense access is disabled");
+  if (expense && !can(user, "expenses")) fail(403, "Expense access is disabled");
+  // Staff who manage the list also see and edit hidden categories.
+  const manage = can(user, expense ? "expenses.manage" : "products");
   if (request.method === "GET") {
     if (recordId) {
       const [category] = await sql`select * from ${table} where _id = ${recordId}`;
-      if (!category || (user.role !== "ADMIN" && !category.active))
+      if (!category || (!manage && !category.active))
         fail(404, "Category not found");
       return ok(category);
     }
     return ok(
       await sql`select * from ${table}
-        ${user.role === "ADMIN" ? sql`` : sql`where active`}
+        ${manage ? sql`` : sql`where active`}
         order by name limit 500`,
     );
   }
-  if (!expense || request.method !== "POST") admin(user);
+  // Anyone recording expenses may add a missing category while saving one.
+  if (!manage && !(expense && request.method === "POST"))
+    fail(403, "Your role does not have access to this");
   const input = categorySchema.parse(await body(request));
   const value = { ...input, normalizedName: input.name.toLowerCase() };
   const result = await transaction(async (tx) => {
@@ -59,7 +59,7 @@ export async function categories(request, recordId, expense = false) {
 export async function products(request, recordId) {
   const user = await requireUser();
   if (recordId === "bulk") {
-    admin(user);
+    allow(user, "products");
     if (request.method !== "PATCH") fail(405, "Method not allowed");
     const input = productBulkSchema.parse(await body(request));
     const result = await transaction(async (tx) => {
@@ -86,7 +86,7 @@ export async function products(request, recordId) {
         select p.*, json_build_object('_id', c._id, 'name', c.name, 'active', c.active) as category
         from pos.products p left join pos.categories c on c._id = p.category_id
         where p._id = ${recordId}`;
-      if (!product || (user.role !== "ADMIN" && !product.active))
+      if (!product || (!can(user, "products") && !product.active))
         fail(404, "Product not found");
       return ok(populated(product));
     }
@@ -103,12 +103,12 @@ export async function products(request, recordId) {
         or exists (select 1 from jsonb_array_elements(p.variants) v where v->>'name' ilike ${contains(q)})
         or p.category_id in (select _id from pos.categories where name ilike ${contains(q)})
       )` : sql``}
-      ${user.role !== "ADMIN" || activeParam === "true" ? sql`and p.active` : activeParam === "false" ? sql`and not p.active` : sql``}
+      ${!can(user, "products") || activeParam === "true" ? sql`and p.active` : activeParam === "false" ? sql`and not p.active` : sql``}
       ${url.searchParams.get("special") === "true" ? sql`and p.special` : sql``}
       ${category ? sql`and p.category_id = ${category}` : sql``}
       ${availableParam === "true" ? sql`and p.available` : availableParam === "false" ? sql`and not p.available` : sql``}`;
     const includeSummary =
-      user.role === "ADMIN" && url.searchParams.get("summary") === "true";
+      can(user, "products") && url.searchParams.get("summary") === "true";
     const [items, [{ total }], counts] = await Promise.all([
       timed("products_page", () => sql`
         select ${posCatalog
@@ -149,7 +149,7 @@ export async function products(request, recordId) {
         : {}),
     });
   }
-  admin(user);
+  allow(user, "products");
   const raw = await body(request);
   if (
     recordId &&

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { checkoutSettingsSchema, receiptSettingsSchema, discountSettingsSchema, loyaltySettingsSchema } from "./settings-validation.js";
 import { normalizePhone } from "./customer.js";
 import { businessDate } from "./dates.js";
+import { PERMISSION_KEYS } from "./permissions.js";
 export const id = z
   .string()
   .regex(/^[a-f0-9]{24}$/i, "Invalid record identifier");
@@ -222,8 +223,15 @@ export const userSchema = z
       .regex(/^[a-zA-Z0-9._-]+$/)
       .toLowerCase(),
     password: passwordSchema,
-    role: z.enum(["ADMIN", "CASHIER"]),
+    role: z.string().trim().regex(/^(ADMIN|CASHIER|[a-f0-9]{24})$/i, "Choose a role"),
     active: z.boolean().default(true),
+  })
+  .strict();
+export const roleSchema = z
+  .object({
+    name: z.string().trim().min(1, "Give the role a name").max(40, "Keep the name under 40 characters"),
+    description: z.string().trim().max(160).default(""),
+    permissions: z.array(z.enum(PERMISSION_KEYS)).max(PERMISSION_KEYS.length).default([]),
   })
   .strict();
 export const userUpdateSchema = userSchema

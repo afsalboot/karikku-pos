@@ -1,5 +1,5 @@
 import { sql } from "../lib/db.js";
-import { admin, requireUser } from "../lib/auth.js";
+import { allow, requireUser } from "../lib/auth.js";
 import { ok } from "../lib/http.js";
 import { dateBounds } from "../lib/dates.js";
 import { dashboardClosing } from "./dashboard-overview.js";
@@ -25,9 +25,10 @@ function reportSummary(sales, expenses, extras = {}) {
 }
 
 export async function reports(request) {
-  admin(await requireUser());
+  const user = await requireUser();
   const url = new URL(request.url);
   const dashboard = url.pathname.endsWith("/dashboard");
+  allow(user, dashboard ? "dashboard" : "reports");
   const dates = dateBounds(
     url.searchParams.get("from"),
     url.searchParams.get("to"),

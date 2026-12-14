@@ -20,7 +20,10 @@ export async function login(request) {
     fail(429, "Too many login attempts. Try again in 15 minutes.");
   entry.count++;
   attempts.set(input.username, entry);
-  const [user] = await sql`select * from pos.users where username = ${input.username}`;
+  const [user] = await sql`
+    select u.*, r.name as role_name, coalesce(r.permissions, '[]'::jsonb) as permissions
+    from pos.users u left join pos.roles r on r._id = u.role
+    where u.username = ${input.username}`;
   if (user?.lockedUntil?.getTime() > now)
     fail(429, "Too many login attempts. Try again in 15 minutes.");
   const valid =

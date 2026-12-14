@@ -66,6 +66,7 @@ import {
   th,
   tr,
 } from "@/components/ui/kit";
+import { can } from "@/lib/permissions";
 
 const paymentMethods = ["Cash", "UPI", "Card", "Bank Transfer"];
 const defaultCategories = ["Purchase", "Utilities", "Salary", "Transport", "Maintenance", "Rent", "Marketing", "Other"];
@@ -218,7 +219,7 @@ export default function ExpensesWorkspace({ initialAdd = false }) {
       setPending(false);
     }
   }
-  const canManage = user.role === "ADMIN";
+  const canManage = can(user, "expenses.manage");
   const periodLabel = periods.find((p) => p.key === period)?.label || "Selected dates";
   const openMenu = (expense, event) => {
     event.stopPropagation();

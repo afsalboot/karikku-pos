@@ -19,9 +19,11 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/layout/app-shell";
 import { useData, useDebounce } from "@/hooks/useData";
 import { api } from "@/lib/client";
+import { PERMISSIONS } from "@/lib/permissions";
 import { EmptyState, ErrorBanner, Pagination } from "@/components/ui/shared";
 import { usePhone, useDelayed } from "@/components/ui/use-media";
 import { SettingsNavLinks } from "@/components/settings/settings-nav";
+import { RolesCard } from "@/components/users/roles-panel";
 import "@/components/settings/settings.css";
 import Modal from "@/components/modal";
 import {
@@ -51,7 +53,6 @@ import {
   th,
   tr,
 } from "@/components/ui/kit";
-const roleName = (role) => (role === "ADMIN" ? "Admin" : "Cashier");
 const blankUser = () => ({
   name: "",
   username: "",
@@ -75,10 +76,10 @@ function Avatar({ name }) {
   );
 }
 
-function RoleBadge({ role }) {
+function RoleBadge({ item }) {
   return (
-    <span className={badge(role === "ADMIN" ? "brand" : "neutral")}>
-      {roleName(role)}
+    <span className={badge(item.role === "ADMIN" ? "brand" : item.role === "CASHIER" ? "neutral" : "info")}>
+      {item.roleName}
     </span>
   );
 }
@@ -120,6 +121,8 @@ export default function UsersManagement() {
   const result = useData(
     `/users?page=${page}&q=${encodeURIComponent(q)}&role=${role}&active=${active}&sort=${sort}`,
   );
+  const roles = useData("/roles");
+  const roleList = roles.data || [];
   const slow = useDelayed(result.loading);
   const filters = Boolean(query || role || active || sort !== "name");
   const clear = () => {
@@ -328,8 +331,9 @@ export default function UsersManagement() {
                 }}
               >
                 <option value="">All roles</option>
-                <option value="ADMIN">Admin</option>
-                <option value="CASHIER">Cashier</option>
+                {roleList.map((r) => (
+                  <option key={r._id} value={r._id}>{r.name}</option>
+                ))}
               </Select>
               <Select
                 className="w-full"
@@ -396,7 +400,7 @@ export default function UsersManagement() {
                             {you(item)}
                           </strong>
                           <small className="truncate text-[12px] text-fg-2">
-                            @{item.username} · {roleName(item.role)}
+                            @{item.username} · {item.roleName}
                           </small>
                         </span>
                         <StatusDot active={item.active} />
@@ -448,7 +452,7 @@ export default function UsersManagement() {
                               </div>
                             </td>
                             <td className={td}>
-                              <RoleBadge role={item.role} />
+                              <RoleBadge item={item} />
                             </td>
                             <td className={td}>
                               <StatusDot active={item.active} />
@@ -496,32 +500,19 @@ export default function UsersManagement() {
               </EmptyState>
             )}
           </section>
-          <section className={cx(card, "p-5 sm:p-6")} aria-labelledby="roles-title">
-            <h2 id="roles-title" className="font-display text-[18px] font-semibold">Roles and permissions</h2>
-            <div className="mt-3 divide-y divide-line-soft border-t border-line-soft">
-              {[
-                ["Admin", "Every screen, including settings and users", summary?.admins],
-                ["Cashier", "New sale and sales; cash register when allowed in Settings", summary?.staff],
-              ].map(([name, text, count]) => (
-                <div key={name} className="flex items-center gap-3 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[15px] font-semibold">{name}</p>
-                    <p className="text-[13px] text-fg-2">{text}</p>
-                  </div>
-                  {count !== undefined && (
-                    <span className="text-[13px] text-fg-2">
-                      {count} {count === 1 ? "user" : "users"}
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
+          <RolesCard
+            roles={roles}
+            onChanged={() => {
+              roles.refresh();
+              result.refresh();
+            }}
+          />
         </div>
       </div>
       {editor && (
         <UserForm
           editor={editor}
+          roles={roleList}
           pending={pending}
           onClose={() => setEditor(null)}
           onSave={save}
@@ -564,8 +555,17 @@ function PasswordInput({ show, onToggle, ...props }) {
   );
 }
 
-function UserForm({ editor, pending, onClose, onSave }) {
+function UserForm({ editor, roles, pending, onClose, onSave }) {
   const [show, setShow] = useState(false);
+  const [role, setRole] = useState(editor.role);
+  const chosen = roles.find((r) => r._id === role);
+  const access = !chosen
+    ? ""
+    : chosen._id === "ADMIN"
+      ? "Admins can use every screen, including staff and settings."
+      : chosen.permissions.length
+        ? `New sale and bills, plus ${PERMISSIONS.filter((p) => chosen.permissions.includes(p.key)).map((p) => p.label.toLowerCase()).join(", ")}.`
+        : "New sale and bills only.";
   const [error, setError] = useState("");
   const submit = (e) => {
     e.preventDefault();
@@ -644,9 +644,17 @@ function UserForm({ editor, pending, onClose, onSave }) {
           <div className="grid gap-4 sm:grid-cols-2">
             <label className={fieldLabel}>
               Role
-              <Select name="role" defaultValue={editor.role}>
-                <option value="ADMIN">Admin</option>
-                <option value="CASHIER">Cashier</option>
+              <Select name="role" value={role} onChange={(e) => setRole(e.target.value)}>
+                {roles.length ? (
+                  roles.map((r) => (
+                    <option key={r._id} value={r._id}>{r.name}</option>
+                  ))
+                ) : (
+                  <>
+                    <option value="ADMIN">Admin</option>
+                    <option value="CASHIER">Cashier</option>
+                  </>
+                )}
               </Select>
             </label>
             <label className={fieldLabel}>
@@ -657,9 +665,7 @@ function UserForm({ editor, pending, onClose, onSave }) {
               </Select>
             </label>
           </div>
-          <p className={hint}>
-            Admins can use every screen. Cashiers sell and see sales.
-          </p>
+          {access && <p className={hint}>{access}</p>}
           {error && <p className={alert("danger")}>{error}</p>}
         </fieldset>
         <footer className={modalFooter}>

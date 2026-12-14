@@ -12,6 +12,7 @@ import Modal from "@/components/modal";
 import { ReceiptModal } from "./receipt";
 import SaleDrawerContent from "./sale-drawer-content";
 import { alert, btn, cx, label as fieldLabel, modalBody, modalFooter, pill, textarea, textBtn } from "@/components/ui/kit";
+import { can } from "@/lib/permissions";
 
 const quickReasons = {
   REFUNDED: ["Customer changed mind", "Wrong item served", "Quality problem", "Charged twice"],
@@ -61,7 +62,7 @@ export default function SaleDetails({ id, embedded = false, onUpdated, initialAc
       onPrint={() => setPrinting(true)}
       onAction={open}
       onDuplicate={() => router.push(`/pos?duplicate=${s._id}`)}
-      admin={user.role === "ADMIN"}
+      admin={can(user, "sales.refund")}
     />
   );
   return (

@@ -1,17 +1,17 @@
 import { sql, contains, defined } from "../lib/db.js";
-import { requireUser, admin, fail } from "../lib/auth.js";
+import { requireUser, allow, fail } from "../lib/auth.js";
+import { can } from "../lib/permissions.js";
 import { body, ok, pagination } from "../lib/http.js";
 import { expenseSchema, id, payment } from "../lib/validation.js";
 import { dateBounds } from "../lib/dates.js";
-import { getSettings, transaction } from "./settings.js";
+import { transaction } from "./settings.js";
 
 const expensePaymentMethods = ["Cash", "UPI", "Card", "Bank Transfer"];
 
 export async function expenses(request, recordId) {
   const user = await requireUser();
   if (recordId) id.parse(recordId);
-  if (user.role !== "ADMIN" && !(await getSettings()).allowCashierExpenses)
-    fail(403, "Expense access is disabled");
+  if (!can(user, "expenses")) fail(403, "Expense access is disabled");
   if (request.method === "GET") {
     const url = new URL(request.url);
     const { page, limit, skip } = pagination(url);
@@ -20,7 +20,7 @@ export async function expenses(request, recordId) {
     const category = url.searchParams.get("category") ? id.parse(url.searchParams.get("category")) : null;
     const method = url.searchParams.get("payment") ? payment.parse(url.searchParams.get("payment")) : null;
     const createdBy =
-      user.role !== "ADMIN"
+      !can(user, "expenses.manage")
         ? String(user._id)
         : url.searchParams.get("createdBy")
           ? id.parse(url.searchParams.get("createdBy"))
@@ -57,14 +57,12 @@ export async function expenses(request, recordId) {
       creators,
     });
   }
-  if (recordId) admin(user);
+  if (recordId) allow(user, "expenses.manage");
   const input =
     request.method === "DELETE"
       ? null
       : expenseSchema.parse(await body(request));
-  const result = await transaction(async (tx, settings) => {
-    if (user.role !== "ADMIN" && !settings.allowCashierExpenses)
-      fail(403, "Expense creation is disabled");
+  const result = await transaction(async (tx) => {
     const [existing] = recordId
       ? await tx`select * from pos.expenses where _id = ${recordId} and deleted_at is null for update`
       : [];

@@ -1,3 +1,4 @@
+import { can, isAdmin } from "./permissions.js";
 const sections = new Set([
   "dashboard",
   "pos",
@@ -39,11 +40,10 @@ export function safeReturnPath(value, fallback = "/pos") {
   return fallback;
 }
 
-export function canAccessSection(role, section, settings = {}) {
-  return (
-    role === "ADMIN" ||
-    ["pos", "sales", "account"].includes(section) ||
-    (section === "expenses" && settings.allowCashierExpenses === true) ||
-    (section === "day-closing" && settings.allowCashierDayClosing === true)
-  );
+// Billing, bills and the account page are open to every role. Staff and
+// settings belong to Admin; everything else follows the role's permissions.
+export function canAccessSection(user, section) {
+  if (isAdmin(user) || ["pos", "sales", "account"].includes(section)) return true;
+  if (["users", "settings"].includes(section)) return false;
+  return can(user, section);
 }

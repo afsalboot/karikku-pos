@@ -1,6 +1,5 @@
 import { notFound, redirect } from "next/navigation";
 import { requirePageUser } from "@/lib/page-auth";
-import { getSettings } from "@/services/settings";
 import ProductsWorkspace from "@/components/products-workspace";
 import ExpensesWorkspace from "@/components/expenses-workspace";
 import DayWorkspace from "@/components/day-workspace";
@@ -22,10 +21,7 @@ export default async function WorkspacePage({ params, searchParams }) {
   )
     notFound();
   const user = await requirePageUser(`/${section}`);
-  if (user.role !== "ADMIN") {
-    const settings = await getSettings();
-    if (!canAccessSection(user.role, section, settings)) redirect("/forbidden");
-  }
+  if (!canAccessSection(user, section)) redirect("/forbidden");
   const views = {
     customers: CustomersWorkspace,
     products: ProductsWorkspace,

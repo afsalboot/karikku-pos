@@ -21,6 +21,7 @@ import { salesRange, saleDate, saleDay } from "./history-utils";
 import { PayTile, PayChip, StatusChip, payBar } from "./sale-bits";
 import { paymentLabel } from "@/lib/payments";
 import { btn, cx, pageStack, pagerBar, pagerBtn, pill, searchInput, searchWrap, skeleton, table, tableScroll, td, th, tr, moreBtn } from "@/components/ui/kit";
+import { can } from "@/lib/permissions";
 
 const presets = [
   ["today", "Today"],
@@ -438,7 +439,7 @@ export default function SalesWorkspace() {
           onClose={closeMenu}
           onView={view}
           onPrint={setReceipt}
-          admin={user.role === "ADMIN"}
+          admin={can(user, "sales.refund")}
           onDuplicate={(sale) => router.push(`/pos?duplicate=${sale._id}`)}
         />
       )}

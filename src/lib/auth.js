@@ -3,6 +3,7 @@ import { cache } from "react";
 import { sql } from "./db.js";
 import { COOKIE, verifyToken } from "./jwt.js";
 import { timed } from "./request-timing.js";
+import { can } from "./permissions.js";
 export function fail(status, message) {
   throw Object.assign(new Error(message), { status });
 }
@@ -18,8 +19,10 @@ export const currentUser = cache(async function currentUser() {
   }
   if (!/^[a-f0-9]{24}$/i.test(payload.sub || "")) return null;
   const [user] = await timed("auth_read", () => sql`
-    select _id, name, username, role, active, token_version, created_at, updated_at
-    from pos.users where _id = ${payload.sub}`);
+    select u._id, u.name, u.username, u.role, u.active, u.token_version, u.created_at, u.updated_at,
+      r.name as role_name, coalesce(r.permissions, '[]'::jsonb) as permissions
+    from pos.users u left join pos.roles r on r._id = u.role
+    where u._id = ${payload.sub}`);
   return user?.active && user.tokenVersion === payload.version ? user : null;
 });
 export async function requireUser() {
@@ -30,10 +33,16 @@ export async function requireUser() {
 export function admin(user) {
   if (user.role !== "ADMIN") fail(403, "Administrator access required");
 }
+// Fails with 403 unless the user's role has this permission (Admin has all).
+export function allow(user, permission, message = "Your role does not have access to this") {
+  if (!can(user, permission)) fail(403, message);
+}
 export const publicUser = (user) => ({
   _id: String(user._id),
   name: user.name,
   username: user.username,
   role: user.role,
+  roleName: user.roleName || (user.role === "ADMIN" ? "Admin" : user.role === "CASHIER" ? "Cashier" : "Staff"),
+  permissions: user.role === "ADMIN" ? [] : user.permissions || [],
   active: user.active,
 });

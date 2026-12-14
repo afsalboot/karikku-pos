@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { api } from "@/lib/client";
 import { safeReturnPath } from "@/lib/navigation";
+import { homePath } from "@/lib/permissions";
 import ThemeToggle from "@/components/ui/theme-toggle";
 import { Eye, EyeOff } from "lucide-react";
 import { alert, btn, checkbox, control, cx, label } from "@/components/ui/kit";
@@ -44,7 +45,7 @@ export default function LoginPage() {
       router.replace(
         safeReturnPath(
           new URLSearchParams(window.location.search).get("next"),
-          user.role === "ADMIN" ? "/dashboard" : "/pos",
+          homePath(user),
         ),
       );
       router.refresh();

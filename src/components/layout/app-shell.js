@@ -25,6 +25,8 @@ import {
 } from "@/components/ui/nav-icons";
 import { toast } from "sonner";
 import { api } from "@/lib/client";
+import { canAccessSection } from "@/lib/navigation";
+import { homePath } from "@/lib/permissions";
 import NetworkStatus from "@/components/offline/network-status";
 import ThemeToggle, { setTheme, useTheme } from "@/components/ui/theme-toggle";
 import Toasts from "@/components/ui/toasts";
@@ -131,11 +133,7 @@ export default function AppShell({ user, settings, children }) {
       document.removeEventListener("keydown", dismiss);
     };
   }, []);
-  const permitted = ([, path]) =>
-    user.role === "ADMIN" ||
-    ["/pos", "/sales", "/account"].includes(path) ||
-    (path === "/expenses" && settings.allowCashierExpenses) ||
-    (path === "/day-closing" && settings.allowCashierDayClosing);
+  const permitted = ([, path]) => canAccessSection(user, path.slice(1));
   const groups = railGroups
     .map((items) => items.filter(permitted))
     .filter((items) => items.length);
@@ -152,7 +150,7 @@ export default function AppShell({ user, settings, children }) {
   }
   const title =
     titles.find(([, path]) => isActive(pathname, path))?.[0] || "Karikku POS";
-  const role = user.role === "ADMIN" ? "Admin" : "Cashier";
+  const role = user.role === "ADMIN" ? "Admin" : user.roleName || "Staff";
   const initial = user.name.slice(0, 1).toUpperCase();
   const closeProfile = () => {
     if (profileRef.current) profileRef.current.open = false;
@@ -169,7 +167,7 @@ export default function AppShell({ user, settings, children }) {
           >
             <Link
               className="shrink-0 rounded-full"
-              href={user.role === "ADMIN" ? "/dashboard" : "/pos"}
+              href={homePath(user)}
               aria-label="Karikku home"
             >
               <Image

@@ -6,9 +6,9 @@ import { statusLabel, saleDay, saleDate, ago } from "../sales/history-utils";
 import { PayTile } from "../sales/sale-bits";
 import RecordPagination from "../ui/record-pagination";
 import { Initials } from "../ui/action-menu";
-import { CalendarCheck, Cake, Check, Copy, Phone, Stamp, ReceiptText, ChevronRight } from "lucide-react";
+import { CalendarCheck, Cake, Check, Copy, Pencil, Phone, Stamp, ReceiptText, ChevronRight } from "lucide-react";
 import { ErrorBanner } from "../ui/shared";
-import { badge, btn, cx, skeleton } from "@/components/ui/kit";
+import { badge, btn, cx, iconBtn, skeleton } from "@/components/ui/kit";
 
 export function CustomerSkeleton() {
   return (
@@ -36,7 +36,7 @@ function Card({ icon: Icon, tone = "brand", title, aside, children, label }) {
 
 // A customer's card: who they are, wallet, rewards progress, the numbers,
 // then their bills. `full` shows every bill with paging.
-export default function CustomerDetails({ id, full, onFull, onSale, version = 0 }) {
+export default function CustomerDetails({ id, full, onFull, onSale, onEdit, version = 0 }) {
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(25);
   const result = useData(`/customers/${id}?page=${full ? page : 1}&limit=${full ? limit : 5}&v=${version}`);
@@ -76,6 +76,11 @@ export default function CustomerDetails({ id, full, onFull, onSale, version = 0 
                   {(rewards > 0 || birthday?.available) && <span className={badge("warning")}>Reward ready</span>}
                 </div>
               </div>
+              {onEdit && (
+                <button type="button" className={cx(iconBtn, "border border-line")} aria-label="Edit customer" onClick={() => onEdit(c)}>
+                  <Pencil size={18} aria-hidden="true" />
+                </button>
+              )}
             </header>
             {digits && (
               <div className="grid grid-cols-2 gap-2.5">

@@ -10,7 +10,7 @@ const initials = (name) =>
 export default async function AccountPage() {
   const user = await requirePageUser("/account");
   const admin = user.role === "ADMIN";
-  const role = admin ? "Administrator" : "Cashier";
+  const role = admin ? "Administrator" : user.roleName || "Staff";
   return (
     <div className="flex min-w-0 max-w-3xl flex-col gap-4">
       <PageHeading title="Your account" description="How you're signed in to this shop" />

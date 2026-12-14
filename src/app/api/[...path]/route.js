@@ -6,7 +6,7 @@ import { sales } from "@/services/sales";
 import { expenses } from "@/services/expenses";
 import { reports } from "@/services/reports";
 import { daySessions } from "@/services/day-sessions";
-import { users, settings } from "@/services/admin";
+import { users, settings, roles } from "@/services/admin";
 import { customers } from "@/services/customers";
 import { loyalty } from "@/services/loyalty";
 import { backups } from "@/services/backups";
@@ -34,6 +34,7 @@ const dispatch = endpoint(async (request, context) => {
     dashboard: reports,
     "day-sessions": daySessions,
     users,
+    roles,
     settings,
     loyalty,
     backups,
@@ -47,6 +48,7 @@ const dispatch = endpoint(async (request, context) => {
     sales: ["GET", "POST"],
     expenses: ["GET", "POST"],
     users: ["GET", "POST"],
+    roles: ["GET", "POST"],
     settings: ["GET", "PATCH"],
     reports: ["GET"],
     dashboard: ["GET"],
@@ -56,13 +58,14 @@ const dispatch = endpoint(async (request, context) => {
   };
   const detailMethods = {
     backups: ["GET", "POST"],
-    customers: ["GET"],
+    customers: ["GET", "PATCH"],
     products: ["GET", "PATCH"],
     categories: ["GET", "PATCH"],
     "expense-categories": ["GET", "PATCH"],
     sales: ["GET", "PATCH"],
     expenses: ["PATCH", "DELETE"],
     users: ["PATCH"],
+    roles: ["PATCH", "DELETE"],
     loyalty: ["GET", "POST", "PATCH"],
   };
   if (

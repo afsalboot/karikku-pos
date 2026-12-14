@@ -211,7 +211,7 @@ try {
   await insertRows(sql, "expenses", expenseFixture({daySessionId:second.data._id,paymentMethod:"Cash",amount:1000}));
   current=(await get()).current;
   check(current.expectedCash===-100 && current.reconciliationState==="NEEDS_REVIEW","Negative balance requires review");
-  await sql`update pos.settings set data = data || '{"allowCashierDayClosing":true}'::jsonb where _id = 'shop'`;
+  await sql`update pos.roles set permissions = '["day-closing"]'::jsonb where _id = 'CASHIER'`;
   check((await call("/day-sessions","GET",undefined,cashierCookie)).status===200,"Enabled cashier can review sessions");
   check((await call("/day-sessions","POST",{action:"close",sessionId:second.data._id,actualCash:0,differenceReason:"Counting Error"},cashierCookie)).status===409,"Cashier cannot close negative expected cash");
   check((await post({action:"close",sessionId:second.data._id,actualCash:0,differenceReason:"Counting Error"})).status===409,"Negative balance blocks admin closing too");

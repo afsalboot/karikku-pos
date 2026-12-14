@@ -1,11 +1,11 @@
 import { endpoint, ok } from "@/lib/http";
-import { requireUser, admin, fail } from "@/lib/auth";
+import { requireUser, allow, fail } from "@/lib/auth";
 import { uploadProductImage } from "@/lib/cloudinary";
 import { MAX_PRODUCT_IMAGE_BYTES } from "@/lib/product-images";
 export const runtime = "nodejs";
 export const POST = endpoint(
   async (request) => {
-    admin(await requireUser());
+    allow(await requireUser(), "products");
     const limit = MAX_PRODUCT_IMAGE_BYTES + 65536;
     if (Number(request.headers.get("content-length")) > limit)
       fail(413, "Choose an image up to 5 MB.");

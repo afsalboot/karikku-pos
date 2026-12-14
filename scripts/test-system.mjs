@@ -596,7 +596,7 @@ try {
     username: "testcashier",
     password,
   });
-  const cashierCookie = cashierLogin.response.headers
+  let cashierCookie = cashierLogin.response.headers
     .get("set-cookie")
     .split(";")[0];
   const cashierLookup = await call(
@@ -689,6 +689,76 @@ try {
       403,
     "Cashier cannot modify products",
   );
+  // Custom roles: an admin creates one, gives it reports and customers, and
+  // moves the cashier into it. Access changes on the next request.
+  check((await call("/roles", "GET", undefined, cashierCookie)).status === 403, "Cashier cannot manage roles");
+  const rolesList = await call("/roles", "GET", undefined, cookie);
+  check(
+    rolesList.status === 200 &&
+      rolesList.data.some((r) => r._id === "ADMIN" && r.system && r.permissions.length > 5) &&
+      rolesList.data.some((r) => r._id === "CASHIER" && r.users >= 1),
+    "Roles list has the built-in roles",
+  );
+  check(
+    (await call("/roles/ADMIN", "PATCH", { name: "Admin", permissions: [] }, cookie)).status === 409,
+    "Admin role cannot be changed",
+  );
+  const supervisor = await call(
+    "/roles",
+    "POST",
+    { name: "Shift supervisor", description: "Evening shifts", permissions: ["reports", "customers", "expenses.manage", "made-up"] },
+    cookie,
+  );
+  check(supervisor.status === 400, "Unknown permissions are rejected");
+  const createdRole = await call(
+    "/roles",
+    "POST",
+    { name: "Shift supervisor", description: "Evening shifts", permissions: ["reports", "customers", "expenses.manage"] },
+    cookie,
+  );
+  check(
+    createdRole.status === 201 &&
+      createdRole.data.permissions.join() === "reports,customers,expenses,expenses.manage",
+    "Custom role is created with what its permissions need",
+  );
+  check(
+    (await call("/roles", "POST", { name: "shift SUPERVISOR", permissions: [] }, cookie)).status === 409,
+    "Role names are unique",
+  );
+  const cashierRecord = cashier.data;
+  const moved = await call(
+    `/users/${cashierRecord._id}`,
+    "PATCH",
+    { name: cashierRecord.name, username: cashierRecord.username, role: createdRole.data._id, active: true },
+    cookie,
+  );
+  check(moved.status === 200 && moved.data.roleName === "Shift supervisor", "Staff can be given a custom role");
+  const supervisorLogin = await call("/auth/login", "POST", { username: "testcashier", password });
+  const supervisorCookie = supervisorLogin.response.headers.get("set-cookie")?.split(";")[0] || "";
+  check(
+    supervisorLogin.data?.permissions?.includes("reports") &&
+      (await call("/reports", "GET", undefined, supervisorCookie)).status === 200 &&
+      (await call("/customers", "GET", undefined, supervisorCookie)).status === 200 &&
+      (await call("/dashboard", "GET", undefined, supervisorCookie)).status === 403 &&
+      (await call("/users", "GET", undefined, supervisorCookie)).status === 403,
+    "Custom role opens only what it allows",
+  );
+  check(
+    (await call(`/roles/${createdRole.data._id}`, "DELETE", {}, cookie)).status === 409,
+    "A role in use cannot be deleted",
+  );
+  await call(
+    `/users/${cashierRecord._id}`,
+    "PATCH",
+    { name: cashierRecord.name, username: cashierRecord.username, role: "CASHIER", active: true },
+    cookie,
+  );
+  check(
+    (await call(`/roles/${createdRole.data._id}`, "DELETE", {}, cookie)).status === 200,
+    "An unused custom role can be deleted",
+  );
+  const cashierAgain = await call("/auth/login", "POST", { username: "testcashier", password });
+  cashierCookie = cashierAgain.response.headers.get("set-cookie")?.split(";")[0] || cashierCookie;
   const freshProduct = await call(
     `/products/${p._id}`,
     "GET",
@@ -1597,6 +1667,19 @@ try {
       exact: true,
     })
     .click();
+  await page
+    .getByRole("button", { name: "Actions for Browser Customer", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Edit customer", exact: true }).click();
+  const editCustomer = page.getByRole("dialog", { name: "Edit customer" });
+  await editCustomer.waitFor();
+  check(
+    (await editCustomer.getByLabel("Name", { exact: true }).inputValue()) === "Browser Customer" &&
+      (await editCustomer.getByRole("button", { name: "Save changes", exact: true }).isVisible()),
+    "Customer menu opens a filled-in edit form",
+  );
+  await page.screenshot({ path: "test-results/customer-edit-mobile.png", fullPage: true });
+  await editCustomer.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`${base}/pos`);
   await page.locator(".pos-cart").waitFor();
@@ -1748,6 +1831,21 @@ try {
       .waitFor();
     check(true, `${label} page loads`);
   }
+  // The loop ends on Users and roles: create a custom role from the UI.
+  await page.getByRole("button", { name: "Add role", exact: true }).click();
+  const roleDialog = page.getByRole("dialog", { name: "Add role" });
+  await roleDialog.getByLabel("Role name", { exact: true }).fill("Floor lead");
+  await roleDialog.getByRole("switch", { name: "Manage all expenses", exact: true }).check();
+  check(
+    await roleDialog.getByRole("switch", { name: "Record expenses", exact: true }).isChecked(),
+    "Managing all expenses switches on recording them",
+  );
+  await roleDialog.getByRole("switch", { name: "Reports", exact: true }).check();
+  await page.screenshot({ path: "test-results/role-form.png", fullPage: true });
+  await roleDialog.getByRole("button", { name: "Create role", exact: true }).click();
+  await page.getByRole("button", { name: "Edit role Floor lead", exact: true }).waitFor();
+  check(true, "A custom role can be created from Users and roles");
+  await page.screenshot({ path: "test-results/roles.png", fullPage: true });
   await page.getByRole("link", { name: "Expenses", exact: true }).click();
   await page.getByRole("heading", { name: "Expense Records" }).waitFor();
   // The heading renders before the records load; wait for the row itself.
@@ -1994,6 +2092,23 @@ try {
   check(
     addedDetail.data.program && "visit" in addedDetail.data.program && "birthday" in addedDetail.data.program,
     "Customer detail includes loyalty program progress",
+  );
+  const edited = await call(
+    `/customers/${addedCustomer.data._id}`,
+    "PATCH",
+    { name: "Walk-up Regular Jr", phone: "91234 50000", dateOfBirth: "" },
+    cookie,
+  );
+  check(
+    edited.status === 200 && edited.data.name === "Walk-up Regular Jr" && edited.data.phone === "9123450000" && !edited.data.dateOfBirth,
+    "Admins can edit a customer's name, phone and birthday",
+  );
+  check(
+    (await call(`/customers/${addedCustomer.data._id}`, "PATCH", { name: "Clash", phone: "9123456789" }, cookie)).status === 200 &&
+      (await call("/customers", "POST", { name: "Other", phone: "9000022222" }, cookie)).status === 200 &&
+      (await call(`/customers/${addedCustomer.data._id}`, "PATCH", { name: "Clash", phone: "9000022222" }, cookie)).status === 409 &&
+      [401, 403].includes((await call(`/customers/${addedCustomer.data._id}`, "PATCH", { name: "Cashier edit", phone: "9000033333" }, cashierCookie)).status),
+    "Editing a customer rejects another customer's phone and cashier accounts",
   );
   const rewardList = await call("/customers?type=reward", "GET", undefined, cookie);
   check(

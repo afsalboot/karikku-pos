@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { sql, contains, defined } from "../lib/db.js";
-import { requireUser, admin, fail } from "../lib/auth.js";
+import { requireUser, allow, fail } from "../lib/auth.js";
 import { body, ok, pagination } from "../lib/http.js";
 import {
   checkoutSchema,
@@ -80,7 +80,7 @@ export async function sales(request, recordId) {
     });
   }
   if (request.method === "PATCH") {
-    admin(user);
+    allow(user, "sales.refund", "Your role cannot refund or cancel bills");
     const input = statusSchema.parse(await body(request));
     const sale = await transaction(async (tx) => {
       const [sale] = await tx`select * from pos.sales where _id = ${recordId} for update`;

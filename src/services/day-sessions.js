@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { sql, defined } from "../lib/db.js";
 import { requireUser, fail } from "../lib/auth.js";
+import { can } from "../lib/permissions.js";
 import { body, ok, pagination } from "../lib/http.js";
 import { sessionSchema } from "../lib/validation.js";
 import { businessDate } from "../lib/dates.js";
 import { cents, money } from "../lib/calculations.js";
-import { getSettings, transaction } from "./settings.js";
+import { transaction } from "./settings.js";
 import { paymentTotals, salePaymentRows } from "../lib/sale-payments-sql.js";
 import { historyFilter, denominationTotal, movementCategories, differenceReasons, reconciliationState } from "../lib/day-closing.js";
 function reviewToken(day) {
@@ -78,9 +79,7 @@ const latestClosed = (tx = sql) =>
 
 export async function daySessions(request) {
   const user = await requireUser();
-  const settings = await getSettings();
-  if (user.role !== "ADMIN" && !settings.allowCashierDayClosing)
-    fail(403, "Day opening and closing is disabled for cashiers");
+  if (!can(user, "day-closing")) fail(403, "Your role cannot open or close the cash register");
   if (request.method === "GET") {
     const url = new URL(request.url);
     const detailId = url.searchParams.get("sessionId");
@@ -122,9 +121,7 @@ export async function daySessions(request) {
     });
   }
   const input = sessionSchema.parse(await body(request));
-  const result = await transaction(async (tx, settings) => {
-    if (user.role !== "ADMIN" && !settings.allowCashierDayClosing)
-      fail(403, "Day opening and closing is disabled for cashiers");
+  const result = await transaction(async (tx) => {
     const [current] = await tx`select * from pos.day_sessions where status = 'OPEN' for update`;
     if (input.action === "open") {
       if (current) fail(409, "A business day is already open");

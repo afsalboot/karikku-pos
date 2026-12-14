@@ -49,6 +49,7 @@ export default function CustomersWorkspace() {
   const [menu, setMenu] = useState(null);
   const [expanded, setExpanded] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(null);
   const phone = usePhone();
   const q = useDebounce(query, 350);
   const result = useData(`/customers?${new URLSearchParams({ q, type, lastPurchase, sort, page, limit })}`);
@@ -301,10 +302,20 @@ export default function CustomersWorkspace() {
           }}
         />
       )}
-      {menu && <CustomerActions menu={menu} phone={phone} onClose={closeMenu} onView={view} />}
+      {editing && (
+        <AddCustomer
+          customer={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            result.refresh();
+            setVersion((v) => v + 1);
+          }}
+        />
+      )}
+      {menu && <CustomerActions menu={menu} phone={phone} onClose={closeMenu} onView={view} onEdit={setEditing} />}
       {selected && (
         <Modal drawer title={selected.full ? "Purchase history" : "Customer details"} onClose={() => setSelected(null)}>
-          <CustomerDetails id={selected.id} full={selected.full} version={version} onFull={() => setSelected((s) => ({ ...s, full: true }))} onSale={setSale} />
+          <CustomerDetails id={selected.id} full={selected.full} version={version} onEdit={setEditing} onFull={() => setSelected((s) => ({ ...s, full: true }))} onSale={setSale} />
         </Modal>
       )}
       {sale && (
