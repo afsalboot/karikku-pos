@@ -28,8 +28,8 @@ export function RolesCard({ roles, onChanged }) {
   const list = roles.data || [];
   return (
     <section className={cx(card, "flex flex-col gap-3 p-4 md:p-5")} aria-labelledby="roles-title">
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-[1_1_220px]">
           <h2 id="roles-title" className="font-display text-[18px] font-semibold">Roles and permissions</h2>
           <p className="text-[13px] text-fg-2">Choose what each kind of staff can open. Changes apply straight away.</p>
         </div>
@@ -45,7 +45,7 @@ export function RolesCard({ roles, onChanged }) {
       ) : roles.error ? (
         <ErrorBanner message={roles.error} retry={roles.refresh} />
       ) : (
-        <ul className="grid gap-2 lg:grid-cols-2">
+        <ul className="grid min-w-0 grid-cols-1 gap-2 xl:grid-cols-2">
           {list.map((role, index) => {
             const locked = role._id === "ADMIN";
             const body = (
@@ -54,11 +54,11 @@ export function RolesCard({ roles, onChanged }) {
                   {locked ? <ShieldCheck size={20} /> : <UserRound size={20} />}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    <strong className="truncate text-[15px] font-semibold">{role.name}</strong>
+                  <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <strong className="min-w-0 truncate text-[15px] font-semibold">{role.name}</strong>
                     {role.system && <span className={badge("neutral")}>Built-in</span>}
                   </span>
-                  <small className="truncate text-[12.5px] text-fg-2">{accessSummary(role)}</small>
+                  <small className="line-clamp-2 text-[12.5px] text-fg-2">{accessSummary(role)}</small>
                   <small className="text-[12px] text-fg-3">{people(role.users)}</small>
                 </span>
                 {locked ? <Lock size={17} className="shrink-0 text-fg-3" aria-hidden="true" /> : <ChevronRight size={18} className="shrink-0 text-fg-2" aria-hidden="true" />}
@@ -66,7 +66,7 @@ export function RolesCard({ roles, onChanged }) {
             );
             const row = "role-row flex min-h-18 w-full items-center gap-3 rounded-card border border-line px-3.5 py-3 text-left";
             return (
-              <li key={role._id}>
+              <li key={role._id} className="min-w-0">
                 {locked ? (
                   <div className={cx(row, "bg-surface-2")} aria-label={`${role.name}: full access, cannot be changed`}>{body}</div>
                 ) : (

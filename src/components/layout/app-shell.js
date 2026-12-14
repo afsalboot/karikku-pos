@@ -27,6 +27,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/client";
 import { canAccessSection } from "@/lib/navigation";
 import { homePath } from "@/lib/permissions";
+import { watchKeyboard } from "./keyboard-watch";
 import NetworkStatus from "@/components/offline/network-status";
 import ThemeToggle, { setTheme, useTheme } from "@/components/ui/theme-toggle";
 import Toasts from "@/components/ui/toasts";
@@ -107,6 +108,7 @@ export default function AppShell({ user, settings, children }) {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     pageRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" });
   }, [section]);
+  useEffect(() => watchKeyboard(), []);
   // Any navigation closes the More panel.
   if (moreAt !== pathname) {
     setMoreAt(pathname);

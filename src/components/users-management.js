@@ -21,7 +21,8 @@ import { useData, useDebounce } from "@/hooks/useData";
 import { api } from "@/lib/client";
 import { PERMISSIONS } from "@/lib/permissions";
 import { EmptyState, ErrorBanner, Pagination } from "@/components/ui/shared";
-import { usePhone, useDelayed } from "@/components/ui/use-media";
+import { usePhone, useDelayed, useWide } from "@/components/ui/use-media";
+import ActionMenu, { Initials } from "@/components/ui/action-menu";
 import { SettingsNavLinks } from "@/components/settings/settings-nav";
 import { RolesCard } from "@/components/users/roles-panel";
 import "@/components/settings/settings.css";
@@ -36,8 +37,6 @@ import {
   hint,
   iconBtn,
   label as fieldLabel,
-  menu as menuClass,
-  menuItem,
   moreBtn,
   modalBody,
   modalFooter,
@@ -108,6 +107,7 @@ export default function UsersManagement() {
   const { user } = useAuth();
   const router = useRouter();
   const phone = usePhone();
+  const wide = useWide();
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("");
   const [active, setActive] = useState("");
@@ -213,50 +213,15 @@ export default function UsersManagement() {
     </button>
   );
   const actions = (item) => (
-    <div className="relative inline-block">
-      <button
-        className={moreBtn}
-        aria-label={`Actions for ${item.name}`}
-        aria-expanded={menu === item._id}
-        onClick={() => setMenu(menu === item._id ? null : item._id)}
-      >
-        <MoreHorizontal size={20} />
-      </button>
-      {menu === item._id && (
-        <div className={cx(menuClass, "text-left")}>
-          <button
-            className={menuItem}
-            onClick={() => {
-              setEditor(item);
-              setMenu(null);
-            }}
-          >
-            <Pencil size={15} aria-hidden="true" />
-            Edit user
-          </button>
-          <button
-            className={menuItem}
-            onClick={() => {
-              setReset(item);
-              setMenu(null);
-            }}
-          >
-            <RotateCcw size={15} aria-hidden="true" />
-            Reset password
-          </button>
-          {item._id !== user._id && (
-            <button
-              className={menuItem}
-              onClick={() => toggle(item)}
-              disabled={pending}
-            >
-              <UserCheck size={15} aria-hidden="true" />
-              {item.active ? "Deactivate user" : "Activate user"}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+    <button
+      className={moreBtn}
+      aria-label={`Actions for ${item.name}`}
+      aria-haspopup="menu"
+      aria-expanded={menu?.item._id === item._id}
+      onClick={(e) => setMenu({ item, rect: e.currentTarget.getBoundingClientRect(), trigger: e.currentTarget })}
+    >
+      <MoreHorizontal size={20} />
+    </button>
   );
   const you = (item) =>
     item._id === user._id && (
@@ -264,8 +229,8 @@ export default function UsersManagement() {
     );
 
   return (
-    <div className="settings-modern flex min-w-0 flex-col gap-4">
-      {phone ? (
+    <div className={cx("settings-modern flex min-w-0 flex-col gap-4", !wide && (phone ? "sm-phone" : "sm-tablet"))}>
+      {!wide ? (
         <header className="flex items-center gap-1.5">
           <Link
             href="/settings"
@@ -291,7 +256,7 @@ export default function UsersManagement() {
         </header>
       )}
       <div className="sm-layout">
-        {!phone && (
+        {wide && (
           <div>
             <SettingsNavLinks current="users" />
           </div>
@@ -300,13 +265,13 @@ export default function UsersManagement() {
           <section
             className={cx(card, "flex min-w-0 flex-col gap-3.5 p-4 md:p-5")}
           >
-            {!phone && (
+            {wide && (
               <div className="flex items-center gap-3">
                 <h2 className={cx(sectionTitle, "flex-1")}>Staff accounts</h2>
                 {addButton}
               </div>
             )}
-            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <div className="grid min-w-0 grid-cols-2 gap-2.5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] [&>*]:min-w-0">
               <label className={cx(searchWrap, "col-span-2 lg:col-span-1")}>
                 <Search size={17} aria-hidden="true" />
                 <input
@@ -386,24 +351,25 @@ export default function UsersManagement() {
               <ErrorBanner message={result.error} retry={result.refresh} />
             ) : items.length ? (
               <>
-                {phone ? (
-                  <ul className="-mx-4 border-t border-line-soft">
+                {!wide ? (
+                  <ul className="-mx-4 border-t border-line-soft md:-mx-5">
                     {items.map((item) => (
                       <li
                         key={item._id}
-                        className="flex min-h-16 items-center gap-3 border-b border-line-soft px-4 py-2.5 last:border-b-0"
+                        className="flex min-h-[72px] min-w-0 items-center gap-3 border-b border-line-soft px-4 py-2.5 last:border-b-0 md:px-5"
                       >
                         <Avatar name={item.name} />
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <strong className="flex items-center gap-2 truncate text-[15px] font-semibold">
-                            <span className="truncate">{item.name}</span>
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <strong className="truncate text-[15px] font-semibold">{item.name}</strong>
                             {you(item)}
-                          </strong>
-                          <small className="truncate text-[12px] text-fg-2">
-                            @{item.username} · {item.roleName}
-                          </small>
+                          </span>
+                          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                            <small className="truncate text-[12.5px] text-fg-2">@{item.username}</small>
+                            <RoleBadge item={item} />
+                            {!item.active && <span className={badge("danger")}>Inactive</span>}
+                          </span>
                         </span>
-                        <StatusDot active={item.active} />
                         {actions(item)}
                       </li>
                     ))}
@@ -412,7 +378,7 @@ export default function UsersManagement() {
                   <div
                     className={cx(
                       tableScroll,
-                      "rounded-card border border-line md:overflow-visible",
+                      "rounded-card border border-line",
                     )}
                   >
                     <table className={table}>
@@ -509,6 +475,32 @@ export default function UsersManagement() {
           />
         </div>
       </div>
+      {menu && (
+        <ActionMenu
+          menu={menu}
+          phone={phone}
+          label="User actions"
+          onClose={() => setMenu(null)}
+          header={{ title: menu.item.name, subtitle: `@${menu.item.username} · ${menu.item.roleName}`, visual: <Initials name={menu.item.name} size="sm" /> }}
+          groups={[
+            [
+              { label: "Edit user", note: "Name, username, role or status", icon: Pencil, onSelect: () => setEditor(menu.item) },
+              { label: "Reset password", note: "Set a new password for them", icon: RotateCcw, onSelect: () => setReset(menu.item) },
+            ],
+            menu.item._id !== user._id
+              ? [
+                  {
+                    label: menu.item.active ? "Deactivate user" : "Activate user",
+                    note: menu.item.active ? "They can no longer sign in" : "Let them sign in again",
+                    icon: UserCheck,
+                    danger: menu.item.active,
+                    onSelect: () => toggle(menu.item),
+                  },
+                ]
+              : [],
+          ]}
+        />
+      )}
       {editor && (
         <UserForm
           editor={editor}

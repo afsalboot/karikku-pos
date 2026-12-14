@@ -374,8 +374,11 @@
     padding-bottom: calc(0.875rem + env(safe-area-inset-bottom));
   }
 }
-/* The fixed cart bar would float above the on-screen keyboard. */
-[data-keyboard="open"] .pos-mobile-summary {
+/* Fixed bottom bars would float over the field being typed in, so they step
+   aside while the on-screen keyboard is up (keyboard-watch.js). */
+[data-keyboard="open"] .pos-mobile-summary,
+[data-keyboard="open"] .bottom-bar,
+[data-keyboard="open"] .settings-modern .sm-savebar {
   display: none;
 }
 
