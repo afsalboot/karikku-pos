@@ -16,6 +16,8 @@ function useMedia(query, serverValue) {
 
 // Phone layout (DESIGN.md 4.1): under 768px. Pickers become bottom sheets.
 export const usePhone = () => useMedia("(max-width: 767px)", false);
+// Desktop layout: 1024px and up (side menus beside content).
+export const useWide = () => useMedia("(min-width: 1024px)", true);
 
 // Reduced motion from the device setting. Charts read it to skip their
 // draw-in animation (CSS motion is already cut in globals.css).
