@@ -489,7 +489,7 @@
 
 /* Launch splash (src/components/native/launch-splash.jsx): a close-up of a
    vendor's hand topping a karikku with a vettukathi. "hold" is the plain green
-   of the native launch screen; "play" runs the scene (~3.3s), then fades to
+   of the native launch screen; "play" runs the scene, holds on the name (~4.8s), then fades to
    the app. If the app never starts it, the green fades out after 8s on its
    own. Chops land at 0.65s, 1.05s and 1.45s; the top comes off on the last. */
 .launch-splash { display: none; }
@@ -562,7 +562,7 @@ html[data-splash] .launch-splash::before {
 .ls-flash { transform-origin: 50% 50%; }
 .ls-straw { opacity: 0; transform-origin: 50% 100%; transform: translateY(-120px) rotate(8deg); }
 
-html[data-splash="play"] .launch-splash { animation: splash-out 0.45s ease 2.9s forwards; }
+html[data-splash="play"] .launch-splash { animation: splash-out 0.7s cubic-bezier(0.4, 0, 0.2, 1) 4.1s forwards; }
 html[data-splash="play"] .launch-splash::before,
 html[data-splash="play"] .ls-backdrop { animation: ls-fade-in 0.8s ease-out forwards; }
 html[data-splash="play"] .ls-frond { animation: ls-sway 3.2s ease-in-out infinite alternate; }
@@ -584,8 +584,8 @@ html[data-splash="play"] .ls-opening { animation: ls-fade-in 0.08s linear 1.45s 
 html[data-splash="play"] .ls-shimmer { animation: ls-shimmer 0.9s ease-in-out 1.6s infinite alternate; }
 html[data-splash="play"] .ls-drop { animation: ls-drop 0.8s cubic-bezier(0.3, 0.5, 0.6, 1) calc(1.5s + var(--d)) both; opacity: 0; }
 html[data-splash="play"] .ls-straw { animation: ls-straw 0.45s cubic-bezier(0.45, 0, 0.55, 1.35) 2.05s forwards; }
-html[data-splash="play"] .ls-name { animation: ls-rise 0.6s cubic-bezier(0.2, 0.7, 0.3, 1) 2s forwards; }
-html[data-splash="play"] .ls-tagline { animation: ls-rise 0.6s cubic-bezier(0.2, 0.7, 0.3, 1) 2.15s forwards; }
+html[data-splash="play"] .ls-name { animation: ls-rise 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) 2.2s forwards; }
+html[data-splash="play"] .ls-tagline { animation: ls-rise 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) 2.45s forwards; }
 
 @keyframes ls-fade-in { to { opacity: 1; } }
 @keyframes ls-enter {

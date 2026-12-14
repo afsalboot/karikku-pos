@@ -109,23 +109,11 @@ export default function NativeBridge() {
         import("@capgo/capacitor-printer"),
       ]);
       if (disposed) return;
-      // The web splash (launch-splash.jsx) sits under the native one on the
-      // same plain green. Let the native one fade away first (200ms,
-      // launchFadeOutDuration), then play the scene over the green.
-      if (root.dataset.splash) {
-        const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-        SplashScreen.hide()
-          .catch(() => {})
-          .finally(() => {
-            const end = () => {
-              delete root.dataset.splash;
-              syncBars();
-            };
-            if (reduce) return void setTimeout(end, 250);
-            setTimeout(() => (root.dataset.splash = "play"), 250);
-            setTimeout(end, 250 + 3400);
-          });
-      } else SplashScreen.hide().catch(() => {});
+      // The launch splash starts itself as soon as the page paints
+      // (launch-splash.jsx); this is the fallback if that hide failed.
+      SplashScreen.hide().catch(() => {});
+      // The status bar stays dark over the splash; restore it when it ends.
+      listen(window, "karikku-splash-end", () => syncBars());
 
       // Status bar icons follow what sits under them: dark icons on the white
       // top bar, light icons in dark mode and on the sign-in page's dark band.

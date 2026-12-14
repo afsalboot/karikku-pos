@@ -3,10 +3,15 @@
 // chops, then a straw. It is in every page's HTML but shows only when
 // launchSplashScript marks <html data-splash> (inside the app, once per
 // launch). "hold" is the plain green of the native launch screen, so the
-// hand-over is invisible; NativeBridge then switches it to "play".
+// hand-over is invisible. startSplashScript runs as soon as the splash is
+// parsed, without waiting for the app to load: it hides the native screen
+// (200ms fade), then plays. Keep PLAY_MS in step with the exit in globals.css.
 export const SPLASH_KEY = "karikku-splash";
 
 export const launchSplashScript = `(function(){try{var C=window.Capacitor;if(C&&C.isNativePlatform&&C.isNativePlatform()&&!sessionStorage.getItem("${SPLASH_KEY}")){sessionStorage.setItem("${SPLASH_KEY}","1");document.documentElement.setAttribute("data-splash","hold")}}catch(e){}})()`;
+
+const PLAY_MS = 4850;
+const startSplashScript = `(function(){var r=document.documentElement;if(!r.dataset.splash)return;try{var C=window.Capacitor,p=C.Plugins&&C.Plugins.SplashScreen;Promise.resolve(p?p.hide():C.nativePromise("SplashScreen","hide",{})).catch(function(){})}catch(e){}function end(){r.removeAttribute("data-splash");window.dispatchEvent(new Event("karikku-splash-end"))}if(matchMedia("(prefers-reduced-motion: reduce)").matches){setTimeout(end,250);return}setTimeout(function(){r.setAttribute("data-splash","play")},250);setTimeout(end,250+${PLAY_MS})})()`;
 
 const r = (n) => Math.round(n * 10) / 10;
 
@@ -240,6 +245,7 @@ export default function LaunchSplash() {
         <p className="ls-name">Karikku</p>
         <p className="ls-tagline">Tender coconut · Fresh juice</p>
       </div>
+      <script dangerouslySetInnerHTML={{ __html: startSplashScript }} />
     </div>
   );
 }
