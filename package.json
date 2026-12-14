@@ -18,8 +18,7 @@
     "app:sync": "node capacitor/sync.mjs",
     "app:assets": "capacitor-assets generate --android --assetPath capacitor/assets --iconBackgroundColor #0f2219 --iconBackgroundColorDark #0f2219 --splashBackgroundColor #0f2219 --splashBackgroundColorDark #0f2219",
     "app:open": "cap open android",
-    "app:run": "cap run android",
-    "emulate": "node scripts/tablet-emulator.mjs"
+    "app:run": "cap run android"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",

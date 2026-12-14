@@ -5,6 +5,15 @@ export const businessDate = (date = new Date()) =>
     month: "2-digit",
     day: "2-digit",
   }).format(date);
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// "2026-12-14" -> "Monday, 14 Dec 2026". Built by hand rather than with Intl so
+// the server and the Android WebView (older ICU) render identical text.
+export function longDate(ymd) {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return `${WEEKDAYS[weekday]}, ${d} ${MONTHS[m - 1]} ${y}`;
+}
 export function dateBounds(from, to) {
   const start = from || businessDate();
   const end = to || start;
