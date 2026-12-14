@@ -12,8 +12,24 @@ const quick = "flex flex-wrap gap-2";
 const icons = { Cash: Banknote, UPI: Smartphone, Card: CreditCard };
 const displayNumber = (value) =>
   Number.isFinite(Number(value)) ? Number(value) : 0;
+const lastMethodKey = "karikku:last-payment-method";
+// Most sales are paid the same way, so start with the method this device used
+// last (or Cash). Split always starts fresh.
+function startingMethod(methods) {
+  const enabled = saleMethods.filter((m) => methods.includes(m));
+  let last = "";
+  try {
+    last = localStorage.getItem(lastMethodKey) || "";
+  } catch {}
+  return enabled.includes(last) ? last : enabled.includes("Cash") ? "Cash" : enabled[0] || "";
+}
+export function rememberPaymentMethod(method) {
+  try {
+    if (method && method !== "Split") localStorage.setItem(lastMethodKey, method);
+  } catch {}
+}
 export function usePaymentDraft(total, methods, settings = {}) {
-  const [method, setMethod] = useState("");
+  const [method, setMethod] = useState(() => startingMethod(methods));
   const [split, setSplit] = useState(false);
   const [rows, setRows] = useState([]);
   const [received, setReceived] = useState(null);

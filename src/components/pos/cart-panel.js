@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { ShoppingBag, X } from "lucide-react";
-import { formatCurrency } from "@/lib/client";
+import { ShoppingBag, UserRoundPlus, X } from "lucide-react";
+import { formatCurrency, formatPrice } from "@/lib/client";
 import CartItem from "./cart-item";
 import CustomerPicker from "./customer-picker";
 import { control, cx, iconBtn, label } from "@/components/ui/kit";
@@ -50,6 +50,71 @@ function DiscountControl({ discount, setDiscount, settings }) {
     </div>
   );
 }
+const initials = (name = "") => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+
+// Walk-in by default: one row that opens the phone and name fields. A chosen
+// customer shows their wallet and stamps so rewards are not forgotten.
+function CartCustomer({ customer, setCustomer, required, error, sheet }) {
+  const filled = Boolean(customer.name.trim() || customer.phone.trim());
+  const [open, setOpen] = useState(false);
+  if (!required && !open && !filled && !error)
+    return (
+      <button
+        type="button"
+        className="cart-customer-add flex min-h-13 w-full items-center gap-3 rounded-card border border-dashed border-line-strong px-3 text-left transition-colors hover:bg-surface-2"
+        aria-label="Add customer"
+        onClick={() => setOpen(true)}
+      >
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-3 text-[12px] font-bold text-fg-2" aria-hidden="true">W</span>
+        <span className="min-w-0 flex-1 text-[14px] text-fg-2">Walk-in customer</span>
+        <span className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-brand-fg">
+          <UserRoundPlus size={17} aria-hidden="true" />
+          Add customer
+        </span>
+      </button>
+    );
+  const loyalty = customer.customerId ? customer.loyalty || {} : null;
+  const perks = loyalty
+    ? [
+        loyalty.walletBalance > 0 && `Wallet ${formatPrice(loyalty.walletBalance)}`,
+        loyalty.availableStampRewards > 0 ? "Free drink ready" : loyalty.stampCount > 0 && `${loyalty.stampCount} stamps`,
+      ].filter(Boolean)
+    : [];
+  return (
+    <div className="cart-customer-box rounded-card border border-line bg-surface-2 p-2.5">
+      <div className="mb-2 flex min-h-8 items-center gap-2 pl-1">
+        {customer.customerId ? (
+          <>
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand text-[11px] font-bold text-on-brand" aria-hidden="true">{initials(customer.name) || "C"}</span>
+            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
+              Saved customer
+              {perks.length > 0 && <span className="font-medium text-brand-fg"> · {perks.join(" · ")}</span>}
+            </span>
+          </>
+        ) : (
+          <span className="min-w-0 flex-1 text-[13px] font-semibold text-fg-2">
+            Customer {required ? <span className="text-danger-ink">· required</span> : "· type a phone number or name"}
+          </span>
+        )}
+        {!required && (
+          <button
+            type="button"
+            className="-my-2 -mr-1 grid size-11 shrink-0 place-items-center rounded-control text-fg-2 hover:bg-surface-3 hover:text-fg"
+            aria-label="Remove customer"
+            onClick={() => {
+              setCustomer({ name: "", phone: "" });
+              setOpen(false);
+            }}
+          >
+            <X size={18} />
+          </button>
+        )}
+      </div>
+      <CustomerPicker compact customer={customer} setCustomer={setCustomer} required={required} error={error} autoFocusField={open && !filled ? "phone" : null} />
+    </div>
+  );
+}
+
 export default function CartPanel({
   cart,
   user,
@@ -113,7 +178,7 @@ export default function CartPanel({
       >
         {customer && customerPrompt !== "NEVER" && (
           <div className={cx("shrink-0 px-4", sheet ? "pt-3" : "pt-1.5", "pb-2.5")}>
-            <CustomerPicker compact customer={customer} setCustomer={setCustomer} required={customerPrompt === "REQUIRED"} error={customerError} />
+            <CartCustomer customer={customer} setCustomer={setCustomer} required={customerPrompt === "REQUIRED"} error={customerError} sheet={sheet} />
           </div>
         )}
         <div className={cx("pos-cart-items min-h-0 flex-1 overflow-y-auto overscroll-contain", "px-4")}>

@@ -134,9 +134,14 @@ try {
   check(await page.getByRole("combobox",{name:"Phone number",exact:true}).evaluate(el=>el===document.activeElement && Boolean(el.closest(".cart-customer"))),"Select customer goes back to the phone field at the top of the cart");
   check(await panel.getByText("Wallet balance",{exact:true}).count()===0,"Walk-ins have no wallet amounts");
   // Customers are chosen at the top of the cart, then Charge opens payment with their rewards.
+  // The cart starts as "Walk-in customer"; open the fields when they are closed.
+  async function openCustomer() {
+    const add=page.locator("#current-sale").getByRole("button",{name:"Add customer",exact:true});
+    if(await add.isVisible()) await add.click();
+  }
   async function select(name) {
     if(await dialog.isVisible()) {await page.getByRole("button",{name:"Back to cart",exact:true}).click();await dialog.waitFor({state:"hidden"});}
-    await page.getByRole("combobox",{name:"Customer name",exact:true}).fill(name);
+    await openCustomer();await page.getByRole("combobox",{name:"Customer name",exact:true}).fill(name);
     await page.getByRole("option").filter({hasText:name}).click();
     await page.getByRole("button",{name:/^Charge/}).click();
     await panel.getByText("Wallet balance",{exact:true}).waitFor();
@@ -147,7 +152,7 @@ try {
     if(firstLoad) {firstLoad=false;await route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({message:"Test loyalty outage"})});}
     else await route.continue();
   });
-  await page.getByRole("combobox",{name:"Customer name",exact:true}).fill("Shakir Test");
+  await openCustomer();await page.getByRole("combobox",{name:"Customer name",exact:true}).fill("Shakir Test");
   await page.getByRole("option").filter({hasText:"Shakir Test"}).click();
   await page.getByRole("button",{name:/^Charge/}).click();
   await panel.getByRole("status",{name:"Loading loyalty information"}).waitFor();

@@ -2,7 +2,7 @@ import { ArrowLeft, LoaderCircle, ShieldCheck } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import Modal from "@/components/modal";
 import { api, formatCurrency } from "@/lib/client";
-import CheckoutPayment, { usePaymentDraft } from "./checkout-payment";
+import CheckoutPayment, { rememberPaymentMethod, usePaymentDraft } from "./checkout-payment";
 import { customerSchema } from "@/lib/validation";
 import { useData } from "@/hooks/useData";
 import LoyaltyPanel from "./loyalty-panel";
@@ -48,7 +48,12 @@ export default function PaymentModal({
   // Customer details live at the top of the cart: go back there and focus the phone field.
   const focusCustomer = () => {
     onClose();
-    setTimeout(() => [...document.querySelectorAll('.cart-customer input[aria-label="Phone number"]')].find((el) => el.offsetParent)?.focus(), 60);
+    setTimeout(() => {
+      const visible = (selector) => [...document.querySelectorAll(selector)].find((el) => el.offsetParent);
+      const add = visible(".cart-customer-add");
+      if (add) add.click();
+      else visible('.cart-customer input[aria-label="Phone number"]')?.focus();
+    }, 60);
   };
   const draft = usePaymentDraft(checkoutTotals?.total || 0, methods, checkoutSettings);
   const customerValid =
@@ -74,6 +79,7 @@ export default function PaymentModal({
           event.preventDefault();
           if (!draft.payload || !customerValid || pending || loyaltyBlocked || submitLock.current || !cart.items.length || !checkoutTotals) return;
           submitLock.current = true;
+          rememberPaymentMethod(draft.payload.paymentMethod);
           try { await onPay({ ...draft.payload, ...(hasLoyaltySelection ? { loyalty } : {}) }); }
           finally { submitLock.current = false; }
         }}

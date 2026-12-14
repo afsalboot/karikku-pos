@@ -1,11 +1,11 @@
 "use client";
-import Select from "@/components/ui/select";
 import { useCallback, useRef, useState } from "react";
 import ProductBrowser from "./product-browser";
 import CartPanel from "./cart-panel";
 import MobileCartSheet from "./mobile-cart-sheet";
 import PaymentModal from "./payment-modal";
 import DuplicateSaleModal from "./duplicate-sale-modal";
+import ConfigureProduct from "./configure-product";
 import { toast } from "sonner";
 import { CartProvider, useCart } from "@/context/CartContext";
 import { useAuth } from "@/components/layout/app-shell";
@@ -13,8 +13,6 @@ import { useOfflineProducts } from "@/hooks/useOfflineProducts";
 import { api, formatCurrency } from "@/lib/client";
 import { calculateTotals, cents, money, productPrice } from "@/lib/calculations";
 import { ConfirmModal } from "@/components/ui/shared";
-import Modal from "@/components/modal";
-import { btn, checkbox, label, modalBody, modalFooter } from "@/components/ui/kit";
 import { ReceiptModal, AutomaticReceiptPrint } from "@/components/sales/receipt";
 import { settingsWithDefaults } from "@/lib/settings-config";
 import { customerSchema } from "@/lib/validation";
@@ -80,9 +78,9 @@ function Pos({ duplicateId }) {
     calculationError = error.message;
   }
   const addItem = cart.addItem;
-  const add = useCallback((product, variant, addons = []) => {
+  const add = useCallback((product, variant, addons = [], quantity = preferences.defaultQuantity) => {
     addItem({
-      quantity: preferences.defaultQuantity,
+      quantity,
       productId: product._id,
       name: product.name,
       imageUrl: product.imageUrl || "",
@@ -102,6 +100,14 @@ function Pos({ duplicateId }) {
     if (product.variantsEnabled || product.addonsEnabled) setConfigure(product);
     else add(product);
   }, [add]);
+  // The − on a menu tile: one fewer of that product, newest line first.
+  const { items: cartItems, decreaseQuantity, removeItem } = cart;
+  const takeOne = useCallback((productId) => {
+    const line = cartItems.findLast((item) => item.productId === productId);
+    if (!line) return;
+    if (line.quantity > 1) decreaseQuantity(line.key);
+    else removeItem(line.key);
+  }, [cartItems, decreaseQuantity, removeItem]);
   async function checkout(paymentData) {
     if (lock.current || !cart.items.length || !paymentData || !totals) return;
     const hasCustomer = preferences.customerPrompt !== "NEVER" && Boolean(customer.name.trim() || customer.phone.trim());
@@ -182,6 +188,7 @@ function Pos({ duplicateId }) {
           setPage={setPage}
           pending={pending}
           select={select}
+          takeOne={takeOne}
           items={cart.items}
         />
         <CartPanel
@@ -222,8 +229,10 @@ function Pos({ duplicateId }) {
       {configure && (
         <ConfigureProduct
           product={configure}
+          defaultQuantity={preferences.defaultQuantity}
+          allowQuantity={preferences.allowCustomQuantity !== false}
           onClose={() => setConfigure(null)}
-          onAdd={(variant, addons) => add(configure, variant, addons)}
+          onAdd={(variant, addons, quantity) => add(configure, variant, addons, quantity)}
         />
       )}
       {duplicateOpen && (
@@ -276,74 +285,5 @@ function Pos({ duplicateId }) {
         />
       )}
     </div>
-  );
-}
-function ConfigureProduct({ product, onClose, onAdd }) {
-  const [variantId, setVariantId] = useState(
-    product.variants.length === 1 ? product.variants[0]._id : "",
-  );
-  const [addonIds, setAddonIds] = useState([]);
-  const variant = product.variants.find((v) => v._id === variantId);
-  const addons = product.addons.filter((a) => addonIds.includes(a._id));
-  return (
-    <Modal title={product.name} onClose={onClose}>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          onAdd(variant, addons);
-        }}
-      >
-        <div className={modalBody}>
-          {product.variantsEnabled && (
-            <label className={label}>
-              Choose a variant
-              <Select
-                required
-                value={variantId}
-                onChange={(e) => setVariantId(e.target.value)}
-              >
-                <option value="" disabled>
-                  Select size or option
-                </option>
-                {product.variants.map((v) => (
-                  <option key={v._id} value={v._id}>
-                    {v.name} — {formatCurrency(productPrice(product, v.price))}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          )}
-          {product.addonsEnabled && (
-            <div className={label}>
-              Optional add-ons
-              {product.addons.map((a) => (
-                <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-line px-3.5 font-normal text-fg transition-colors hover:bg-surface-2 has-checked:border-brand has-checked:bg-brand-soft" key={a._id}>
-                  <input
-                    type="checkbox"
-                    className={checkbox}
-                    checked={addonIds.includes(a._id)}
-                    onChange={(e) =>
-                      setAddonIds(
-                        e.target.checked
-                          ? [...addonIds, a._id]
-                          : addonIds.filter((id) => id !== a._id),
-                      )
-                    }
-                  />
-                  <span className="flex-1">{a.name}</span>
-                  <strong className="text-brand-fg">+{formatCurrency(a.price)}</strong>
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
-        <footer className={modalFooter}>
-          <button type="button" className={btn("secondary")} onClick={onClose}>
-            Cancel
-          </button>
-          <button className={btn("primary")}>Add to cart</button>
-        </footer>
-      </form>
-    </Modal>
   );
 }

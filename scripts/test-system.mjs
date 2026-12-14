@@ -1108,7 +1108,7 @@ try {
     .filter({ hasText: "Browser Juice" });
   await soldOutCard.waitFor();
   check(
-    await soldOutCard.isDisabled(),
+    await soldOutCard.locator(".pos-product-main").isDisabled(),
     "Sold-out products cannot be selected in New Sale",
   );
   await page.getByRole("link", { name: "Products", exact: true }).click();
@@ -1201,9 +1201,7 @@ try {
     .filter({ hasText: "Browser Juice" })
     .click();
   const configure = page.getByRole("dialog", { name: "Browser Juice" });
-  await configure
-    .getByLabel("Choose a variant")
-    .selectOption({ label: "Large — ₹100.00" });
+  await configure.getByRole("radio", { name: "Large, ₹100.00", exact: true }).check();
   await configure.getByRole("checkbox", { name: /Nuts/ }).check();
   await configure
     .getByRole("button", { name: "Add to cart", exact: true })
@@ -1255,6 +1253,11 @@ try {
   await page.getByLabel("Note for Browser Juice").fill("Less sugar");
   await page.locator("#current-sale").getByRole("button", { name: "Add discount", exact: true }).click();
   await page.getByLabel("Discount value").fill("20");
+  await page.locator("#current-sale").getByRole("button", { name: "Add customer", exact: true }).click();
+  check(
+    await page.getByLabel("Phone number", { exact: true }).evaluate((el) => el === document.activeElement),
+    "Add customer opens the fields with the phone number ready to type",
+  );
   await page.getByLabel("Customer name", { exact: true }).fill("Up");
   const existingOption = page.getByRole("option", {
     name: /Updated Customer.*9876543210/,
@@ -1288,10 +1291,8 @@ try {
     .click();
   await page.getByRole("dialog",{name:"Payment", exact: true }).waitFor();
   check(
-    await page
-      .getByRole("button", { name: "Complete sale · ₹220.00", exact: true })
-      .isDisabled(),
-    "Checkout requires selecting a payment method",
+    (await page.locator('.checkout-methods [aria-pressed="true"]').count()) === 1,
+    "Payment opens with a method already chosen",
   );
   await page.getByRole("button", { name: "Back to cart", exact: true }).click();
   check(
@@ -1365,17 +1366,16 @@ try {
       .inputValue()) === "220.00",
     "Exact cash helper restores the bill amount",
   );
+  await checkoutDialog.getByLabel("Cash received", { exact: true }).fill("500");
   await checkoutDialog
     .getByRole("button", { name: "Back to cart", exact: true })
     .click();
   await page
     .getByRole("button", { name: /^Charge/ })
     .click();
+  const reopenedCash = checkoutDialog.getByLabel("Cash received", { exact: true });
   check(
-    (await completeSale.isDisabled()) &&
-      (await checkoutDialog
-        .getByLabel("Cash received", { exact: true })
-        .count()) === 0,
+    (await reopenedCash.count()) === 0 || (await reopenedCash.inputValue()) !== "500",
     "Closing and reopening resets temporary payment state",
   );
   await checkoutDialog

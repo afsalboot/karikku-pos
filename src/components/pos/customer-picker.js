@@ -18,7 +18,7 @@ function Highlight({ text = "", query }) {
   if (start < 0 || end < 0) return text;
   return <>{text.slice(0, start)}<mark className="rounded-[3px] bg-warning-soft text-inherit">{text.slice(start, end)}</mark>{text.slice(end)}</>;
 }
-export default function CustomerPicker({ customer, setCustomer, required = false, compact = false, error = "" }) {
+export default function CustomerPicker({ customer, setCustomer, required = false, compact = false, error = "", autoFocusField = null }) {
   const [active, setActive] = useState(null);
   const [highlight, setHighlight] = useState(0);
   const listId = useId();
@@ -75,14 +75,14 @@ export default function CustomerPicker({ customer, setCustomer, required = false
       </div>}
       <div className={compact ? "grid grid-cols-2 gap-2" : "grid gap-2.5"}>
         {(compact ? [
-          ["name", "Customer name", required ? "Required" : "Walk-in", 100, User, "Name"],
-          ["phone", "Phone number", required ? "Required" : "Optional", 30, Phone, "Phone"],
+          ["phone", "Phone number", "Phone number", 30, Phone, "Phone"],
+          ["name", "Customer name", "Name", 100, User, "Name"],
         ] : [
           ["phone", "Phone number", "98470 12345", 30, Phone],
           ["name", "Customer name", "Customer name", 100, User],
         ]).map(([field, label, placeholder, maxLength, Icon, short]) => (
-          <label className={compact ? "flex min-w-0 flex-col gap-1 text-[12px] font-semibold text-fg-2" : cx(fieldLabel, "text-[12px] text-fg-2")} key={field}>
-            {compact ? short : label}
+          <label className={compact ? "flex min-w-0 flex-col" : cx(fieldLabel, "text-[12px] text-fg-2")} key={field}>
+            {compact ? <span className="sr-only">{short}</span> : label}
             <span className="relative">
             <Icon size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-2" aria-hidden="true" />
             <input
@@ -120,6 +120,7 @@ export default function CustomerPicker({ customer, setCustomer, required = false
                 setHighlight(0);
               }}
               onKeyDown={keydown}
+              autoFocus={autoFocusField === field}
             />
             </span>
           </label>

@@ -97,6 +97,16 @@ export default function LoyaltyPanel({ customer, member, configResult, selection
   const availableCount = Number(stampAvailable) + Number(birthdayAvailable);
   const hasUpcoming = config?.visit.enabled || (config?.stamp.enabled && !stampAvailable) || (config?.birthday.enabled && !birthdayAvailable);
 
+  // Walk-in: one compact row instead of an empty panel.
+  if (!customer.customerId)
+    return <aside className="loyalty-panel flex min-w-0 flex-wrap items-center gap-3 rounded-card border border-line bg-surface p-3.5" aria-labelledby="checkout-loyalty-title">
+      <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-warning-soft text-warning" aria-hidden="true"><Gift size={19} /></span>
+      <div className="min-w-0 flex-1 basis-40">
+        <h2 id="checkout-loyalty-title" className="m-0 text-[14px] font-bold">Loyalty</h2>
+        <p className="text-[12.5px] text-fg-2">Add a saved customer to use their wallet and rewards.</p>
+      </div>
+      {onSelectCustomer && <button type="button" className={btn("secondary", "sm")} onClick={onSelectCustomer}>Select customer</button>}
+    </aside>;
   return <aside className="loyalty-panel min-w-0 overflow-hidden rounded-card border border-line bg-surface" aria-labelledby="checkout-loyalty-title">
     <header className="px-3.5 py-3">
       <h2 id="checkout-loyalty-title" className="m-0"><button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 text-[15px] font-bold text-fg" aria-label={expanded ? "Collapse Loyalty" : "Expand Loyalty"} aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded(value => !value)}><span>Loyalty</span>{expanded ? <ChevronUp size={19} /> : <ChevronDown size={19} />}</button></h2>
