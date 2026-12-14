@@ -212,7 +212,7 @@ export default function LaunchSplash() {
               back to the right and slashes them across the top). */}
           <path
             className="ls-trail"
-            d="M150 128 Q240 110 340 96 L340 128 Q240 140 150 154 Z"
+            d="M150 130 Q258 116 330 52 L350 74 Q268 136 150 154 Z"
             fill="url(#ls-trail)"
             filter="url(#ls-blur)"
           />

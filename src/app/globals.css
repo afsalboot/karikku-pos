@@ -555,7 +555,7 @@ html[data-splash] .launch-splash::before {
 }
 .ls-scene * { transform-box: fill-box; }
 .ls-stage, .ls-hand-wrap, .ls-arm, .ls-trail { transform-box: view-box; }
-.ls-arm { transform-origin: 430px 210px; transform: translate(160px, -26px) rotate(-6deg); }
+.ls-arm { transform-origin: 430px 210px; transform: translate(150px, -10px) rotate(14deg); }
 .ls-coconut { transform-origin: 50% 100%; }
 .ls-cap { transform-origin: 50% 80%; }
 .ls-opening, .ls-chip, .ls-drop, .ls-flash, .ls-trail, .ls-glint { opacity: 0; }
@@ -600,20 +600,21 @@ html[data-splash="play"] .ls-tagline { animation: ls-rise 0.7s cubic-bezier(0.2,
   from { transform: rotate(-1.6deg); }
   to { transform: rotate(1.6deg); }
 }
-/* 1.5s from 0.3s: hits at 23.3%, 50% and 76.7%. A side slash: drawn back to
-   the right, then a fast cut across the top with a slight downward angle. */
+/* 1.5s from 0.3s: hits at 23.3%, 50% and 76.7%. A side swing: the blade is
+   wound up behind, raised to the right, then swung round about the elbow so
+   it sweeps level through the cut, following through along it. */
 @keyframes ls-chop {
-  0% { transform: translate(160px, -26px) rotate(-6deg); animation-timing-function: ease-in-out; }
-  16.5% { transform: translate(178px, -32px) rotate(-8deg); animation-timing-function: cubic-bezier(0.6, 0, 1, 0.7); }
+  0% { transform: translate(150px, -10px) rotate(14deg); animation-timing-function: ease-in-out; }
+  15% { transform: translate(165px, -16px) rotate(18deg); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6); }
   23.3% { transform: none; animation-timing-function: ease-out; }
-  28% { transform: translate(-26px, 6px) rotate(1.5deg); animation-timing-function: ease-in-out; }
-  43.2% { transform: translate(178px, -32px) rotate(-8deg); animation-timing-function: cubic-bezier(0.6, 0, 1, 0.7); }
+  29% { transform: translate(-36px, -2px) rotate(-3deg); animation-timing-function: ease-in-out; }
+  41.7% { transform: translate(165px, -16px) rotate(18deg); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6); }
   50% { transform: none; animation-timing-function: ease-out; }
-  54.7% { transform: translate(-26px, 6px) rotate(1.5deg); animation-timing-function: ease-in-out; }
-  69.9% { transform: translate(178px, -32px) rotate(-8deg); animation-timing-function: cubic-bezier(0.6, 0, 1, 0.7); }
+  55.7% { transform: translate(-36px, -2px) rotate(-3deg); animation-timing-function: ease-in-out; }
+  68.4% { transform: translate(165px, -16px) rotate(18deg); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6); }
   76.7% { transform: none; animation-timing-function: ease-out; }
-  84% { transform: translate(-34px, 8px) rotate(2deg); animation-timing-function: ease-in-out; }
-  100% { transform: translate(-20px, 4px) rotate(1deg); }
+  84% { transform: translate(-44px, -3px) rotate(-4deg); animation-timing-function: ease-in-out; }
+  100% { transform: translate(-28px, -2px) rotate(-2deg); }
 }
 @keyframes ls-withdraw { to { transform: translate(480px, 70px); } }
 @keyframes ls-trail {
