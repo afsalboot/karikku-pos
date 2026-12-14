@@ -405,6 +405,28 @@
   ::selection {
     background: color-mix(in srgb, var(--k-brand) 26%, transparent);
   }
+  /* Touch: a tap or long press on a picture or a control must not flash the
+     WebView tap box or start a native selection. Its green tint looked like
+     a selected row while the checkbox stayed empty. Typed text stays
+     selectable. */
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  img,
+  button,
+  label,
+  a,
+  [role="button"],
+  [role="switch"],
+  [role="tab"],
+  [role="menuitem"] {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  img {
+    -webkit-user-drag: none;
+  }
   :focus-visible {
     outline: 2px solid var(--k-brand);
     outline-offset: 2px;
