@@ -487,11 +487,11 @@
   }
 }
 
-/* Launch splash (src/components/native/launch-splash.jsx): a vendor chops a
-   karikku. "hold" is the plain green of the native launch screen; "play"
-   runs the scene (~2.9s), then fades to the app. If the app never starts it,
-   the green fades out after 8s on its own. Timings: chops land at 0.5s,
-   0.9s and 1.3s; the cap flies on the last one. */
+/* Launch splash (src/components/native/launch-splash.jsx): a close-up of a
+   vendor's hand topping a karikku with a vettukathi. "hold" is the plain green
+   of the native launch screen; "play" runs the scene (~3.3s), then fades to
+   the app. If the app never starts it, the green fades out after 8s on its
+   own. Chops land at 0.65s, 1.05s and 1.45s; the top comes off on the last. */
 .launch-splash { display: none; }
 html[data-splash] .launch-splash {
   position: fixed;
@@ -500,87 +500,166 @@ html[data-splash] .launch-splash {
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 2vmin;
   overflow: hidden;
   background: #0f2219;
   animation: splash-out 0.35s ease 8s forwards;
 }
+html[data-splash] .launch-splash::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(42vmax 36vmax at 50% 46%, rgb(201 160 82 / 0.16), transparent 70%),
+    radial-gradient(70vmax 60vmax at 50% 50%, transparent 40%, rgb(3 10 6 / 0.55));
+  opacity: 0;
+}
+.ls-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.ls-frond {
+  fill: none;
+  stroke: #153323;
+  stroke-width: 3;
+  opacity: 0.75;
+  stroke-linecap: round;
+  transform-box: fill-box;
+}
+.ls-frond-0, .ls-frond-1 { transform-origin: 0 0; }
+.ls-frond-2, .ls-frond-3 { transform-origin: 100% 0; }
+.ls-frond-1, .ls-frond-3 { stroke: #12301f; }
 .ls-scene {
-  width: min(94vmin, 560px);
+  position: relative;
+  /* Fit the height too, leaving room for the title (viewBox is 300 x 380). */
+  width: min(86vmin, 540px, calc((100dvh - 170px) * 0.79));
   height: auto;
   overflow: visible;
   opacity: 0;
 }
+.ls-title { position: relative; margin-top: -1vmin; text-align: center; }
+.ls-name, .ls-tagline { margin: 0; opacity: 0; }
 .ls-name {
-  margin: 0;
-  color: #f4f1e6;
-  font: 700 clamp(26px, 5.5vmin, 40px) / 1 var(--font-outfit), system-ui, sans-serif;
-  letter-spacing: 0.02em;
-  opacity: 0;
+  color: #f6f1e1;
+  font: 600 clamp(30px, 6.4vmin, 48px) / 1.05 var(--font-outfit), system-ui, sans-serif;
+  letter-spacing: 0.06em;
+}
+.ls-tagline {
+  margin-top: 1.2vmin;
+  color: #a9cf88;
+  font: 500 clamp(10px, 1.9vmin, 13px) / 1.2 var(--font-inter), system-ui, sans-serif;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
 }
 .ls-scene * { transform-box: fill-box; }
-.ls-arm { transform-box: view-box; transform-origin: 296px 214px; transform: rotate(55deg); }
+.ls-stage, .ls-hand-wrap, .ls-arm, .ls-trail { transform-box: view-box; }
+.ls-arm { transform-origin: 430px 210px; transform: rotate(28deg); }
 .ls-coconut { transform-origin: 50% 100%; }
-.ls-cap { transform-origin: 50% 100%; }
-.ls-opening, .ls-chip, .ls-drop { opacity: 0; }
-.ls-straw { opacity: 0; transform: translateY(-110px) rotate(10deg); transform-origin: 50% 100%; }
+.ls-cap { transform-origin: 50% 80%; }
+.ls-opening, .ls-chip, .ls-drop, .ls-flash, .ls-trail, .ls-glint { opacity: 0; }
+.ls-flash { transform-origin: 50% 50%; }
+.ls-straw { opacity: 0; transform-origin: 50% 100%; transform: translateY(-120px) rotate(8deg); }
 
-html[data-splash="play"] .launch-splash { animation: splash-out 0.4s ease 2.5s forwards; }
-html[data-splash="play"] .ls-scene { animation: ls-enter 0.35s ease-out forwards; }
-html[data-splash="play"] .ls-name { animation: ls-name 0.5s ease-out 1.5s forwards; }
-html[data-splash="play"] .ls-arm { animation: ls-chop 1.5s ease-in-out 0.35s forwards; }
-html[data-splash="play"] .ls-coconut { animation: ls-jolt 1.5s ease-out 0.35s; }
-html[data-splash="play"] .ls-chip { animation: ls-chip 0.55s cubic-bezier(0.2, 0.7, 0.4, 1); }
-html[data-splash="play"] .ls-hit-0 { animation-delay: 0.5s; }
-html[data-splash="play"] .ls-hit-1 { animation-delay: 0.9s; }
-html[data-splash="play"] .ls-hit-2 { animation-delay: 1.3s; }
-html[data-splash="play"] .ls-cap { animation: ls-cap 0.6s cubic-bezier(0.25, 0.6, 0.4, 1) 1.3s forwards; }
-html[data-splash="play"] .ls-opening { animation: ls-show 0.1s linear 1.3s forwards; }
-html[data-splash="play"] .ls-straw { animation: ls-straw 0.4s cubic-bezier(0.5, 0, 0.6, 1.3) 1.65s forwards; }
-html[data-splash="play"] .ls-drop { animation: ls-drop 0.6s cubic-bezier(0.2, 0.7, 0.4, 1) 1.95s; }
+html[data-splash="play"] .launch-splash { animation: splash-out 0.45s ease 2.9s forwards; }
+html[data-splash="play"] .launch-splash::before,
+html[data-splash="play"] .ls-backdrop { animation: ls-fade-in 0.8s ease-out forwards; }
+html[data-splash="play"] .ls-frond { animation: ls-sway 3.2s ease-in-out infinite alternate; }
+html[data-splash="play"] .ls-frond-1, html[data-splash="play"] .ls-frond-3 { animation-duration: 2.6s; animation-delay: -1s; }
+html[data-splash="play"] .ls-scene { animation: ls-enter 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) forwards; }
+html[data-splash="play"] .ls-stage { animation: ls-shake 1.5s linear 0.3s; }
+html[data-splash="play"] .ls-arm { animation: ls-chop 1.5s 0.3s forwards; }
+html[data-splash="play"] .ls-hand-wrap { animation: ls-withdraw 0.45s cubic-bezier(0.5, 0, 0.8, 0.4) 1.75s forwards; }
+html[data-splash="play"] .ls-glint { animation: ls-glint 1.5s linear 0.3s; }
+html[data-splash="play"] .ls-trail { animation: ls-trail 1.5s linear 0.3s; }
+html[data-splash="play"] .ls-coconut { animation: ls-jolt 1.5s ease-out 0.3s; }
+html[data-splash="play"] .ls-chip { animation: ls-chip 0.75s cubic-bezier(0.2, 0.6, 0.5, 1); }
+html[data-splash="play"] .ls-flash { animation: ls-flash 0.22s ease-out; }
+html[data-splash="play"] .ls-hit-0 { animation-delay: 0.65s; }
+html[data-splash="play"] .ls-hit-1 { animation-delay: 1.05s; }
+html[data-splash="play"] .ls-hit-2 { animation-delay: 1.45s; }
+html[data-splash="play"] .ls-cap { animation: ls-cap 0.9s cubic-bezier(0.3, 0, 0.7, 1) 1.45s forwards; }
+html[data-splash="play"] .ls-opening { animation: ls-fade-in 0.08s linear 1.45s forwards; }
+html[data-splash="play"] .ls-shimmer { animation: ls-shimmer 0.9s ease-in-out 1.6s infinite alternate; }
+html[data-splash="play"] .ls-drop { animation: ls-drop 0.8s cubic-bezier(0.3, 0.5, 0.6, 1) calc(1.5s + var(--d)) both; opacity: 0; }
+html[data-splash="play"] .ls-straw { animation: ls-straw 0.45s cubic-bezier(0.45, 0, 0.55, 1.35) 2.05s forwards; }
+html[data-splash="play"] .ls-name { animation: ls-rise 0.6s cubic-bezier(0.2, 0.7, 0.3, 1) 2s forwards; }
+html[data-splash="play"] .ls-tagline { animation: ls-rise 0.6s cubic-bezier(0.2, 0.7, 0.3, 1) 2.15s forwards; }
 
+@keyframes ls-fade-in { to { opacity: 1; } }
 @keyframes ls-enter {
-  from { opacity: 0; transform: translateY(14px) scale(0.96); }
+  from { opacity: 0; transform: scale(0.96) translateY(10px); }
   to { opacity: 1; transform: none; }
 }
-@keyframes ls-name {
-  from { opacity: 0; transform: translateY(8px); }
+@keyframes ls-rise {
+  from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
-/* 1.5s from 0.35s: hits at 10%, 36.7% and 63.3% (0.5s, 0.9s, 1.3s). */
+@keyframes ls-sway {
+  from { transform: rotate(-1.6deg); }
+  to { transform: rotate(1.6deg); }
+}
+/* 1.5s from 0.3s: hits at 23.3%, 50% and 76.7%. Slow wind-up, fast strike. */
 @keyframes ls-chop {
-  0% { transform: rotate(55deg); }
-  7% { transform: rotate(62deg); }
-  10% { transform: rotate(-2deg); }
-  18% { transform: rotate(50deg); }
-  33% { transform: rotate(62deg); }
-  36.7% { transform: rotate(-2deg); }
-  45% { transform: rotate(50deg); }
-  60% { transform: rotate(62deg); }
-  63.3% { transform: rotate(-2deg); }
-  74% { transform: rotate(46deg); }
-  100% { transform: rotate(40deg); }
+  0% { transform: rotate(28deg); animation-timing-function: ease-in-out; }
+  17% { transform: rotate(34deg); animation-timing-function: cubic-bezier(0.7, 0, 1, 0.6); }
+  23.3% { transform: rotate(0deg); animation-timing-function: ease-out; }
+  27% { transform: rotate(2.5deg); animation-timing-function: ease-in-out; }
+  43.5% { transform: rotate(34deg); animation-timing-function: cubic-bezier(0.7, 0, 1, 0.6); }
+  50% { transform: rotate(0deg); animation-timing-function: ease-out; }
+  53.5% { transform: rotate(2.5deg); animation-timing-function: ease-in-out; }
+  70% { transform: rotate(34deg); animation-timing-function: cubic-bezier(0.7, 0, 1, 0.6); }
+  76.7% { transform: rotate(0deg); animation-timing-function: ease-out; }
+  84% { transform: rotate(4deg); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(14deg); }
+}
+@keyframes ls-withdraw { to { transform: translate(480px, 70px); } }
+@keyframes ls-trail {
+  0%, 18%, 27%, 44.5%, 53.5%, 71%, 80%, 100% { opacity: 0; }
+  22%, 48.7%, 75.4% { opacity: 1; }
+}
+@keyframes ls-glint {
+  0%, 24%, 35%, 51%, 62%, 78%, 100% { opacity: 0; transform: translateX(30px); }
+  29%, 56%, 83% { opacity: 0.9; }
+  33%, 60%, 88% { opacity: 0; transform: translateX(-40px); }
+}
+@keyframes ls-shake {
+  0%, 23.2%, 27%, 49.9%, 53.7%, 76.6%, 81%, 100% { transform: none; }
+  24%, 50.8%, 77.5% { transform: translate(-2px, 2.5px); }
+  25.3%, 52%, 79% { transform: translate(1.5px, -1px); }
 }
 @keyframes ls-jolt {
-  0%, 9.9%, 15%, 36.6%, 42%, 63.2%, 69%, 100% { transform: none; }
-  11%, 37.7%, 64.3% { transform: translateY(2px) rotate(-2.5deg); }
+  0%, 23.2%, 30%, 49.9%, 56.5%, 76.6%, 84%, 100% { transform: none; }
+  24.5%, 51.2%, 78% { transform: scale(1.015, 0.975) rotate(-1.2deg); }
+}
+@keyframes ls-flash {
+  0% { opacity: 0; transform: scale(0.4); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.4); }
 }
 @keyframes ls-chip {
-  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
-  100% { opacity: 0; transform: translate(var(--x), var(--y)) rotate(var(--r)); }
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); animation-timing-function: cubic-bezier(0.2, 0.7, 0.5, 1); }
+  45% { opacity: 1; transform: translate(calc(var(--x) * 0.6), var(--y)) rotate(calc(var(--r) * 0.6)); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 120px)) rotate(var(--r)); }
 }
 @keyframes ls-cap {
   0% { transform: none; }
-  100% { opacity: 0; transform: translate(-70px, -80px) rotate(-210deg); }
+  22% { transform: translate(-26px, -16px) rotate(-18deg); }
+  100% { opacity: 0; transform: translate(-150px, 190px) rotate(-150deg); }
 }
-@keyframes ls-show { to { opacity: 1; } }
-@keyframes ls-straw {
-  0% { opacity: 0; transform: translateY(-110px) rotate(10deg); }
-  30% { opacity: 1; }
-  100% { opacity: 1; transform: translateY(0) rotate(10deg); }
+@keyframes ls-shimmer {
+  from { opacity: 0.25; transform: translateX(-3px); }
+  to { opacity: 0.9; transform: translateX(4px); }
 }
 @keyframes ls-drop {
-  0% { opacity: 1; transform: translate(0, 0); }
-  100% { opacity: 0; transform: translate(var(--x), var(--y)); }
+  0% { opacity: 1; transform: translate(0, 0) scale(0.6); animation-timing-function: cubic-bezier(0.2, 0.7, 0.5, 1); }
+  45% { opacity: 1; transform: translate(calc(var(--x) * 0.6), var(--y)) scale(1); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 110px)) scale(0.9); }
+}
+@keyframes ls-straw {
+  0% { opacity: 0; transform: translateY(-120px) rotate(8deg); }
+  25% { opacity: 1; }
+  100% { opacity: 1; transform: translateY(0) rotate(8deg); }
 }
 @keyframes splash-out { to { opacity: 0; visibility: hidden; pointer-events: none; } }

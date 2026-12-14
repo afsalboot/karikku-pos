@@ -123,7 +123,7 @@ export default function NativeBridge() {
             };
             if (reduce) return void setTimeout(end, 250);
             setTimeout(() => (root.dataset.splash = "play"), 250);
-            setTimeout(end, 250 + 2950);
+            setTimeout(end, 250 + 3400);
           });
       } else SplashScreen.hide().catch(() => {});
 
