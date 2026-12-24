@@ -156,9 +156,9 @@ try {
   await saveButton.click();await page.waitForFunction(()=>[...document.querySelectorAll("button")].find(b=>b.textContent==="Save changes")?.disabled);
   await mkdir("test-results",{recursive:true});
   await page.screenshot({path:"test-results/settings-loyalty-desktop.png",fullPage:true});
-  for(const program of ["Digital Stamp Card","Visit Streak","Birthday Reward"]){const card=page.locator(".sm-program").filter({has:page.getByRole("heading",{name:program,exact:true})});await card.getByRole("button",{name:"Configure"}).click();check(await card.locator(".sm-program-fields").isVisible(),program+" configuration expands");}
+  for(const program of ["Digital Stamp Card","Visit Streak","Birthday Reward","Member Tiers"]){const card=page.locator(".sm-program").filter({has:page.getByRole("heading",{name:program,exact:true})});await card.getByRole("button",{name:"Configure"}).click();check(await card.locator(".sm-program-fields").isVisible(),program+" configuration expands");}
   await page.getByRole("switch",{name:"Loyalty program",exact:true}).click();
-  check(await page.locator(".sm-program").count()===4,"Disabled master retains all program cards");
+  check(await page.locator(".sm-program").count()===5,"Disabled master retains all program cards");
   await page.getByRole("button",{name:"Discard changes",exact:true}).click();await page.getByRole("alertdialog").getByRole("button",{name:"Discard",exact:true}).click();
   await page.getByRole("navigation",{name:"Settings sections"}).getByRole("button",{name:"Payments",exact:true}).click();
   await page.getByRole("switch",{name:"Accept Cash",exact:true}).click();await page.getByRole("switch",{name:"Accept UPI",exact:true}).click();await page.getByRole("switch",{name:"Accept Card",exact:true}).click();

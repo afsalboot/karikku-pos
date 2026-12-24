@@ -5,6 +5,8 @@ import { id, customerSchema } from "../lib/validation.js";
 import { body } from "../lib/http.js";
 import { getSettings } from "./settings.js";
 import { loyaltyConfig, rewardsFor } from "./loyalty.js";
+import { expiringRewards, tierSpend } from "./loyalty-upkeep.js";
+import { tierProgress } from "../lib/loyalty-rules.js";
 import { normalizePhone } from "../lib/customer.js";
 import { ok, pagination } from "../lib/http.js";
 import { businessDate, dateBounds } from "../lib/dates.js";
@@ -47,7 +49,7 @@ export async function customers(request, recordId) {
     id.parse(recordId);
     const [customer] = await sql`select * from pos.customers where _id = ${recordId}`;
     if (!customer) fail(404, "Customer not found");
-    const [items, [{ total }], [summary]] = await Promise.all([
+    const [items, [{ total }], [summary], expiring, yearSpend] = await Promise.all([
       sql`
         select _id, invoice_number, created_at, total, payment_method, status, customer,
           (select coalesce(jsonb_agg(jsonb_build_object('quantity', i->'quantity')), '[]'::jsonb)
@@ -58,10 +60,12 @@ export async function customers(request, recordId) {
       sql`
         select coalesce(sum(total), 0) as total_spent, count(*) as orders, max(created_at) as last_purchase
         from pos.sales where customer_id = ${customer._id} and status = 'COMPLETED'`,
+      expiringRewards(sql, customer, config),
+      tierSpend(sql, customer._id),
     ]);
     return ok({
       customer,
-      program: programFor(customer, settings),
+      program: { ...programFor(customer, settings), expiring, tier: config.enabled && config.tiers.enabled ? tierProgress(yearSpend, config.tiers) : null },
       items,
       total,
       page,

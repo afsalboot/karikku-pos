@@ -7,8 +7,9 @@ const at = (value) => (value ? new Date(value).getTime() : 0);
 // `bill`:
 //   walletUsed, walletEarned  money the bill took from / added to the wallet
 //                             (the visit reward is in `visit.reward`)
+//   walletExpired what the bill added has since expired, so there is nothing to take
 //   stampEarned, stampRewardUsed, stampRequired
-//   stampSpent    the card this stamp was on has since been used for a reward
+//   stampSpent    the card this stamp was on has since been used or has expired
 //   birthdayYear  year whose birthday reward the bill used, or null
 //   visit         { at, periodStart, required, reward, before } or null
 export function undoLoyalty(current, bill) {
@@ -59,7 +60,7 @@ export function undoLoyalty(current, bill) {
 
   // Wallet: give back first, then take back, never below zero.
   undone.walletReturned = round(bill.walletUsed);
-  const owed = round((bill.walletEarned || 0) + (visit?.reward || 0));
+  const owed = bill.walletExpired ? 0 : round((bill.walletEarned || 0) + (visit?.reward || 0));
   const balance = round((loyalty.walletBalance || 0) + undone.walletReturned);
   undone.walletTaken = Math.min(balance, owed);
   undone.walletShort = round(owed - undone.walletTaken);

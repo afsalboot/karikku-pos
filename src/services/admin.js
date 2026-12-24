@@ -11,6 +11,8 @@ import {
 } from "../lib/validation.js";
 import { PERMISSION_KEYS, normalizePermissions } from "../lib/permissions.js";
 import { getSettings, clientSettings, transaction, saveSettingsData, defaults } from "./settings.js";
+import { loyaltyConfig } from "./loyalty.js";
+import { updateTiers } from "./loyalty-upkeep.js";
 export async function settings(request) {
   const user = await requireUser();
   const query = new URL(request.url).searchParams;
@@ -39,7 +41,11 @@ export async function settings(request) {
         400,
         "Starting number must be greater than the last issued invoice number",
       );
-    return saveSettingsData(tx, input);
+    // A page opened before tiers existed sends none: keep the saved ones.
+    if (input.loyalty && !input.loyalty.tiers) input.loyalty.tiers = loyaltyConfig(current).tiers;
+    const next = await saveSettingsData(tx, input);
+    if (input.loyalty) await updateTiers(tx, loyaltyConfig(next));
+    return next;
   });
   return ok(clientSettings(saved, user), "Settings saved");
 }

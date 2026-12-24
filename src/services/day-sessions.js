@@ -9,6 +9,8 @@ import { cents, money } from "../lib/calculations.js";
 import { transaction } from "./settings.js";
 import { paymentTotals, salePaymentRows } from "../lib/sale-payments-sql.js";
 import { historyFilter, denominationTotal, movementCategories, differenceReasons, reconciliationState } from "../lib/day-closing.js";
+import { loyaltyConfig } from "./loyalty.js";
+import { dailyLoyaltyUpkeep } from "./loyalty-upkeep.js";
 function reviewToken(day) {
   return createHash("sha256").update(JSON.stringify([String(day._id), day.openingCash, day.cashSales, day.cashExpenses, day.cashRefunds, day.cashIn, day.cashOut, day.expectedCash, day.totalSales, [...day.paymentBreakdown].sort((a, b) => a._id.localeCompare(b._id)).map(p => [p._id, p.total, p.orders])])).digest("hex");
 }
@@ -121,7 +123,7 @@ export async function daySessions(request) {
     });
   }
   const input = sessionSchema.parse(await body(request));
-  const result = await transaction(async (tx) => {
+  const result = await transaction(async (tx, settings) => {
     const [current] = await tx`select * from pos.day_sessions where status = 'OPEN' for update`;
     if (input.action === "open") {
       if (current) fail(409, "A business day is already open");
@@ -144,6 +146,7 @@ export async function daySessions(request) {
         openedBy: { userId: String(user._id), name: user.name },
         openedAt: new Date(),
       })} returning *`;
+      await dailyLoyaltyUpkeep(tx, loyaltyConfig(settings), user);
       return created;
     }
     if (!current || String(current._id) !== input.sessionId)

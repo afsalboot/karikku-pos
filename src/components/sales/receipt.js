@@ -5,8 +5,9 @@ import { receiptDefaults, kitchenDefaults } from "@/lib/settings-config";
 import { tokenOf } from "@/lib/offline-sale";
 import { useAuth } from "@/components/layout/app-shell";
 import { useReactToPrint } from "react-to-print";
-import { CalendarCheck, Check, CloudOff, CookingPot, Gift, Printer, Stamp, WalletCards } from "lucide-react";
+import { Award, CalendarCheck, Check, CloudOff, CookingPot, Gift, Printer, Stamp, WalletCards } from "lucide-react";
 import { formatCurrency } from "@/lib/client";
+import { shortDate } from "@/lib/dates";
 import Modal from "@/components/modal";
 import { salePayments, paymentLabel } from "@/lib/payments";
 import { useData } from "@/hooks/useData";
@@ -125,10 +126,13 @@ export function Receipt({ sale, contentRef, loyaltyEnabled = false }) {
           {summary.cashbackEarned > 0 && <div className={cx(line, "font-bold")}><span>Cashback earned</span><span>+{formatCurrency(summary.cashbackEarned)}</span></div>}
           {summary.walletRedeemed > 0 && <div className={line}><span>Wallet used</span><span>−{formatCurrency(summary.walletRedeemed)}</span></div>}
           {Number.isFinite(summary.walletBalance) && <div className={line}><span>Wallet balance</span><span>{formatCurrency(summary.walletBalance)}</span></div>}
+          {summary.walletExpiring && <p className="receipt-expiry font-bold">{formatCurrency(summary.walletExpiring.amount)} expires soon: use it by {shortDate(summary.walletExpiring.by)}</p>}
           {(Number.isFinite(summary.stampCount) && summary.stampRequired ? true : summary.stampEarned > 0) && (Number.isFinite(summary.stampCount) && summary.stampRequired
             ? <div className={cx(line, "items-center")}><span>Stamps {summary.stampCount}/{summary.stampRequired}</span><span className="inline-flex flex-wrap justify-end gap-[3px]">{Array.from({ length: summary.stampRequired }, (_, i) => <span key={i} className={cx("inline-block size-[1.05em] rounded-full border-[1.5px] border-solid border-black", i < summary.stampCount && cx("bg-black", ink))} />)}</span></div>
             : <div className={line}><span>Stamps earned</span><span>{summary.stampEarned}</span></div>)}
           {unlocked.includes("STAMP") && <p className={cx("rounded-[4px] px-1 py-[3px] text-center font-extrabold", invert)}>FREE DRINK ON NEXT VISIT</p>}
+          {summary.stampRewardBy && <p className="receipt-reward-by">Free drink: use by {shortDate(summary.stampRewardBy)}</p>}
+          {summary.tierReached && <p className="receipt-tier font-bold">You are now a {summary.tierReached} member</p>}
           {unlocked.filter((r) => r !== "STAMP").map((r) => <div className={line} key={r}><span>Reward unlocked</span><span>{rewardNames[r] || r}</span></div>)}
           {Number.isFinite(summary.visitCount) && summary.visitRequired && <div className={line}><span>Visit streak</span><span>{summary.visitCount} of {summary.visitRequired}{summary.visitDeadline && summary.visitCount < summary.visitRequired && ` · by ${new Date(summary.visitDeadline).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" })}`}</span></div>}
           {!summary.cashbackEarned && !summary.walletRedeemed && !summary.stampEarned && !unlocked.length && !Number.isFinite(summary.walletBalance) && <p>No rewards on this bill</p>}
@@ -290,6 +294,8 @@ function SaleComplete({ sale, loyaltyEnabled }) {
     earned.stampEarned > 0 && { icon: Stamp, tone: "bg-warning-soft text-warning", title: `${earned.stampEarned} ${earned.stampEarned === 1 ? "stamp" : "stamps"} earned`, note: earned.stampRequired ? `${earned.stampCount} of ${earned.stampRequired} on the stamp card` : "On the stamp card" },
     earned.rewardsUnlocked?.length > 0 && { icon: Gift, tone: "bg-warning-soft text-warning", title: earned.rewardsUnlocked.includes("STAMP") ? "Free drink unlocked" : "Reward unlocked", note: earned.rewardsUnlocked.includes("STAMP") ? "Stamp card complete · on the next visit" : earned.rewardsUnlocked.join(", ") },
     earned.visitRequired > 0 && earned.visitCount > 0 && { icon: CalendarCheck, tone: "bg-info-soft text-info", title: `Visit streak ${earned.visitCount} of ${earned.visitRequired}`, note: earned.visitCount < earned.visitRequired ? `${earned.visitRequired - earned.visitCount} more ${earned.visitRequired - earned.visitCount === 1 ? "visit" : "visits"} to the reward` : "Streak complete" },
+    earned.tierReached && { icon: Award, tone: "bg-warning-soft text-warning", title: `Now a ${earned.tierReached} member`, note: "From their spending in the last 12 months" },
+    earned.walletExpiring && { icon: WalletCards, tone: "bg-warning-soft text-warning", title: `${formatCurrency(earned.walletExpiring.amount)} expires soon`, note: `Tell them to use it by ${shortDate(earned.walletExpiring.by)}` },
     earned.walletRedeemed > 0 && { icon: WalletCards, tone: "bg-surface-3 text-neutral-ink", title: `${formatCurrency(earned.walletRedeemed)} wallet used`, note: "Taken off this bill" },
   ].filter(Boolean) : [];
   return (

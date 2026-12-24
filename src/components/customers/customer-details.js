@@ -2,11 +2,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useData } from "@/hooks/useData";
 import { formatCurrency, formatPhone } from "@/lib/client";
+import { shortDate } from "@/lib/dates";
 import { statusLabel, saleDay, saleDate, ago } from "../sales/history-utils";
 import { PayTile } from "../sales/sale-bits";
 import RecordPagination from "../ui/record-pagination";
 import { Initials } from "../ui/action-menu";
-import { CalendarCheck, Cake, Check, Copy, Pencil, Phone, Stamp, ReceiptText, ChevronRight } from "lucide-react";
+import { Award, CalendarCheck, Cake, Check, Copy, Pencil, Phone, Stamp, ReceiptText, ChevronRight } from "lucide-react";
 import { ErrorBanner } from "../ui/shared";
 import { badge, btn, cx, iconBtn, skeleton } from "@/components/ui/kit";
 
@@ -57,6 +58,7 @@ export default function CustomerDetails({ id, full, onFull, onSale, onEdit, vers
   const rewards = loyalty.availableStampRewards || 0;
   const visit = program.visit;
   const birthday = program.birthday;
+  const { tier, expiring } = program;
   const digits = String(c.phone || "").replace(/\D/g, "");
   const reward = (type, value) => (type === "PERCENTAGE_DISCOUNT" ? `${value}% off` : type === "WALLET" ? `${formatCurrency(value)} wallet credit` : `${formatCurrency(value)} off`);
   const birthDate = c.dateOfBirth ? new Date(c.dateOfBirth).toLocaleDateString("en-IN", { day: "numeric", month: "long", timeZone: "UTC" }) : null;
@@ -73,6 +75,7 @@ export default function CustomerDetails({ id, full, onFull, onSale, onEdit, vers
                 <p className="text-[14px] tabular-nums text-fg-2">{formatPhone(c.phone)}</p>
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   <span className={badge(returning ? "brand" : "neutral")}>{returning ? "Returning" : "New"}</span>
+                  {tier && <span className={badge(tier.name === "Bronze" ? "neutral" : "info")}>{tier.name} member</span>}
                   {(rewards > 0 || birthday?.available) && <span className={badge("warning")}>Reward ready</span>}
                 </div>
               </div>
@@ -108,8 +111,9 @@ export default function CustomerDetails({ id, full, onFull, onSale, onEdit, vers
               <span className="text-[13px] text-rail-fg">Wallet balance</span>
               <strong className="font-display text-[38px] font-bold leading-none tabular-nums">{formatCurrency(loyalty.walletBalance || 0)}</strong>
               <span className="text-[13px] text-rail-fg">
-                Earned {formatCurrency(loyalty.lifetimeEarned || 0)} · used {formatCurrency(loyalty.lifetimeRedeemed || 0)}
+                Earned {formatCurrency(loyalty.lifetimeEarned || 0)} · used {formatCurrency(loyalty.lifetimeRedeemed || 0)}{loyalty.lifetimeExpired > 0 && ` · expired ${formatCurrency(loyalty.lifetimeExpired)}`}
               </span>
+              {expiring?.wallet && <span className="text-[13px] font-semibold text-white">{formatCurrency(expiring.wallet.amount)} expires soon: use it by {shortDate(expiring.wallet.by)}</span>}
             </section>
             <dl className="grid grid-cols-2 gap-2 [&>div]:rounded-card [&>div]:border [&>div]:border-line [&>div]:px-3.5 [&>div]:py-3 [&_dt]:text-[12px] [&_dt]:text-fg-2 [&_dd]:m-0 [&_dd]:text-[17px] [&_dd]:font-semibold [&_dd]:tabular-nums">
               <div>
@@ -129,6 +133,14 @@ export default function CustomerDetails({ id, full, onFull, onSale, onEdit, vers
                 <dd>{d.summary.lastPurchase ? ago(d.summary.lastPurchase) : "Never"}</dd>
               </div>
             </dl>
+            {tier && (
+              <Card icon={Award} title="Member tier" label="Member tier" aside={<span className="text-[13px] font-semibold text-fg-2">{tier.name}</span>}>
+                <p className="text-[12px] text-fg-2">
+                  {formatCurrency(tier.spent)} spent in the last 12 months. {tier.next ? `${formatCurrency(tier.remaining)} more for ${tier.next}.` : "This is the top tier."}
+                  {tier.extraCashback > 0 && ` Gets ${tier.extraCashback}% extra cashback.`}
+                </p>
+              </Card>
+            )}
             {program.stamp != null && program.enabled !== false && (
               <Card
                 icon={Stamp}
@@ -150,6 +162,7 @@ export default function CustomerDetails({ id, full, onFull, onSale, onEdit, vers
                     </span>
                   ))}
                 </div>
+                {rewards > 0 && expiring?.stamp && <p className="text-[12px] text-fg-2">Free drink: use by {shortDate(expiring.stamp.by)}</p>}
               </Card>
             )}
             {visit && (

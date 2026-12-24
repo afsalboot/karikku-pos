@@ -32,5 +32,7 @@ export const defaults = {
     stamp: { enabled: true, requiredPurchases: 5, maximumFreeProductValue: 120, eligibleCategories: [], eligibleProducts: [], expiryDays: 90 },
     visit: { enabled: true, requiredVisits: 3, periodDays: 10, rewardType: "WALLET", rewardAmount: 30, minimumBillAmount: 100, oneRewardPerPeriod: true, countEverySale: false },
     birthday: { enabled: true, rewardType: "FIXED_DISCOUNT", rewardValue: 100, maximumFreeProductValue: 150, availability: "MONTH" },
+    // Spend is counted over the last 12 months; extra cashback is added to the normal rate.
+    tiers: { enabled: true, silverSpend: 3000, goldSpend: 10000, silverExtraCashback: 0, goldExtraCashback: 0 },
   },
 };

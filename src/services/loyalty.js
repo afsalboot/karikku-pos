@@ -7,9 +7,11 @@ import { body, ok, pagination } from "../lib/http.js";
 import { id, loyaltyPreviewSchema, birthdayProofSchema } from "../lib/validation.js";
 import { businessDate, dateBounds } from "../lib/dates.js";
 import { undoLoyalty } from "../lib/loyalty-reversal.js";
+import { TIERS, tierCashback } from "../lib/loyalty-rules.js";
 import { transaction, saveSettingsData } from "./settings.js";
+import { expiredSince, expiringRewards, updateTiers } from "./loyalty-upkeep.js";
 
-export const loyaltyConfig = (settings) => ({ ...defaults.loyalty, ...(settings.loyalty || {}), wallet: { ...defaults.loyalty.wallet, ...(settings.loyalty?.wallet || {}) }, stamp: { ...defaults.loyalty.stamp, ...(settings.loyalty?.stamp || {}) }, visit: { ...defaults.loyalty.visit, ...(settings.loyalty?.visit || {}) }, birthday: { ...defaults.loyalty.birthday, ...(settings.loyalty?.birthday || {}) } });
+export const loyaltyConfig = (settings) => ({ ...defaults.loyalty, ...(settings.loyalty || {}), wallet: { ...defaults.loyalty.wallet, ...(settings.loyalty?.wallet || {}) }, stamp: { ...defaults.loyalty.stamp, ...(settings.loyalty?.stamp || {}) }, visit: { ...defaults.loyalty.visit, ...(settings.loyalty?.visit || {}) }, birthday: { ...defaults.loyalty.birthday, ...(settings.loyalty?.birthday || {}) }, tiers: { ...defaults.loyalty.tiers, ...(settings.loyalty?.tiers || {}) } });
 const round = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const sameDay = (a, b) => a && new Date(a).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) === new Date(b).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const birthdayAvailable = (customer, config) => {
@@ -19,7 +21,7 @@ const birthdayAvailable = (customer, config) => {
 export function rewardsFor(customer, settings) {
   const config = loyaltyConfig(settings); const loyalty = customer.loyalty || {};
   if (!config.enabled || loyalty.enabled === false) return { enabled: false, wallet: 0, stamp: null, birthday: null };
-  return { enabled: true, wallet: loyalty.walletBalance || 0, stamp: config.stamp.enabled && loyalty.availableStampRewards ? { available: loyalty.availableStampRewards, maximumValue: config.stamp.maximumFreeProductValue, required: config.stamp.requiredPurchases, progress: loyalty.stampCount || 0 } : null, birthday: birthdayAvailable(customer, config) ? config.birthday : null, tier: loyalty.tier || "Bronze" };
+  return { enabled: true, wallet: loyalty.walletBalance || 0, stamp: config.stamp.enabled && loyalty.availableStampRewards ? { available: loyalty.availableStampRewards, maximumValue: config.stamp.maximumFreeProductValue, required: config.stamp.requiredPurchases, progress: loyalty.stampCount || 0 } : null, birthday: birthdayAvailable(customer, config) ? config.birthday : null, tier: config.tiers.enabled ? loyalty.tier || "Bronze" : null };
 }
 export function redemptionFor({ customer, settings, subtotalAfterDiscount, requested = {} }) {
   const config = loyaltyConfig(settings); const rewards = rewardsFor(customer, settings);
@@ -69,7 +71,7 @@ export async function processLoyaltySale({ customerId, sale, settings, rewardsUs
   if (redemption.used.includes("STAMP")) { loyalty.availableStampRewards = Math.max(0, (loyalty.availableStampRewards || 0) - 1); if (!loyalty.availableStampRewards) { loyalty.stampCount = loyalty.stampCarry || 0; loyalty.stampCarry = 0; } summary.rewardsRedeemed.push("STAMP"); await record(tx, { customerId, saleId: sale._id, transactionType: "STAMP_REWARD", programType: "STAMP", description: `Free drink reward redeemed on ${sale.invoiceNumber}`, status: "REDEEMED", createdBy: actor._id }); }
   if (redemption.used.includes("BIRTHDAY")) { loyalty.birthdayRewardUsedYear = Number(businessDate().slice(0,4)); const birthdayCredit = config.birthday.rewardType === "WALLET" ? config.birthday.rewardValue : 0; if(birthdayCredit) {loyalty.walletBalance=round((loyalty.walletBalance||0)+birthdayCredit);loyalty.lifetimeEarned=round((loyalty.lifetimeEarned||0)+birthdayCredit);summary.rewardsUnlocked.push("BIRTHDAY_WALLET");} summary.rewardsRedeemed.push("BIRTHDAY"); await record(tx, { customerId, saleId: sale._id, transactionType: "BIRTHDAY_REWARD", programType: "BIRTHDAY", amount: birthdayCredit || -redemption.promotional, description: `Birthday reward redeemed on ${sale.invoiceNumber}${rewardsUsed?.birthdayProof ? `; birthday proof checked (${rewardsUsed.birthdayProof.dateOfBirth})` : ""}`, status: "REDEEMED", createdBy: actor._id }); }
   const eligibleAmount = Math.max(0, sale.subtotal - sale.discount.amount - redemption.wallet - redemption.promotional);
-  if (config.wallet.enabled && eligibleAmount >= config.wallet.minimumBillAmount) { const earned = Math.min(config.wallet.maximumCashbackPerSale, round(eligibleAmount * config.wallet.cashbackPercentage / 100)); if (earned) { const before = loyalty.walletBalance || 0; loyalty.walletBalance = round(before + earned); loyalty.lifetimeEarned = round((loyalty.lifetimeEarned || 0) + earned); summary.cashbackEarned = earned; const expiryDate = config.wallet.expiryMonths ? new Date(new Date().setMonth(new Date().getMonth() + config.wallet.expiryMonths)) : undefined; await record(tx, { customerId, saleId: sale._id, transactionType: "EARN", programType: "WALLET", amount: earned, balanceBefore: before, balanceAfter: loyalty.walletBalance, description: `Cashback earned on ${sale.invoiceNumber}`, expiryDate, createdBy: actor._id }); } }
+  if (config.wallet.enabled && eligibleAmount >= config.wallet.minimumBillAmount) { const earned = Math.min(config.wallet.maximumCashbackPerSale, round(eligibleAmount * (config.wallet.cashbackPercentage + tierCashback(loyalty.tier, config.tiers)) / 100)); if (earned) { const before = loyalty.walletBalance || 0; loyalty.walletBalance = round(before + earned); loyalty.lifetimeEarned = round((loyalty.lifetimeEarned || 0) + earned); summary.cashbackEarned = earned; const expiryDate = config.wallet.expiryMonths ? new Date(new Date().setMonth(new Date().getMonth() + config.wallet.expiryMonths)) : undefined; await record(tx, { customerId, saleId: sale._id, transactionType: "EARN", programType: "WALLET", amount: earned, balanceBefore: before, balanceAfter: loyalty.walletBalance, description: `Cashback earned on ${sale.invoiceNumber}`, expiryDate, createdBy: actor._id }); } }
   const eligibleStamp = config.stamp.enabled && sale.items.some((item) => !config.stamp.eligibleCategories.length && !config.stamp.eligibleProducts.length || config.stamp.eligibleCategories.map(String).includes(String(item.categoryId)) || config.stamp.eligibleProducts.map(String).includes(String(item.productId)));
   if (eligibleStamp && !loyalty.availableStampRewards) { loyalty.stampCount = (loyalty.stampCount || 0) + 1; summary.stampEarned = 1; if (loyalty.stampCount >= config.stamp.requiredPurchases) { loyalty.stampCount = config.stamp.requiredPurchases; loyalty.availableStampRewards = (loyalty.availableStampRewards || 0) + 1; summary.rewardsUnlocked.push("STAMP"); } await record(tx, { customerId, saleId: sale._id, transactionType: "STAMP_EARNED", programType: "STAMP", points: 1, description: `Stamp earned on ${sale.invoiceNumber}`, createdBy: actor._id }); }
   if (config.visit.enabled && sale.total >= config.visit.minimumBillAmount && (config.visit.countEverySale || !sameDay(loyalty.lastVisitDate, sale.createdAt))) { const visitBefore = { lastVisitDate: loyalty.lastVisitDate || null, lastVisitRewardAt: loyalty.lastVisitRewardAt || null }; const periodMs=config.visit.periodDays*86400000; if(!loyalty.visitPeriodStart || new Date(sale.createdAt)-new Date(loyalty.visitPeriodStart)>=periodMs){loyalty.visitCount=0;loyalty.visitPeriodStart=sale.createdAt;} loyalty.visitCount = (loyalty.visitCount || 0) + 1; loyalty.lastVisitDate = sale.createdAt; summary.visit = { at: sale.createdAt, periodStart: loyalty.visitPeriodStart, required: config.visit.requiredVisits, reward: 0, before: visitBefore }; if (loyalty.visitCount >= config.visit.requiredVisits && (!config.visit.oneRewardPerPeriod || !loyalty.lastVisitRewardAt || new Date(sale.createdAt)-new Date(loyalty.lastVisitRewardAt)>=periodMs)) { loyalty.lastVisitRewardAt=sale.createdAt; const before = loyalty.walletBalance || 0; loyalty.walletBalance = round(before + config.visit.rewardAmount); loyalty.lifetimeEarned = round((loyalty.lifetimeEarned || 0) + config.visit.rewardAmount); loyalty.visitCount = 0; summary.visit.reward = config.visit.rewardAmount; summary.rewardsUnlocked.push("VISIT_STREAK"); await record(tx, { customerId, saleId: sale._id, transactionType: "VISIT_REWARD", programType: "VISIT_STREAK", amount: config.visit.rewardAmount, balanceBefore: before, balanceAfter: loyalty.walletBalance, description: `Visit streak reward on ${sale.invoiceNumber}`, createdBy: actor._id }); } }
@@ -77,7 +79,14 @@ export async function processLoyaltySale({ customerId, sale, settings, rewardsUs
   summary.walletBalance = round(loyalty.walletBalance || 0);
   if (config.stamp.enabled) { summary.stampCount = loyalty.stampCount || 0; summary.stampRequired = config.stamp.requiredPurchases; }
   if (config.visit.enabled && loyalty.visitPeriodStart) { summary.visitCount = loyalty.visitCount || 0; summary.visitRequired = config.visit.requiredVisits; summary.visitDeadline = new Date(new Date(loyalty.visitPeriodStart).getTime() + config.visit.periodDays * 86400000).toISOString(); }
-  sale.loyaltySummary = summary; sale.loyaltyProcessed = true; await saveLoyalty(tx, customerId, loyalty); await saveSaleLoyalty(tx, sale);
+  await saveLoyalty(tx, customerId, loyalty);
+  // Printed on the receipt, so the customer knows before anything is lost.
+  const expiring = await expiringRewards(tx, { _id: customerId, loyalty }, config);
+  if (expiring.wallet) summary.walletExpiring = expiring.wallet;
+  if (expiring.stamp) summary.stampRewardBy = expiring.stamp.by;
+  const [moved] = await updateTiers(tx, config, customerId);
+  if (moved && TIERS.indexOf(moved.tier) > TIERS.indexOf(loyalty.tier || "Bronze")) summary.tierReached = moved.tier;
+  sale.loyaltySummary = summary; sale.loyaltyProcessed = true; await saveSaleLoyalty(tx, sale);
 }
 // Undoes everything a refunded or cancelled bill did to the customer's rewards:
 // wallet money used or earned, stamps, visits and the birthday reward.
@@ -118,13 +127,16 @@ export async function reverseLoyaltyForSale({ sale, settings, actor, tx }) {
     where t.customer_id = ${customerId} and t.transaction_type = 'STAMP_REWARD'
       and s._id <> ${sale._id} and s.status = 'COMPLETED' and s.created_at > ${sale.createdAt} limit 1` : [];
 
+  const expired = await expiredSince(tx, customerId, sale, config);
+
   const birthdayUsed = summary.rewardsRedeemed?.includes("BIRTHDAY");
   const { loyalty, undone } = undoLoyalty(current, {
     walletUsed: summary.walletRedeemed || 0,
     // A birthday discount is a negative amount and never touched the wallet.
     walletEarned: (summary.cashbackEarned || 0) + Math.max(0, total("BIRTHDAY_REWARD")),
     stampEarned: Boolean(summary.stampEarned),
-    stampSpent: Boolean(spent),
+    walletExpired: expired.wallet,
+    stampSpent: Boolean(spent) || expired.stamp,
     stampRewardUsed: Boolean(summary.rewardsRedeemed?.includes("STAMP")),
     stampRequired: summary.stampRequired || config.stamp.requiredPurchases,
     birthdayYear: birthdayUsed ? Number(businessDate(new Date(sale.createdAt)).slice(0, 4)) : null,
@@ -143,10 +155,11 @@ export async function reverseLoyaltyForSale({ sale, settings, actor, tx }) {
 
   sale.loyaltySummary = { ...summary, reversed: undone };
   await saveSaleLoyalty(tx, sale);
+  await updateTiers(tx, config, customerId);
 }
 export async function loyalty(request, action) {
   const user = await requireUser(); const url = new URL(request.url);
-  if (action === "settings") { if (request.method === "GET") { const { getSettings } = await import("./settings.js"); return ok(loyaltyConfig(await getSettings())); } admin(user); const input = await body(request); const saved = await transaction((tx, current) => saveSettingsData(tx, { loyalty: loyaltySettingsSchema.parse({ ...loyaltyConfig(current), ...input }) })); return ok(loyaltyConfig(saved), "Loyalty settings saved"); }
+  if (action === "settings") { if (request.method === "GET") { const { getSettings } = await import("./settings.js"); return ok(loyaltyConfig(await getSettings())); } admin(user); const input = await body(request); const saved = await transaction(async (tx, current) => { const next = await saveSettingsData(tx, { loyalty: loyaltySettingsSchema.parse({ ...loyaltyConfig(current), ...input }) }); await updateTiers(tx, loyaltyConfig(next)); return next; }); return ok(loyaltyConfig(saved), "Loyalty settings saved"); }
   const customerId = url.searchParams.get("customerId"); if (["customer", "history", "rewards", "adjust"].includes(action) && customerId) id.parse(customerId);
   if (action === "preview" && request.method === "POST") {
     const input = loyaltyPreviewSchema.parse(await body(request));
@@ -160,7 +173,7 @@ export async function loyalty(request, action) {
       requested: input.loyalty,
     }));
   }
-  if (action === "customer" && request.method === "GET") { const [customer] = await sql`select * from pos.customers where _id = ${customerId}`; if (!customer) fail(404, "Customer not found"); const { getSettings } = await import("./settings.js"); return ok({ customer, rewards: rewardsFor(customer, await getSettings()) }); }
+  if (action === "customer" && request.method === "GET") { const [customer] = await sql`select * from pos.customers where _id = ${customerId}`; if (!customer) fail(404, "Customer not found"); const { getSettings } = await import("./settings.js"); const settings = await getSettings(); return ok({ customer, rewards: { ...rewardsFor(customer, settings), expiring: await expiringRewards(sql, customer, loyaltyConfig(settings)) } }); }
   if (action === "rewards" && request.method === "GET") { const [customer] = await sql`select * from pos.customers where _id = ${customerId}`; if (!customer) fail(404, "Customer not found"); const { getSettings } = await import("./settings.js"); return ok(rewardsFor(customer, await getSettings())); }
   if (action === "history" && request.method === "GET") {
     const { page, limit, skip } = pagination(url); const type = url.searchParams.get("type");
@@ -183,7 +196,8 @@ export async function loyalty(request, action) {
       // A reversal comes off the side it undoes: returned money was not redeemed,
       // taken-back rewards were not earned.
       sql`select coalesce(sum(amount) filter (where (amount > 0) <> (transaction_type = 'REFUND')), 0) as earned,
-            coalesce(-sum(amount) filter (where (amount < 0) <> (transaction_type = 'REFUND')), 0) as redeemed
+            coalesce(-sum(amount) filter (where (amount < 0) <> (transaction_type = 'REFUND') and transaction_type <> 'EXPIRED'), 0) as redeemed,
+            coalesce(-sum(amount) filter (where transaction_type = 'EXPIRED'), 0) as expired
           from pos.loyalty_transactions`,
       sql`select _id, name, loyalty from pos.customers
           where (loyalty->>'walletBalance')::numeric > 0
@@ -192,7 +206,7 @@ export async function loyalty(request, action) {
             count(*) filter (where coalesce((loyalty->>'walletBalance')::numeric, 0) > 0) as customers
           from pos.customers`,
     ]);
-    return ok({ summary: { earned: summary?.earned || 0, redeemed: summary?.redeemed || 0, outstandingLiability: liability?.amount || 0, activeCustomers: liability?.customers || 0 }, topCustomers: top });
+    return ok({ summary: { earned: summary?.earned || 0, redeemed: summary?.redeemed || 0, expired: summary?.expired || 0, outstandingLiability: liability?.amount || 0, activeCustomers: liability?.customers || 0 }, topCustomers: top });
   }
   if (action === "adjust" && request.method === "POST") { admin(user); const input = await body(request); const amount = round(input.amount); if (!customerId || !Number.isFinite(amount) || amount <= 0 || !["ADD", "DEDUCT"].includes(input.direction) || !String(input.reason || "").trim()) fail(400, "A positive amount and reason are required"); const result = await transaction(async (tx) => { const [customer] = await tx`select * from pos.customers where _id = ${customerId} for update`; if (!customer) fail(404, "Customer not found"); const before = customer.loyalty?.walletBalance || 0; const delta = input.direction === "ADD" ? amount : -amount; if (before + delta < 0) fail(400, "Adjustment would make the wallet negative"); customer.loyalty = { ...(customer.loyalty || {}), walletBalance: round(before + delta), lifetimeEarned: round((customer.loyalty?.lifetimeEarned || 0) + (delta > 0 ? delta : 0)), lifetimeRedeemed: round((customer.loyalty?.lifetimeRedeemed || 0) + (delta < 0 ? -delta : 0)) }; await saveLoyalty(tx, customer._id, customer.loyalty); await record(tx, { customerId, transactionType: "ADJUSTMENT", programType: "MANUAL", amount: delta, balanceBefore: before, balanceAfter: customer.loyalty.walletBalance, description: input.reason.trim(), createdBy: user._id }); return customer.loyalty; }); return ok(result, "Loyalty balance adjusted"); }
   fail(404, "Loyalty endpoint not found");

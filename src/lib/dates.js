@@ -14,6 +14,11 @@ export function longDate(ymd) {
   const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   return `${WEEKDAYS[weekday]}, ${d} ${MONTHS[m - 1]} ${y}`;
 }
+// "2026-12-14" -> "14 Dec 2026"
+export function shortDate(ymd) {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return `${d} ${MONTHS[m - 1]} ${y}`;
+}
 export function dateBounds(from, to) {
   const start = from || businessDate();
   const end = to || start;

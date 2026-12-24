@@ -3,7 +3,7 @@ import DateInput from "@/components/ui/date-input";
 import { useEffect, useId, useState } from "react";
 import { formatCurrency as currency } from "@/lib/client";
 import { birthdayProofSchema } from "@/lib/validation";
-import { businessDate } from "@/lib/dates";
+import { businessDate, shortDate } from "@/lib/dates";
 import { alert, badge, btn, checkbox, control, cx, label as fieldLabel, skeleton, textBtn } from "@/components/ui/kit";
 
 const progressBar = "h-2.5 w-full appearance-none overflow-hidden rounded-full bg-surface-3 [&::-webkit-progress-bar]:bg-surface-3 [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-brand [&::-moz-progress-bar]:bg-brand";
@@ -118,7 +118,8 @@ export default function LoyaltyPanel({ customer, member, configResult, selection
         : failed ? <div className={emptyBox} role="alert"><p>Unable to load loyalty information.</p><button type="button" className={btn("secondary")} onClick={() => { member.refresh(); configResult.refresh(); }}>Try Again</button><button type="button" className={textBtn} onClick={clearLoyalty}>Continue without loyalty</button></div>
         : !ready ? <div className={emptyBox}><p>Loyalty is not active for this customer.</p><button type="button" className={textBtn} onClick={clearLoyalty}>Continue without loyalty</button></div>
         : <>
-          <div className="flex items-center gap-3 rounded-control bg-surface-2 p-3"><span className="inline-grid size-10 shrink-0 place-items-center rounded-full bg-brand text-sm font-bold text-on-brand" aria-hidden="true">{(profile.name || customer.name).slice(0, 1).toUpperCase()}</span><div className="min-w-0 flex-1"><strong className="block truncate text-sm">{profile.name || customer.name}</strong><small className="text-xs text-fg-3">{rewards.tier} Member</small></div><span className={badge("brand")}>{rewards.tier}</span></div>
+          <div className="flex items-center gap-3 rounded-control bg-surface-2 p-3"><span className="inline-grid size-10 shrink-0 place-items-center rounded-full bg-brand text-sm font-bold text-on-brand" aria-hidden="true">{(profile.name || customer.name).slice(0, 1).toUpperCase()}</span><div className="min-w-0 flex-1"><strong className="block truncate text-sm">{profile.name || customer.name}</strong>{rewards.tier && <small className="text-xs text-fg-3">{rewards.tier} Member</small>}</div>{rewards.tier && <span className={badge("brand")}>{rewards.tier}</span>}</div>
+          {rewards.expiring?.wallet && <p className={alert("warning")} role="status">{currency(rewards.expiring.wallet.amount)} in this wallet expires soon. Use it by {shortDate(rewards.expiring.wallet.by)}.</p>}
           <div className="grid grid-cols-[repeat(auto-fit,minmax(90px,1fr))] gap-2 [&>div]:flex [&>div]:flex-col [&>div]:gap-1 [&>div]:rounded-control [&>div]:bg-surface-2 [&>div]:p-3 [&_span]:text-[11px] [&_span]:text-fg-3 [&_b]:text-[15px] [&_b]:font-bold">
             <div><span>Wallet</span><b>{currency(rewards.wallet)}</b></div>
             <div><span>Available rewards</span><b>{availableCount}</b></div>
@@ -139,7 +140,7 @@ export default function LoyaltyPanel({ customer, member, configResult, selection
           </section>}
           <section className="flex flex-col gap-2.5"><h3 className="m-0 flex items-center gap-2 text-sm font-semibold">Available Rewards <span className={badge("brand")}>{availableCount}</span></h3>
             {!availableCount && <p className="text-[13px] text-fg-3">No rewards available for this sale</p>}
-            {stampAvailable && <Reward icon={Ticket} title="Digital Stamp Card" description={`Free item reward up to ${currency(rewards.stamp.maximumValue)}`} available selected={selection.stampReward} applied={applied("stampReward")} blocked={rewardBlock(selection.birthdayReward)} pending={pending || preview.loading} onApply={() => updateReward("stampReward")}>
+            {stampAvailable && <Reward icon={Ticket} title="Digital Stamp Card" description={`Free item reward up to ${currency(rewards.stamp.maximumValue)}${rewards.expiring?.stamp ? ` · use by ${shortDate(rewards.expiring.stamp.by)}` : ""}`} available selected={selection.stampReward} applied={applied("stampReward")} blocked={rewardBlock(selection.birthdayReward)} pending={pending || preview.loading} onApply={() => updateReward("stampReward")}>
               {applied("stampReward") && <small className="font-semibold text-brand-fg">Free item discount: −{currency(preview.data.promotional)}</small>}
             </Reward>}
             {birthdayAvailable && <Reward icon={Gift} title="Birthday Reward" description={birthdayValue} available selected={selection.birthdayReward} applied={applied("birthdayReward")} blocked={rewardBlock(selection.stampReward)} pending={pending || preview.loading} onApply={() => updateReward("birthdayReward")}>

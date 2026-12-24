@@ -49,6 +49,8 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Customer list, details and full purchase history
 - ✅ Wallet cashback, stamp card, visit streak and birthday reward
 - ✅ Manual wallet adjustment with a reason
+- ✅ Wallet money and free drinks expire (6 months and 90 days, or never), with a warning at checkout, on the customer and on the receipt. Expired rewards are removed when the register is opened
+- ✅ Member tiers: Silver and Gold from spending in the last 12 months, with optional extra cashback
 - ✅ Refunding or cancelling a bill undoes its wallet money, cashback, stamps, visits and rewards
 
 ### Money
@@ -77,14 +79,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 
 ## 2. Partly there: finish these first
 
-These promise something the app doesn't do yet, so they come before new features.
-
-| | Item | What happens now | What to finish |
-|---|---|---|---|
-| 🟡 | Reward expiry | Settings hold an expiry for cashback (6 months) and stamp rewards (90 days), but nothing ever expires | Expire old balances, and warn the customer first |
-| 🟡 | Member tiers | Checkout shows a tier, but nothing ever moves a customer up from Bronze | Add tier rules, or hide the tier |
-
-Code: `src/services/loyalty.js`.
+Nothing at the moment. Reward expiry and member tiers were finished on 24 December 2026.
 
 ## 3. Suggested
 

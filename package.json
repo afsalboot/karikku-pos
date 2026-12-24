@@ -16,6 +16,7 @@
     "setup:supabase": "node scripts/setup-supabase.mjs",
     "test:held-bills": "node scripts/test-held-bills.mjs",
     "test:offline": "node scripts/test-offline-tokens-profit.mjs",
+    "test:loyalty-expiry": "node scripts/test-loyalty-expiry.mjs",
     "test:loyalty-refunds": "node scripts/test-loyalty-refunds.mjs",
     "test:touch": "node scripts/test-touch-targets.mjs",
     "app:sync": "node capacitor/sync.mjs",
