@@ -296,10 +296,12 @@ export default function SalesWorkspace() {
                         <button className="sales-invoice flex min-h-12 min-w-0 flex-1 items-center gap-2 text-left" onClick={() => view(s)}>
                           <span className="min-w-0 flex-1">
                             <span className={cx("block truncate text-[15px] font-semibold", s.status !== "COMPLETED" && "text-fg-2")}>{s.customer?.name || "Walk-in"}</span>
-                            <span className="block truncate text-[12px] text-fg-2">
-                              {saleDate(s.createdAt, true)} · {s.invoiceNumber}
+                            {/* Wraps rather than shortens: staff look bills up by these. */}
+                            <span className="sale-refs flex flex-wrap gap-x-2 text-[12px] text-fg-2 [overflow-wrap:anywhere]">
+                              <span>{saleDate(s.createdAt, true)}</span>
+                              <span>{s.invoiceNumber}</span>
+                              {tokenOf(s) && <span className="sale-token-tag font-medium">Token {tokenOf(s)}</span>}
                             </span>
-                            {tokenOf(s) && <span className="sale-token-tag block truncate text-[12px] font-medium text-fg-2">Token {tokenOf(s)}</span>}
                           </span>
                           <span className="flex shrink-0 flex-col items-end gap-1">
                             <strong className={cx("text-[15px] tabular-nums", s.status !== "COMPLETED" && "text-fg-3 line-through")}>{formatCurrency(s.total)}</strong>
