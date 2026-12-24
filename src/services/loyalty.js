@@ -5,7 +5,8 @@ import { defaults } from "../lib/settings-defaults.js";
 import { admin, fail, requireUser } from "../lib/auth.js";
 import { body, ok, pagination } from "../lib/http.js";
 import { id, loyaltyPreviewSchema, birthdayProofSchema } from "../lib/validation.js";
-import { businessDate } from "../lib/dates.js";
+import { businessDate, dateBounds } from "../lib/dates.js";
+import { undoLoyalty } from "../lib/loyalty-reversal.js";
 import { transaction, saveSettingsData } from "./settings.js";
 
 export const loyaltyConfig = (settings) => ({ ...defaults.loyalty, ...(settings.loyalty || {}), wallet: { ...defaults.loyalty.wallet, ...(settings.loyalty?.wallet || {}) }, stamp: { ...defaults.loyalty.stamp, ...(settings.loyalty?.stamp || {}) }, visit: { ...defaults.loyalty.visit, ...(settings.loyalty?.visit || {}) }, birthday: { ...defaults.loyalty.birthday, ...(settings.loyalty?.birthday || {}) } });
@@ -65,26 +66,83 @@ export async function processLoyaltySale({ customerId, sale, settings, rewardsUs
   const summary = { walletRedeemed: 0, cashbackEarned: 0, stampEarned: 0, rewardsRedeemed: [], rewardsUnlocked: [] };
   const redemption = redemptionFor({ customer, settings, subtotalAfterDiscount: sale.subtotal - sale.discount.amount, requested: rewardsUsed });
   if (redemption.wallet) { const before = loyalty.walletBalance || 0; loyalty.walletBalance = round(before - redemption.wallet); loyalty.lifetimeRedeemed = round((loyalty.lifetimeRedeemed || 0) + redemption.wallet); summary.walletRedeemed = redemption.wallet; await record(tx, { customerId, saleId: sale._id, transactionType: "REDEEM", programType: "WALLET", amount: -redemption.wallet, balanceBefore: before, balanceAfter: loyalty.walletBalance, description: `Wallet redeemed on ${sale.invoiceNumber}`, status: "REDEEMED", createdBy: actor._id }); }
-  if (redemption.used.includes("STAMP")) { loyalty.availableStampRewards = Math.max(0, (loyalty.availableStampRewards || 0) - 1); loyalty.stampCount = 0; summary.rewardsRedeemed.push("STAMP"); await record(tx, { customerId, saleId: sale._id, transactionType: "STAMP_REWARD", programType: "STAMP", description: `Free drink reward redeemed on ${sale.invoiceNumber}`, status: "REDEEMED", createdBy: actor._id }); }
+  if (redemption.used.includes("STAMP")) { loyalty.availableStampRewards = Math.max(0, (loyalty.availableStampRewards || 0) - 1); if (!loyalty.availableStampRewards) { loyalty.stampCount = loyalty.stampCarry || 0; loyalty.stampCarry = 0; } summary.rewardsRedeemed.push("STAMP"); await record(tx, { customerId, saleId: sale._id, transactionType: "STAMP_REWARD", programType: "STAMP", description: `Free drink reward redeemed on ${sale.invoiceNumber}`, status: "REDEEMED", createdBy: actor._id }); }
   if (redemption.used.includes("BIRTHDAY")) { loyalty.birthdayRewardUsedYear = Number(businessDate().slice(0,4)); const birthdayCredit = config.birthday.rewardType === "WALLET" ? config.birthday.rewardValue : 0; if(birthdayCredit) {loyalty.walletBalance=round((loyalty.walletBalance||0)+birthdayCredit);loyalty.lifetimeEarned=round((loyalty.lifetimeEarned||0)+birthdayCredit);summary.rewardsUnlocked.push("BIRTHDAY_WALLET");} summary.rewardsRedeemed.push("BIRTHDAY"); await record(tx, { customerId, saleId: sale._id, transactionType: "BIRTHDAY_REWARD", programType: "BIRTHDAY", amount: birthdayCredit || -redemption.promotional, description: `Birthday reward redeemed on ${sale.invoiceNumber}${rewardsUsed?.birthdayProof ? `; birthday proof checked (${rewardsUsed.birthdayProof.dateOfBirth})` : ""}`, status: "REDEEMED", createdBy: actor._id }); }
   const eligibleAmount = Math.max(0, sale.subtotal - sale.discount.amount - redemption.wallet - redemption.promotional);
   if (config.wallet.enabled && eligibleAmount >= config.wallet.minimumBillAmount) { const earned = Math.min(config.wallet.maximumCashbackPerSale, round(eligibleAmount * config.wallet.cashbackPercentage / 100)); if (earned) { const before = loyalty.walletBalance || 0; loyalty.walletBalance = round(before + earned); loyalty.lifetimeEarned = round((loyalty.lifetimeEarned || 0) + earned); summary.cashbackEarned = earned; const expiryDate = config.wallet.expiryMonths ? new Date(new Date().setMonth(new Date().getMonth() + config.wallet.expiryMonths)) : undefined; await record(tx, { customerId, saleId: sale._id, transactionType: "EARN", programType: "WALLET", amount: earned, balanceBefore: before, balanceAfter: loyalty.walletBalance, description: `Cashback earned on ${sale.invoiceNumber}`, expiryDate, createdBy: actor._id }); } }
   const eligibleStamp = config.stamp.enabled && sale.items.some((item) => !config.stamp.eligibleCategories.length && !config.stamp.eligibleProducts.length || config.stamp.eligibleCategories.map(String).includes(String(item.categoryId)) || config.stamp.eligibleProducts.map(String).includes(String(item.productId)));
   if (eligibleStamp && !loyalty.availableStampRewards) { loyalty.stampCount = (loyalty.stampCount || 0) + 1; summary.stampEarned = 1; if (loyalty.stampCount >= config.stamp.requiredPurchases) { loyalty.stampCount = config.stamp.requiredPurchases; loyalty.availableStampRewards = (loyalty.availableStampRewards || 0) + 1; summary.rewardsUnlocked.push("STAMP"); } await record(tx, { customerId, saleId: sale._id, transactionType: "STAMP_EARNED", programType: "STAMP", points: 1, description: `Stamp earned on ${sale.invoiceNumber}`, createdBy: actor._id }); }
-  if (config.visit.enabled && sale.total >= config.visit.minimumBillAmount && (config.visit.countEverySale || !sameDay(loyalty.lastVisitDate, sale.createdAt))) { const periodMs=config.visit.periodDays*86400000; if(!loyalty.visitPeriodStart || new Date(sale.createdAt)-new Date(loyalty.visitPeriodStart)>=periodMs){loyalty.visitCount=0;loyalty.visitPeriodStart=sale.createdAt;} loyalty.visitCount = (loyalty.visitCount || 0) + 1; loyalty.lastVisitDate = sale.createdAt; if (loyalty.visitCount >= config.visit.requiredVisits && (!config.visit.oneRewardPerPeriod || !loyalty.lastVisitRewardAt || new Date(sale.createdAt)-new Date(loyalty.lastVisitRewardAt)>=periodMs)) { loyalty.lastVisitRewardAt=sale.createdAt; const before = loyalty.walletBalance || 0; loyalty.walletBalance = round(before + config.visit.rewardAmount); loyalty.lifetimeEarned = round((loyalty.lifetimeEarned || 0) + config.visit.rewardAmount); loyalty.visitCount = 0; summary.rewardsUnlocked.push("VISIT_STREAK"); await record(tx, { customerId, saleId: sale._id, transactionType: "VISIT_REWARD", programType: "VISIT_STREAK", amount: config.visit.rewardAmount, balanceBefore: before, balanceAfter: loyalty.walletBalance, description: `Visit streak reward on ${sale.invoiceNumber}`, createdBy: actor._id }); } }
+  if (config.visit.enabled && sale.total >= config.visit.minimumBillAmount && (config.visit.countEverySale || !sameDay(loyalty.lastVisitDate, sale.createdAt))) { const visitBefore = { lastVisitDate: loyalty.lastVisitDate || null, lastVisitRewardAt: loyalty.lastVisitRewardAt || null }; const periodMs=config.visit.periodDays*86400000; if(!loyalty.visitPeriodStart || new Date(sale.createdAt)-new Date(loyalty.visitPeriodStart)>=periodMs){loyalty.visitCount=0;loyalty.visitPeriodStart=sale.createdAt;} loyalty.visitCount = (loyalty.visitCount || 0) + 1; loyalty.lastVisitDate = sale.createdAt; summary.visit = { at: sale.createdAt, periodStart: loyalty.visitPeriodStart, required: config.visit.requiredVisits, reward: 0, before: visitBefore }; if (loyalty.visitCount >= config.visit.requiredVisits && (!config.visit.oneRewardPerPeriod || !loyalty.lastVisitRewardAt || new Date(sale.createdAt)-new Date(loyalty.lastVisitRewardAt)>=periodMs)) { loyalty.lastVisitRewardAt=sale.createdAt; const before = loyalty.walletBalance || 0; loyalty.walletBalance = round(before + config.visit.rewardAmount); loyalty.lifetimeEarned = round((loyalty.lifetimeEarned || 0) + config.visit.rewardAmount); loyalty.visitCount = 0; summary.visit.reward = config.visit.rewardAmount; summary.rewardsUnlocked.push("VISIT_STREAK"); await record(tx, { customerId, saleId: sale._id, transactionType: "VISIT_REWARD", programType: "VISIT_STREAK", amount: config.visit.rewardAmount, balanceBefore: before, balanceAfter: loyalty.walletBalance, description: `Visit streak reward on ${sale.invoiceNumber}`, createdBy: actor._id }); } }
   // Balances after this sale, so the receipt can print where the customer stands.
   summary.walletBalance = round(loyalty.walletBalance || 0);
   if (config.stamp.enabled) { summary.stampCount = loyalty.stampCount || 0; summary.stampRequired = config.stamp.requiredPurchases; }
   if (config.visit.enabled && loyalty.visitPeriodStart) { summary.visitCount = loyalty.visitCount || 0; summary.visitRequired = config.visit.requiredVisits; summary.visitDeadline = new Date(new Date(loyalty.visitPeriodStart).getTime() + config.visit.periodDays * 86400000).toISOString(); }
   sale.loyaltySummary = summary; sale.loyaltyProcessed = true; await saveLoyalty(tx, customerId, loyalty); await saveSaleLoyalty(tx, sale);
 }
-export async function reverseLoyaltyForSale({ sale, actor, tx }) {
-  if (!sale.customer?.customerId || !sale.loyaltyProcessed || !sale.loyaltySummary?.cashbackEarned) return;
-  const [customer] = await tx`select * from pos.customers where _id = ${sale.customer.customerId} for update`; if (!customer) return;
-  const before = customer.loyalty?.walletBalance || 0; const amount = Math.min(before, sale.loyaltySummary.cashbackEarned);
-  customer.loyalty = { ...(customer.loyalty || {}), walletBalance: round(before - amount), lifetimeEarned: Math.max(0, round((customer.loyalty?.lifetimeEarned || 0) - amount)) };
-  await saveLoyalty(tx, customer._id, customer.loyalty);
-  await record(tx, { customerId: customer._id, saleId: sale._id, transactionType: "REFUND", programType: "WALLET", amount: -amount, balanceBefore: before, balanceAfter: customer.loyalty.walletBalance, description: `Cashback reversed for ${sale.invoiceNumber}`, status: amount < sale.loyaltySummary.cashbackEarned ? "PENDING" : "REVERSED", createdBy: actor._id });
+// Undoes everything a refunded or cancelled bill did to the customer's rewards:
+// wallet money used or earned, stamps, visits and the birthday reward.
+// Mutates `sale`: loyaltySummary.reversed says what changed.
+export async function reverseLoyaltyForSale({ sale, settings, actor, tx }) {
+  const customerId = sale.customerId || sale.customer?.customerId;
+  if (!customerId || !sale.loyaltyProcessed || sale.loyaltySummary?.reversed) return;
+  const [customer] = await tx`select * from pos.customers where _id = ${customerId} for update`; if (!customer) return;
+  const rows = await tx`select transaction_type, amount from pos.loyalty_transactions where sale_id = ${sale._id}`;
+  const summary = sale.loyaltySummary || {}, current = customer.loyalty || {}, config = loyaltyConfig(settings);
+  const total = (type) => rows.filter((row) => row.transactionType === type).reduce((sum, row) => sum + Number(row.amount), 0);
+
+  // Bills from before visits were recorded on the sale: work it out from the
+  // customer's last visit and the reward history.
+  let visit = summary.visit || null;
+  if (!visit && !("visit" in summary)) {
+    const reward = total("VISIT_REWARD");
+    const last = current.lastVisitDate && new Date(current.lastVisitDate).getTime() === new Date(sale.createdAt).getTime();
+    if (reward || last) visit = { at: sale.createdAt, periodStart: current.visitPeriodStart, required: summary.visitRequired || config.visit.requiredVisits, reward, before: null };
+  }
+  // Another good bill the same day (a mistake billed again): the visit was
+  // real, so hand it to that bill instead of taking it away.
+  if (visit && !config.visit.countEverySale) {
+    const day = businessDate(new Date(sale.createdAt)), range = dateBounds(day, day);
+    const [other] = await tx`
+      select _id from pos.sales
+      where customer_id = ${customerId} and _id <> ${sale._id} and status = 'COMPLETED' and loyalty_processed
+        and total >= ${config.visit.minimumBillAmount} and created_at >= ${range.$gte} and created_at < ${range.$lt}
+      order by created_at limit 1`;
+    if (other) {
+      await tx`update pos.sales set loyalty_summary = loyalty_summary || ${{ visit }}::jsonb where _id = ${other._id}`;
+      visit = null;
+    }
+  }
+  // Has a later bill used up the stamp card this bill's stamp was on?
+  const [spent] = summary.stampEarned ? await tx`
+    select 1 from pos.loyalty_transactions t join pos.sales s on s._id = t.sale_id
+    where t.customer_id = ${customerId} and t.transaction_type = 'STAMP_REWARD'
+      and s._id <> ${sale._id} and s.status = 'COMPLETED' and s.created_at > ${sale.createdAt} limit 1` : [];
+
+  const birthdayUsed = summary.rewardsRedeemed?.includes("BIRTHDAY");
+  const { loyalty, undone } = undoLoyalty(current, {
+    walletUsed: summary.walletRedeemed || 0,
+    // A birthday discount is a negative amount and never touched the wallet.
+    walletEarned: (summary.cashbackEarned || 0) + Math.max(0, total("BIRTHDAY_REWARD")),
+    stampEarned: Boolean(summary.stampEarned),
+    stampSpent: Boolean(spent),
+    stampRewardUsed: Boolean(summary.rewardsRedeemed?.includes("STAMP")),
+    stampRequired: summary.stampRequired || config.stamp.requiredPurchases,
+    birthdayYear: birthdayUsed ? Number(businessDate(new Date(sale.createdAt)).slice(0, 4)) : null,
+    visit,
+  });
+  await saveLoyalty(tx, customerId, loyalty);
+
+  const entry = (fields) => record(tx, { customerId, saleId: sale._id, transactionType: "REFUND", status: "REVERSED", createdBy: actor._id, ...fields });
+  const before = round(current.walletBalance), returned = round(before + undone.walletReturned);
+  if (undone.walletReturned) await entry({ programType: "WALLET", amount: undone.walletReturned, balanceBefore: before, balanceAfter: returned, description: `Wallet money returned for ${sale.invoiceNumber}` });
+  if (undone.walletTaken || undone.walletShort) await entry({ programType: "WALLET", amount: -undone.walletTaken, balanceBefore: returned, balanceAfter: loyalty.walletBalance, description: `Rewards reversed for ${sale.invoiceNumber}`, status: undone.walletShort ? "PENDING" : "REVERSED" });
+  if (undone.stampRemoved) await entry({ programType: "STAMP", points: -1, description: `Stamp removed for ${sale.invoiceNumber}` });
+  if (undone.rewardsReturned.includes("STAMP")) await entry({ programType: "STAMP", description: `Free drink reward returned for ${sale.invoiceNumber}` });
+  if (undone.rewardsReturned.includes("BIRTHDAY")) await entry({ programType: "BIRTHDAY", description: `Birthday reward returned for ${sale.invoiceNumber}` });
+  if (undone.visitRemoved) await entry({ programType: "VISIT_STREAK", description: `Visit removed for ${sale.invoiceNumber}` });
+
+  sale.loyaltySummary = { ...summary, reversed: undone };
+  await saveSaleLoyalty(tx, sale);
 }
 export async function loyalty(request, action) {
   const user = await requireUser(); const url = new URL(request.url);
@@ -122,8 +180,10 @@ export async function loyalty(request, action) {
   if (action === "report" && request.method === "GET") {
     admin(user);
     const [[summary], top, [liability]] = await Promise.all([
-      sql`select coalesce(sum(amount) filter (where amount > 0), 0) as earned,
-            coalesce(sum(abs(amount)) filter (where amount < 0), 0) as redeemed
+      // A reversal comes off the side it undoes: returned money was not redeemed,
+      // taken-back rewards were not earned.
+      sql`select coalesce(sum(amount) filter (where (amount > 0) <> (transaction_type = 'REFUND')), 0) as earned,
+            coalesce(-sum(amount) filter (where (amount < 0) <> (transaction_type = 'REFUND')), 0) as redeemed
           from pos.loyalty_transactions`,
       sql`select _id, name, loyalty from pos.customers
           where (loyalty->>'walletBalance')::numeric > 0

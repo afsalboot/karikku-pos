@@ -13,6 +13,7 @@ import { ReceiptModal } from "./receipt";
 import SaleDrawerContent from "./sale-drawer-content";
 import { alert, btn, cx, label as fieldLabel, modalBody, modalFooter, pill, textarea, textBtn } from "@/components/ui/kit";
 import { can } from "@/lib/permissions";
+import { undoneMessage } from "@/lib/loyalty-reversal";
 
 const quickReasons = {
   REFUNDED: ["Customer changed mind", "Wrong item served", "Quality problem", "Charged twice"],
@@ -43,8 +44,10 @@ export default function SaleDetails({ id, embedded = false, onUpdated, initialAc
     setPending(true);
     setError("");
     try {
-      await api(`/sales/${id}`, { method: "PATCH", body: { status: action, reason: reason.trim() } });
-      toast.success(action === "REFUNDED" ? "Sale refunded" : "Sale cancelled");
+      const updated = await api(`/sales/${id}`, { method: "PATCH", body: { status: action, reason: reason.trim() } });
+      toast.success(action === "REFUNDED" ? "Sale refunded" : "Sale cancelled", {
+        description: undoneMessage(updated.loyaltySummary?.reversed, formatCurrency) || undefined,
+      });
       setAction("");
       result.refresh();
       onUpdated?.();
@@ -91,6 +94,7 @@ export default function SaleDetails({ id, embedded = false, onUpdated, initialAc
                   {refund
                     ? "The bill is marked refunded and leaves today’s sales. Give the money back to the customer yourself."
                     : "The bill is voided and leaves today’s sales. Use this for bills made by mistake."}
+                  {s.customer && s.loyaltyProcessed && " Wallet money and rewards on this bill are undone for the customer."}
                 </span>
               </div>
               <div className="flex flex-wrap gap-2" role="group" aria-label="Common choices">

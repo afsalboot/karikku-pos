@@ -82,7 +82,7 @@ export async function sales(request, recordId) {
   if (request.method === "PATCH") {
     allow(user, "sales.refund", "Your role cannot refund or cancel bills");
     const input = statusSchema.parse(await body(request));
-    const sale = await transaction(async (tx) => {
+    const sale = await transaction(async (tx, settings) => {
       const [sale] = await tx`select * from pos.sales where _id = ${recordId} for update`;
       if (!sale) fail(404, "Sale not found");
       if (sale.status !== "COMPLETED")
@@ -98,7 +98,7 @@ export async function sales(request, recordId) {
           status_changed_at = now(),
           status_changed_session_id = ${day._id}
         where _id = ${sale._id} returning *`;
-      if (input.status === "REFUNDED") await reverseLoyaltyForSale({ sale: updated, actor: user, tx });
+      await reverseLoyaltyForSale({ sale: updated, settings, actor: user, tx });
       return updated;
     });
     return ok(sale, "Sale status updated");
