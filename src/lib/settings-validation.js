@@ -3,7 +3,7 @@ const amount = z.number().finite().min(0).max(1000000).refine(n => Math.abs(n * 
 const percent = z.number().finite().min(0).max(100);
 export const checkoutSettingsSchema = z.object({ defaultQuantity: z.number().int().min(1).max(999), allowCustomQuantity: z.boolean(), allowItemNotes: z.boolean(), customerPrompt: z.enum(["NEVER", "OPTIONAL", "REQUIRED"]), cashAmountEntry: z.boolean(), splitPayment: z.boolean(), showSuccess: z.boolean(), autoPrint: z.boolean(), returnToNewSale: z.boolean() }).strict();
 export const receiptSettingsSchema = z.object({ showLogo: z.boolean(), showCustomer: z.boolean(), showCashier: z.boolean(), showPayment: z.boolean(), showLoyalty: z.boolean(), copies: z.number().int().min(1).max(5) }).strict();
-export const kitchenSettingsSchema = z.object({ tokens: z.boolean(), ticket: z.boolean(), autoPrint: z.boolean() }).strict();
+export const kitchenSettingsSchema = z.object({ tokens: z.boolean(), ticket: z.boolean(), autoPrint: z.boolean(), screen: z.boolean().optional(), orderScreen: z.boolean().optional(), customerDisplay: z.boolean().optional() }).strict();
 export const discountSettingsSchema = z.object({ types: z.array(z.enum(["percentage", "fixed"])).min(1, "Choose at least one discount type").max(2).refine(v=>new Set(v).size===v.length), maximumPercentage: percent, maximumFixed: amount, requireReason: z.boolean() }).strict();
 export const loyaltySettingsSchema = z.object({
   enabled: z.boolean(), allowRewardStacking: z.boolean(),

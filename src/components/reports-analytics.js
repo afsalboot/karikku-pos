@@ -16,6 +16,7 @@ import { ReportSkeleton, rows } from "./reports/report-ui";
 import ReportOverview from "./reports/report-overview";
 import ReportSales from "./reports/report-sales";
 import ReportProducts from "./reports/report-products";
+import ReportForecast from "./reports/report-forecast";
 import { ReportCustomers, ReportStaff } from "./reports/report-people";
 import { ReportExpenses, ReportRegister } from "./reports/report-money";
 
@@ -64,6 +65,7 @@ const sections = [
   ["expenses", "Expenses"],
   ["register", "Cash register"],
   ["staff", "Staff"],
+  ["forecast", "Forecast"],
 ];
 
 export default function ReportsAnalytics() {
@@ -190,6 +192,7 @@ export default function ReportsAnalytics() {
     expenses: ReportExpenses,
     register: ReportRegister,
     staff: ReportStaff,
+    forecast: ReportForecast,
   };
   return (
     <div className={cx("reports-workspace", pageStack)}>
@@ -276,13 +279,13 @@ export default function ReportsAnalytics() {
           return (
             <div
               key={key}
-              className={cx("report-panel flex-col gap-4", section === key ? "flex" : "hidden print:flex")}
+              className={cx("report-panel flex-col gap-4", section === key ? "flex" : key === "forecast" ? "hidden" : "hidden print:flex")}
               data-section={key}
               aria-label={text}
               role="region"
             >
               <h2 className="hidden font-display text-[20px] font-semibold print:block">{text}</h2>
-              <Panel {...shared} />
+              <Panel {...shared} active={section === key} />
             </div>
           );
         })

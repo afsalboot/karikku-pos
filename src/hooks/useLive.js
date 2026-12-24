@@ -1,0 +1,135 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "@/lib/client";
+
+const BUSY_FOR = 120000;
+
+// Keeps asking the server for a screen's data: every `fast` ms while things
+// change, every `slow` ms once nothing has for two minutes, and hardly ever
+// while the page is hidden. What was on the screen stays when a try fails.
+export function useLive(path, { fast = 5000, slow = 10000 } = {}) {
+  const [state, setState] = useState({ path: null, data: null, error: "" });
+  const again = useRef(() => {});
+  useEffect(() => {
+    let stopped = false, timer, turn = 0, last = "", changed = Date.now();
+    async function load() {
+      clearTimeout(timer);
+      const mine = ++turn;
+      let data = null, error = "";
+      try {
+        data = await api(path, { signal: AbortSignal.timeout?.(15000) });
+      } catch (e) {
+        error = e.message || "Unable to reach the server";
+      }
+      if (stopped || mine !== turn) return;
+      if (data) {
+        // The server's clock is in every reply; only the rest counts as news.
+        const { now, ...rest } = data, text = JSON.stringify(rest);
+        if (text !== last) {
+          last = text;
+          changed = Date.now();
+        }
+        setState((old) => (old.path === path && !old.error && old.text === text ? old : { path, text, data: rest, error: "", clock: now ? now - Date.now() : 0 }));
+      } else setState((old) => ({ ...(old.path === path ? old : { data: null }), path, error }));
+      timer = setTimeout(load, document.hidden ? 60000 : Date.now() - changed < BUSY_FOR ? fast : slow);
+    }
+    again.current = load;
+    const wake = () => { if (!document.hidden) load(); };
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
+    load();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
+    };
+  }, [path, fast, slow]);
+  const refresh = useCallback(() => again.current(), []);
+  const mine = state.path === path;
+  return { data: mine ? state.data : null, error: mine ? state.error : "", clock: state.clock || 0, refresh };
+}
+
+export function useNow(every = 10000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), every);
+    return () => clearInterval(timer);
+  }, [every]);
+  return now;
+}
+
+// Keeps the tablet or TV from going to sleep, where the browser allows it.
+export function useAwake() {
+  useEffect(() => {
+    let lock = null, stopped = false;
+    const ask = async () => {
+      if (document.hidden) return;
+      try {
+        const next = await navigator.wakeLock?.request("screen");
+        if (stopped) next?.release();
+        else lock = next;
+      } catch {}
+    };
+    ask();
+    document.addEventListener("visibilitychange", ask);
+    return () => {
+      stopped = true;
+      document.removeEventListener("visibilitychange", ask);
+      lock?.release().catch(() => {});
+    };
+  }, []);
+}
+
+// A short two-note bell. Browsers allow sound only after a tap, so it starts
+// with the page's sound button, or the first tap when it was left on.
+export function useChime(name) {
+  const key = `karikku:sound:${name}`;
+  const [on, setOn] = useState(false);
+  const audio = useRef(null);
+  const play = useCallback(() => {
+    const context = audio.current;
+    if (!context || context.state !== "running") return;
+    [880, 1318.5].forEach((frequency, i) => {
+      const at = context.currentTime + i * 0.18, tone = context.createOscillator(), volume = context.createGain();
+      tone.frequency.value = frequency;
+      volume.gain.setValueAtTime(0.0001, at);
+      volume.gain.exponentialRampToValueAtTime(0.4, at + 0.02);
+      volume.gain.exponentialRampToValueAtTime(0.0001, at + 0.5);
+      tone.connect(volume).connect(context.destination);
+      tone.start(at);
+      tone.stop(at + 0.55);
+    });
+  }, []);
+  const start = useCallback(async () => {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return;
+    audio.current ||= new Context();
+    await audio.current.resume().catch(() => {});
+  }, []);
+  useEffect(() => {
+    let saved = false;
+    try { saved = localStorage.getItem(key) === "on"; } catch {}
+    if (!saved) return;
+    const first = () => start();
+    // After this render: the server cannot know what this device chose.
+    const timer = setTimeout(() => setOn(true));
+    document.addEventListener("pointerdown", first, { once: true });
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("pointerdown", first);
+    };
+  }, [key, start]);
+  useEffect(() => () => { audio.current?.close().catch(() => {}); audio.current = null; }, []);
+  async function toggle() {
+    const next = !on;
+    setOn(next);
+    try { localStorage.setItem(key, next ? "on" : "off"); } catch {}
+    if (next) {
+      await start();
+      play();
+    }
+  }
+  const ring = useCallback(() => { if (on) play(); }, [on, play]);
+  return { on, toggle, ring };
+}

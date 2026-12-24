@@ -346,6 +346,21 @@ export const sessionSchema = z.discriminatedUnion("action", [
     })
     .strict(),
 ]);
+export const kitchenStateSchema = z.object({ state: z.enum(["waiting", "ready", "collected"]) }).strict();
+export const kitchenActionSchema = z.object({ ids: z.array(id).min(1).max(200) }).strict();
+// What the customer's screen shows for one counter.
+const shownAmount = z.number().finite().min(-10000000).max(10000000);
+export const counterDisplaySchema = z
+  .object({
+    phase: z.enum(["idle", "cart", "pay", "paid"]),
+    items: z.array(z.object({ name: z.string().max(200), detail: z.string().max(600), quantity: z.number().int().min(1).max(999), total: shownAmount }).strict()).max(200).optional(),
+    lines: z.array(z.object({ label: z.string().max(60), amount: shownAmount }).strict()).max(8).optional(),
+    total: shownAmount.optional(),
+    method: z.enum(["Cash", "UPI", "Card", "Split", ""]).optional(),
+    change: shownAmount.optional(),
+    token: z.string().max(20).optional(),
+  })
+  .strict();
 export const statusSchema = z
   .object({ status: z.enum(["CANCELLED", "REFUNDED"]), reason: text(300) })
   .strict();

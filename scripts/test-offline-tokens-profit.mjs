@@ -53,7 +53,7 @@ try {
   const sell = (cookie, body) => api(cookie, "/sales", "POST", body);
 
   // Tokens are off until chosen, then count from 1 for the business day
-  check((await api(owner, "/settings")).kitchen, { tokens: false, ticket: false, autoPrint: true });
+  check((await api(owner, "/settings")).kitchen, { tokens: false, ticket: false, autoPrint: true, screen: false, orderScreen: false, customerDisplay: false });
   check((await send(anu, "/sales", "POST", bill([[lime, 1]]))).reason, "DAY_CLOSED");
   const day1 = await api(owner, "/day-sessions", "POST", { action: "open", openingCash: 100 });
   check((await sell(anu, bill([[lime, 1]]))).tokenNumber, undefined);
@@ -265,7 +265,7 @@ try {
   await shot("kitchen-settings");
   await page.getByRole("button", { name: "Save changes" }).click();
   await page.getByText("Settings saved successfully").first().waitFor();
-  check((await sql`select data->'kitchen' as k from pos.settings`)[0].k, { tokens: false, ticket: true, autoPrint: false });
+  check((await sql`select data->'kitchen' as k from pos.settings`)[0].k, { tokens: false, ticket: true, autoPrint: false, screen: false, orderScreen: false, customerDisplay: false });
   check((await sell(await login("anu"), bill([[lime, 1]]))).tokenNumber, undefined, "Turned off again");
   await page.goto(`${base}/products/${mango._id}/edit`);
   await page.getByLabel("variant 1 cost in rupees").waitFor();

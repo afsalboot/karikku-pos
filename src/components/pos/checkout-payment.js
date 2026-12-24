@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { qrMatrix, qrPath, upiLink } from "@/lib/qr";
 import { Banknote, Smartphone, CreditCard, Split, X, Maximize2 } from "lucide-react";
 import { cents, money } from "@/lib/calculations";
-import { normalizePayment, saleMethods, paymentLabel } from "@/lib/payments";
+import { normalizePayment, quickAmounts, saleMethods, paymentLabel } from "@/lib/payments";
 import { formatCurrency as currency } from "@/lib/client";
 import { alert, btn, control, cx, iconBtn, label as fieldLabel, textBtn } from "@/components/ui/kit";
 
@@ -142,14 +142,6 @@ function MoneyInput({ label, value, onChange, large = false }) {
       </div>
     </label>
   );
-}
-// Quick cash amounts (TabletPayCash): Exact, the next round 50 and 100, then
-// common notes, without repeats.
-function quickAmounts(due) {
-  const up = (step) => Math.ceil((due + 0.001) / step) * step;
-  return [...new Set([up(50), up(100), up(500), 2000])]
-    .filter((value) => value > due)
-    .slice(0, 4);
 }
 const tile =
   "flex min-h-15 flex-col items-center justify-center gap-1 rounded-[14px] border border-line bg-surface px-1 text-center text-[13px] font-bold leading-tight sm:text-[14px] text-fg transition-colors duration-150 hover:border-fg-3 aria-pressed:border-2 aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand-ink aria-checked:border-2 aria-checked:border-brand aria-checked:bg-brand-soft aria-checked:text-brand-ink disabled:opacity-40";

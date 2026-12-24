@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- the receipt logo is a stored data URL */
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, ChevronLeft, ChevronRight, RotateCcw, Save, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/client";
@@ -21,7 +21,7 @@ const index=[
  ["loyalty","loyalty.wallet.cashbackPercentage","Cashback rate"],["loyalty","loyalty.wallet.minimumBillAmount","Minimum purchase"],["loyalty","loyalty.wallet.maximumCashbackPerSale","Maximum cashback per sale"],["loyalty","loyalty.wallet.expiryMonths","Wallet money expiry"],["loyalty","loyalty.stamp.expiryDays","Free item expiry"],["loyalty","loyalty.tiers.silverSpend","Silver member spend"],["loyalty","loyalty.tiers.goldSpend","Gold member spend"],["loyalty","loyalty.tiers.silverExtraCashback","Silver extra cashback"],["loyalty","loyalty.tiers.goldExtraCashback","Gold extra cashback"],["loyalty","loyalty.stamp.requiredPurchases","Purchases required"],["loyalty","loyalty.stamp.maximumFreeProductValue","Maximum free item value"],["loyalty","loyalty.visit.requiredVisits","Visits required"],["loyalty","loyalty.visit.periodDays","Within days"],["loyalty","loyalty.visit.rewardAmount","Visit reward value"],["loyalty","loyalty.birthday.rewardType","Birthday reward type"],["loyalty","loyalty.birthday.rewardValue","Birthday reward value"],["loyalty","loyalty.birthday.availability","Birthday reward validity"],
  ["invoice","invoicePrefix","Invoice prefix"],["invoice","invoiceNumberFormat","Invoice format"],["invoice","invoiceSequencePadding","Sequence style"],["invoice","startingNumber","Next invoice sequence"],["invoice","receiptSize","Receipt size"],["invoice","receiptFooter","Receipt footer"],
  ["checkout","checkout.defaultQuantity","Default sale quantity"],["checkout","checkout.allowCustomQuantity","Allow custom quantity"],["checkout","checkout.allowItemNotes","Item notes"],["checkout","checkout.customerPrompt","Customer at checkout"],["checkout","checkout.cashAmountEntry","Cash amount entry"],["checkout","checkout.splitPayment","Split payment"],["checkout","checkout.showSuccess","Sale success modal"],["checkout","checkout.autoPrint","Auto print after sale"],["checkout","checkout.returnToNewSale","Return to new sale"],
- ["checkout","kitchen.tokens","Token numbers"],["checkout","kitchen.ticket","Kitchen ticket"],["checkout","kitchen.autoPrint","Print the ticket automatically"],
+ ["checkout","kitchen.tokens","Token numbers"],["checkout","kitchen.ticket","Kitchen ticket"],["checkout","kitchen.autoPrint","Print the ticket automatically"],["checkout","kitchen.screen","Kitchen screen"],["checkout","kitchen.orderScreen","Order ready screen"],["checkout","kitchen.customerDisplay","Customer display"],
  ["payments","cash","Cash payments"],["payments","upi","UPI / GPay"],["payments","card","Card payments"],["payments","upiId","UPI ID"],
  ["discounts","discountEnabled","Enable discounts"],["discounts","discounts.types","Allowed discount types"],["discounts","discounts.maximumPercentage","Maximum percentage discount"],["discounts","discounts.maximumFixed","Maximum fixed discount"],["discounts","discounts.requireReason","Discount reason"],
  ["loyalty","loyalty.enabled","Loyalty program"],["loyalty","loyalty.wallet","Wallet Cashback"],["loyalty","loyalty.stamp","Digital Stamp Card"],["loyalty","loyalty.visit","Visit Streak"],["loyalty","loyalty.birthday","Birthday Reward"],["loyalty","loyalty.tiers","Member Tiers"],
@@ -34,7 +34,7 @@ const payload = draft => Object.fromEntries(fields.filter(key=>draft[key]!==unde
 const prepare = (initial,loyalty) => ({...settingsWithDefaults(initial),businessName:initial.businessName?.trim() || "Karikku Juice Shop",loyalty,startingNumber:Math.max(initial.startingNumber||1,(initial.lastIssuedSequence||0)+1)});
 export default function SettingsPage({initial,initialLoyalty}) {
  const [savedSettings,setSavedSettings]=useState(()=>prepare(initial,initialLoyalty)),[draftSettings,setDraftSettings]=useState(()=>prepare(initial,initialLoyalty));
- const params=useSearchParams(),initialTab=categories.some(c=>c[0]===params.get("section"))?params.get("section"):"invoice";
+ const router=useRouter(),params=useSearchParams(),initialTab=categories.some(c=>c[0]===params.get("section"))?params.get("section"):"invoice";
  const [tab,setTab]=useState(initialTab),[query,setQuery]=useState(""),[expanded,setExpanded]=useState(null),[highlight,setHighlight]=useState(""),[errors,setErrors]=useState({}),[saving,setSaving]=useState(false),[saveError,setSaveError]=useState(""),[confirm,setConfirm]=useState(null),[receipt,setReceipt]=useState(null),[now,setNow]=useState(()=>new Date());
  const lock=useRef(false),skipGuard=useRef(false),root=useRef(null),pushed=useRef(false);
  const phone=usePhone(),[phoneOpen,setPhoneOpen]=useState(initialTab!=="invoice"||params.has("section"));
@@ -62,7 +62,9 @@ export default function SettingsPage({initial,initialLoyalty}) {
    navigate(match?.[0]||"invoice",path);setSaveError("Check the highlighted fields before saving.");}
  async function save(){if(!dirty||lock.current)return;const parsed=settingSchema.safeParse(payload(draftSettings));if(!draftSettings.businessName.trim()){showErrors([{path:["businessName"],message:"Business Name is required."}]);return;}if(!parsed.success){showErrors(parsed.error.issues);return;}
  if(draftSettings.startingNumber<=(draftSettings.lastIssuedSequence||0)){showErrors([{path:["startingNumber"],message:"Sequence must be greater than the highest issued invoice."}]);return;}
- lock.current=true;setSaving(true);setSaveError("");try{const result=await api("/settings",{method:"PATCH",body:parsed.data});const saved=prepare(result,parsed.data.loyalty);setSavedSettings(saved);setDraftSettings(saved);setErrors({});toast.success("Settings saved successfully");}catch(error){setSaveError("Unable to save settings. "+error.message);toast.error("Unable to save settings. Please try again.");}finally{lock.current=false;setSaving(false);}}
+ lock.current=true;setSaving(true);setSaveError("");try{const result=await api("/settings",{method:"PATCH",body:parsed.data});const saved=prepare(result,parsed.data.loyalty);setSavedSettings(saved);setDraftSettings(saved);setErrors({});toast.success("Settings saved successfully");
+ // The menus and New sale read the settings the page opened with.
+ router.refresh();}catch(error){setSaveError("Unable to save settings. "+error.message);toast.error("Unable to save settings. Please try again.");}finally{lock.current=false;setSaving(false);}}
  function discard(){setDraftSettings(savedSettings);setErrors({});setSaveError("");setConfirm(null);}
  async function confirmAction(){if(confirm.type==="reset"){try{const defaults=await api("/settings?defaults=true");setDraftSettings(prepare({...defaults,lastIssuedSequence:draftSettings.lastIssuedSequence},defaults.loyalty));setErrors({});setConfirm(null);toast.info("Defaults loaded. Review them, then save changes to apply.");}catch(e){toast.error(e.message);}return;}if(confirm.type==="leave"){skipGuard.current=true;window.location.assign(confirm.href);return;}discard();}
  const preview=formatInvoiceNumber({prefix:draftSettings.invoicePrefix,format:draftSettings.invoiceNumberFormat,sequence:Math.max(Number(draftSettings.startingNumber)||1,(draftSettings.lastIssuedSequence||0)+1),sequencePadding:Number(draftSettings.invoiceSequencePadding)||1,date:now});
@@ -103,7 +105,7 @@ export default function SettingsPage({initial,initialLoyalty}) {
    </div>
  </section>;
  const sectionHead=!phone&&<header className="sm-section-head">{tile(tab)}<span className="min-w-0"><h2>{label(tab)}</h2><small>{summaries[tab]}</small></span></header>;
- return <SettingsContext.Provider value={{draft:draftSettings,set,errors}}><div className={cx("settings-modern flex min-w-0 flex-col gap-4",!wide&&dirty&&"pb-24",tablet&&"sm-tablet",phone&&"sm-phone")} ref={root}>
+ return <SettingsContext.Provider value={{draft:draftSettings,saved:savedSettings,set,errors}}><div className={cx("settings-modern flex min-w-0 flex-col gap-4",!wide&&dirty&&"pb-24",tablet&&"sm-tablet",phone&&"sm-phone")} ref={root}>
  {phone&&phoneOpen?<header className="sm-phone-head">
    <button type="button" className={cx(iconBtn,"bg-surface text-fg")} aria-label="All settings" onClick={closePhoneSection}><ChevronLeft size={22}/></button>
    {tile(tab)}<span className="min-w-0 flex-1"><h1 className="truncate font-display text-[19px] font-semibold leading-6">{label(tab)}</h1><small className="block truncate text-[12px] text-fg-2">{summaries[tab]}</small></span>

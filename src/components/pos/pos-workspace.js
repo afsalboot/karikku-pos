@@ -16,7 +16,8 @@ import OfflineBar from "@/components/offline/offline-bills";
 import { calculateTotals, cents, money, productPrice } from "@/lib/calculations";
 import { ConfirmModal } from "@/components/ui/shared";
 import { ReceiptModal, AutomaticReceiptPrint } from "@/components/sales/receipt";
-import { settingsWithDefaults } from "@/lib/settings-config";
+import { screensOn, settingsWithDefaults } from "@/lib/settings-config";
+import { clearCustomer, counterState, showCustomer } from "@/lib/customer-display";
 import { tokenOf } from "@/lib/offline-sale";
 import { customerSchema } from "@/lib/validation";
 import HeldBillsModal, { billName } from "./held-bills-modal";
@@ -36,6 +37,7 @@ function Pos({ duplicateId }) {
   const { user, settings } = useAuth();
   const { checkout: preferences, kitchen } = settingsWithDefaults(settings);
   const autoTicket = kitchen.ticket && kitchen.autoPrint;
+  const customerScreen = screensOn(kitchen).customer;
   const [printSale, setPrintSale] = useState(null);
   const cart = useCart();
   const [query, setQuery] = useState("");
@@ -87,6 +89,23 @@ function Pos({ duplicateId }) {
   } catch (error) {
     calculationError = error.message;
   }
+  // The customer's screen follows the cart, the payment and the thank-you.
+  const [paying, setPaying] = useState(null);
+  const [paid, setPaid] = useState(null);
+  if (paid && cart.items.length) setPaid(null);
+  const shown = customerScreen ? JSON.stringify(counterState({ items: cart.items, totals, paying: paymentOpen ? paying : null, paid })) : "";
+  useEffect(() => {
+    if (!shown) return;
+    const state = JSON.parse(shown);
+    showCustomer(state);
+    if (!["cart", "pay"].includes(state.phase)) return;
+    // Still here: without this the server empties the customer's screen.
+    const timer = setInterval(() => showCustomer(state), 60000);
+    return () => clearInterval(timer);
+  }, [shown]);
+  useEffect(() => {
+    if (customerScreen) return clearCustomer;
+  }, [customerScreen]);
   const addItem = cart.addItem;
   // Keep the cart through a refresh. Wait until the stored one is back before
   // saving, so an empty first render does not wipe it.
@@ -256,6 +275,7 @@ function Pos({ duplicateId }) {
         sale = await saveOfflineSale({ input, shownTotal: totals.total, settings, user });
       }
       setPaymentOpen(false);
+      setPaid({ phase: "paid", total: sale.total, change: Number(sale.changeGiven) || 0, token: tokenOf(sale) });
       if (preferences.showSuccess) setSuccess(sale);
       else {
         const token = tokenOf(sale);
@@ -394,6 +414,7 @@ function Pos({ duplicateId }) {
           pending={pending}
           error={paymentError || calculationError}
           onPay={checkout}
+          onStage={customerScreen ? setPaying : undefined}
           onClose={() => {
             if (!lock.current) setPaymentOpen(false);
           }}

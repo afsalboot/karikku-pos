@@ -18,7 +18,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Sizes, add-ons and item notes ("less ice")
 - ✅ Bill discounts, fixed or percentage, with limits and an optional reason
 - ✅ Product discounts with an end date
-- ✅ Cash (with change to return), UPI, card and split payments
+- ✅ Cash (with quick note buttons and change to return), UPI, card and split payments
 - ✅ UPI QR code at checkout, with tap to enlarge
 - ✅ Customer lookup in the cart
 - ✅ "Sell again" from an old bill
@@ -34,6 +34,9 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Full refund and cancel, controlled by role
 - ✅ 58 mm and 80 mm receipts, reprint, optional auto-print
 - ✅ Kitchen ticket with sizes, add-ons and notes and no prices, printed by itself or on request (off until turned on in Settings, Checkout)
+- ✅ Kitchen screen: new orders on a second tablet, with a sound, waiting time and a Ready button (off until turned on in Settings, Checkout)
+- ✅ "Order ready" screen: token numbers being made and ready to collect, for a TV or tablet (needs tokens and the kitchen screen)
+- ✅ Customer display: items, total, UPI QR code and token number on a screen facing the customer
 - ✅ Shop logo, footer and invoice number format
 - ✅ Optional GST at one rate for the whole shop
 
@@ -63,6 +66,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Live dashboard: insights, daily target, cash drawer, busy hours and staff
 - ✅ Reports on sales, products, money and people, with comparisons
 - ✅ Profit by product, after discounts and cost; sales without a saved cost are listed apart
+- ✅ Sales forecast for the next seven days, with the products likely to sell
 - ✅ Print reports and export them as CSV
 
 ### Staff, settings and data

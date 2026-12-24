@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
 import BackupSettings from "./backup-settings";
-import { Award, Banknote, CalendarDays, ChevronDown, CreditCard, Download, Gift, Info, Printer, Smartphone, Ticket, WalletCards } from "lucide-react";
+import { Award, Banknote, CalendarDays, ChevronDown, CreditCard, Download, Gift, Info, MonitorUp, Printer, Smartphone, Ticket, WalletCards } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency as money } from "@/lib/client";
 import { SettingsCard as Card, FormField as Field, ToggleRow, Switch, useSettingsDraft } from "./settings-ui";
 import { btn } from "@/components/ui/kit";
+import { screensOn } from "@/lib/settings-config";
 const receiptToggles=[["showLogo","Show shop logo","Prints your logo at the top of each receipt"],["showCustomer","Show customer details","When a customer is added to the sale"],["showCashier","Show cashier name","Who billed the sale"],["showPayment","Show payment method","Cash, UPI, card or split"],["showLoyalty","Show loyalty summary","Cashback and stamps earned on this bill"]];
 export function InvoiceSettings({preview,now,onPreview}) {
  const {draft}=useSettingsDraft(),sequence=Math.max(Number(draft.startingNumber)||1,(draft.lastIssuedSequence||0)+1);
@@ -20,7 +21,18 @@ function KitchenSettings() {
   <ToggleRow path="kitchen.autoPrint" label="Print the ticket automatically" description="Prints after every sale, together with the receipt when that prints automatically too." disabled={!draft.kitchen.ticket}/>
  </Card>;
 }
-export function CheckoutSettings() {return <><KitchenSettings/><Card title="Quick sale" description="Set up a comfortable workflow for your counter."><div className="sm-grid"><Field path="checkout.defaultQuantity" label="Default sale quantity" type="number" min={1} max={999} step={1}/><Field path="checkout.customerPrompt" label="Ask for customer during checkout" options={[["NEVER","Never"],["OPTIONAL","Optional"],["REQUIRED","Required"]]}/></div><ToggleRow path="checkout.allowCustomQuantity" label="Allow custom quantity" description="When disabled, product selections add the default quantity; manual adjustments are disabled."/><ToggleRow path="checkout.allowItemNotes" label="Allow item notes"/></Card><Card title="Cash and split payments"><ToggleRow path="checkout.cashAmountEntry" label="Enable cash amount entry" description="Enter the amount received and calculate change to return."/><ToggleRow path="checkout.splitPayment" label="Split payment" description="Combine Cash, UPI and Card. At least two enabled methods are needed."/><p className="sm-info">₹500 received − ₹320 sale = ₹180 change</p></Card><Card title="Sale confirmation"><ToggleRow path="checkout.showSuccess" label="Show sale success modal"/><ToggleRow path="checkout.autoPrint" label="Auto print after sale" description="Opens the browser print dialog for the completed receipt."/><ToggleRow path="checkout.returnToNewSale" label="Return to new sale after completion" description="Clear the product search and category for the next customer. When disabled, keep the current product view."/></Card></>;}
+// Each opens on its own device, signed in with any staff account.
+function ScreenSettings() {
+ const {draft,saved}=useSettingsDraft(),on=screensOn(saved.kitchen),{tokens,screen}=draft.kitchen;
+ const links=[on.kitchen&&["/kitchen","Kitchen screen"],on.orders&&["/orders-ready","“Order ready” screen"],on.customer&&["/customer-display","Customer display"]].filter(Boolean);
+ return <Card title="Extra screens" description="Open these on another tablet, phone or TV. Give them their own staff account, and tick “Keep me signed in” there. Logging out ends an account on every device.">
+  <ToggleRow path="kitchen.screen" label="Kitchen screen" description="New orders show on a tablet where the drinks are made. Tap Ready when one is done."/>
+  <ToggleRow path="kitchen.orderScreen" label="“Order ready” screen" description={tokens&&screen?"Shows customers which token numbers are being made and which to collect.":"Shows customers which token numbers to collect. Turn on Token numbers and Kitchen screen first."} disabled={!(tokens&&screen)}/>
+  <ToggleRow path="kitchen.customerDisplay" label="Customer display" description="Faces the customer: their items, the total, the UPI QR code and their token number."/>
+  {links.length>0&&<div className="flex flex-wrap gap-2.5">{links.map(([href,label])=><a key={href} href={href} target="_blank" rel="noopener" className={btn("secondary")}><MonitorUp size={16} aria-hidden="true"/>Open {label}</a>)}</div>}
+ </Card>;
+}
+export function CheckoutSettings() {return <><KitchenSettings/><ScreenSettings/><Card title="Quick sale" description="Set up a comfortable workflow for your counter."><div className="sm-grid"><Field path="checkout.defaultQuantity" label="Default sale quantity" type="number" min={1} max={999} step={1}/><Field path="checkout.customerPrompt" label="Ask for customer during checkout" options={[["NEVER","Never"],["OPTIONAL","Optional"],["REQUIRED","Required"]]}/></div><ToggleRow path="checkout.allowCustomQuantity" label="Allow custom quantity" description="When disabled, product selections add the default quantity; manual adjustments are disabled."/><ToggleRow path="checkout.allowItemNotes" label="Allow item notes"/></Card><Card title="Cash and split payments"><ToggleRow path="checkout.cashAmountEntry" label="Enable cash amount entry" description="Enter the amount received and calculate change to return."/><ToggleRow path="checkout.splitPayment" label="Split payment" description="Combine Cash, UPI and Card. At least two enabled methods are needed."/><p className="sm-info">₹500 received − ₹320 sale = ₹180 change</p></Card><Card title="Sale confirmation"><ToggleRow path="checkout.showSuccess" label="Show sale success modal"/><ToggleRow path="checkout.autoPrint" label="Auto print after sale" description="Opens the browser print dialog for the completed receipt."/><ToggleRow path="checkout.returnToNewSale" label="Return to new sale after completion" description="Clear the product search and category for the next customer. When disabled, keep the current product view."/></Card></>;}
 export function PaymentSettings() {
  const {draft,set}=useSettingsDraft();const [error,setError]=useState("");
  function change(method,enabled){const next=enabled?[...draft.paymentMethods,method]:draft.paymentMethods.filter(m=>m!==method);if(!next.length){setError("At least one payment method must remain enabled.");return;}setError("");set("paymentMethods",next);}

@@ -21,6 +21,7 @@ import {
   ProductsIcon,
   ReportsIcon,
   SalesIcon,
+  ScreenIcon,
   SettingsIcon,
 } from "@/components/ui/nav-icons";
 import { toast } from "sonner";
@@ -30,6 +31,8 @@ import { settleOfflineSales } from "@/lib/offline/offline-sales";
 import { clearSavedPage } from "@/lib/offline/page-cache";
 import { canAccessSection } from "@/lib/navigation";
 import { homePath } from "@/lib/permissions";
+import { screensOn } from "@/lib/settings-config";
+import { tidyCustomer } from "@/lib/customer-display";
 import { watchKeyboard } from "./keyboard-watch";
 import NetworkStatus from "@/components/offline/network-status";
 import ThemeToggle, { setTheme, useTheme } from "@/components/ui/theme-toggle";
@@ -63,6 +66,15 @@ const accountLinks = [
   ["Your account", "/account", AccountIcon, "Name and password"],
   ["Settings", "/settings", SettingsIcon, "Billing, payments, rewards, users and roles"],
 ];
+// The extra screens that are turned on in Settings.
+function screenLinks(settings) {
+  const on = screensOn(settings.kitchen);
+  return [
+    on.kitchen && ["Kitchen screen", "/kitchen", ScreenIcon, "Orders to make"],
+    on.orders && ["Order ready screen", "/orders-ready", ScreenIcon, "Token numbers to collect"],
+    on.customer && ["Customer display", "/customer-display", ScreenIcon, "Items, total and QR code"],
+  ].filter(Boolean);
+}
 // Profile menu (tablet and desktop): Your account, Settings, Cash register.
 const profileLinks = [
   accountLinks[0],
@@ -101,6 +113,7 @@ export default function AppShell({ user, settings, children }) {
     pageRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" });
   }, [section]);
   useEffect(() => watchKeyboard(), []);
+  useEffect(() => { if (section !== "pos") tidyCustomer(); }, [section]);
   // Any navigation closes the More panel.
   if (moreAt !== pathname) {
     setMoreAt(pathname);
@@ -274,7 +287,7 @@ export default function AppShell({ user, settings, children }) {
                         <div className="text-[13px] text-fg-2">@{user.username} · {role}</div>
                       </div>
                     </div>
-                    {profileLinks
+                    {[...profileLinks, ...screenLinks(settings)]
                       .filter(permitted)
                       .map(([label, href, Icon, hint]) => (
                         <Link
@@ -324,6 +337,7 @@ export default function AppShell({ user, settings, children }) {
           {moreOpen && (
             <MorePanel
               user={user}
+              screens={screenLinks(settings)}
               role={role}
               initial={initial}
               theme={theme}
@@ -433,7 +447,7 @@ function BottomBar({ pathname, permitted, moreOpen, onMore, onTab }) {
   );
 }
 
-function MorePanel({ user, role, initial, theme, permitted, pathname, pending, onLogout, onClose }) {
+function MorePanel({ user, screens, role, initial, theme, permitted, pathname, pending, onLogout, onClose }) {
   const online = useOnline();
   const panel = useRef(null);
   useEffect(() => {
@@ -507,6 +521,10 @@ function MorePanel({ user, role, initial, theme, permitted, pathname, pending, o
         {main.length > 0 && (
           <div className="overflow-hidden rounded-card border border-line bg-surface">{main}</div>
         )}
+        {screens.length > 0 && <>
+          <div className={cx(overline, "px-1 pt-1")}>Screens</div>
+          <div className="overflow-hidden rounded-card border border-line bg-surface">{group(screens, "bg-surface-3 text-fg")}</div>
+        </>}
         <div className={cx(overline, "px-1 pt-1")}>Account</div>
         <div className="overflow-hidden rounded-card border border-line bg-surface">
           {group(accountLinks, "bg-surface-3 text-fg")}

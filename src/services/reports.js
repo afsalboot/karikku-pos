@@ -6,6 +6,7 @@ import { dashboardClosing } from "./dashboard-overview.js";
 import { paymentTotals } from "../lib/sale-payments-sql.js";
 import { timed, timedSync } from "../lib/request-timing.js";
 import { getSettings } from "./settings.js";
+import { salesForecast, HISTORY_DAYS } from "../lib/forecast.js";
 
 const IST = "Asia/Kolkata";
 
@@ -29,6 +30,7 @@ export async function reports(request) {
   const url = new URL(request.url);
   const dashboard = url.pathname.endsWith("/dashboard");
   allow(user, dashboard ? "dashboard" : "reports");
+  if (!dashboard && url.searchParams.get("view") === "forecast") return ok(await timed("report_forecast", forecast));
   const dates = dateBounds(
     url.searchParams.get("from"),
     url.searchParams.get("to"),
@@ -174,6 +176,24 @@ export async function reports(request) {
 }
 
 const istDay = (date) => new Intl.DateTimeFormat("en-CA", { timeZone: IST }).format(date);
+
+// Past days and products, up to yesterday: today is not over yet.
+async function forecast() {
+  const { $gte: today } = dateBounds();
+  const where = sql`where s.status = 'COMPLETED' and s.created_at >= ${new Date(today.getTime() - HISTORY_DAYS * 86400000)} and s.created_at < ${today}`;
+  const day = sql`to_char(s.created_at at time zone ${IST}, 'YYYY-MM-DD')`;
+  const [daily, products] = await Promise.all([
+    sql`select ${day} as date, sum(s.total) as sales from pos.sales s ${where} group by 1`,
+    // Only what is still on the menu.
+    sql`select p._id, p.name, jsonb_object_agg(sold.day, sold.quantity) as days
+        from (select i."productId" as product_id, ${day} as day, sum(i.quantity) as quantity
+              from pos.sales s cross join lateral jsonb_to_recordset(s.items) as i("productId" text, quantity numeric)
+              ${where} group by 1, 2) sold
+          join pos.products p on p._id = sold.product_id
+        where p.active group by p._id, p.name`,
+  ]);
+  return salesForecast({ daily, products });
+}
 
 // The Reports page's deeper sections: when the shop is busy, bill sizes,
 // voids, sizes and add-ons, products that did not sell, top customers,

@@ -12,6 +12,8 @@ const sections = new Set([
   "settings",
   "account",
 ]);
+// Full-screen pages outside the workspace: a second tablet or a TV.
+const screens = new Set(["kitchen", "orders-ready", "customer-display"]);
 
 // True when the first segment of a path is a page of the signed-in
 // workspace. Anything else (such as the removed /help) is a 404.
@@ -30,7 +32,7 @@ export function safeReturnPath(value, fallback = "/pos") {
   )
     return fallback;
   const parts = value.slice(1).split("/");
-  if (parts.length === 1 && sections.has(parts[0])) return value;
+  if (parts.length === 1 && (sections.has(parts[0]) || screens.has(parts[0]))) return value;
   if (
     parts.length === 2 &&
     parts[0] === "sales" &&
@@ -40,10 +42,10 @@ export function safeReturnPath(value, fallback = "/pos") {
   return fallback;
 }
 
-// Billing, bills and the account page are open to every role. Staff and
+// Billing, bills, the account page and the extra screens are open to every role. Staff and
 // settings belong to Admin; everything else follows the role's permissions.
 export function canAccessSection(user, section) {
-  if (isAdmin(user) || ["pos", "sales", "account"].includes(section)) return true;
+  if (isAdmin(user) || ["pos", "sales", "account", ...screens].includes(section)) return true;
   if (["users", "settings"].includes(section)) return false;
   return can(user, section);
 }

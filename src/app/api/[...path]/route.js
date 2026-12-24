@@ -10,6 +10,7 @@ import { users, settings, roles } from "@/services/admin";
 import { customers } from "@/services/customers";
 import { loyalty } from "@/services/loyalty";
 import { backups } from "@/services/backups";
+import { kitchen, orderBoard, customerDisplay } from "@/services/screens";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const dispatch = endpoint(async (request, context) => {
@@ -38,6 +39,9 @@ const dispatch = endpoint(async (request, context) => {
     settings,
     loyalty,
     backups,
+    kitchen,
+    "order-board": orderBoard,
+    "customer-display": customerDisplay,
   };
   if (!resources[resource]) fail(404, "Endpoint not found");
   const collectionMethods = {
@@ -55,6 +59,9 @@ const dispatch = endpoint(async (request, context) => {
     "day-sessions": ["GET", "POST"],
     loyalty: ["GET", "POST", "PATCH"],
     backups: ["GET"],
+    kitchen: ["GET", "POST"],
+    "order-board": ["GET"],
+    "customer-display": ["GET", "POST"],
   };
   const detailMethods = {
     backups: ["GET", "POST"],
@@ -67,6 +74,7 @@ const dispatch = endpoint(async (request, context) => {
     users: ["PATCH"],
     roles: ["PATCH", "DELETE"],
     loyalty: ["GET", "POST", "PATCH"],
+    kitchen: ["PATCH"],
   };
   if (
     !(

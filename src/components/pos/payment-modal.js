@@ -21,6 +21,7 @@ export default function PaymentModal({
   error,
   onPay,
   onClose,
+  onStage,
 }) {
   const count = cart.items.reduce((sum, item) => sum + item.quantity, 0);
   const formId = useId();
@@ -66,6 +67,9 @@ export default function PaymentModal({
     totals?.tax.enabled && [`GST (${totals.tax.rate}%)`, checkoutTotals.tax.amount],
   ].filter(Boolean);
   const showCustomer = checkoutSettings.customerPrompt !== "NEVER";
+  // For the customer's screen: how they are paying and the total after rewards.
+  const stage = JSON.stringify({ method: draft.split ? "Split" : draft.method || "", total: checkoutTotals?.total || 0, lines: breakdown.map(([label, amount]) => ({ label, amount })) });
+  useEffect(() => { onStage?.(JSON.parse(stage)); }, [stage, onStage]);
   return <Modal
       closable={!pending}
       title="Payment"

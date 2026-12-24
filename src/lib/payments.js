@@ -68,3 +68,7 @@ export function normalizePayment(input, total, enabled = saleMethods) {
       : {}),
   };
 }
+// Likely cash handed over: the bill rounded up to the next 50, 100, 200 and
+// 500. "Exact" has its own button, and ₹2,000 notes are out of circulation.
+export const quickAmounts = (due) =>
+  [...new Set([50, 100, 200, 500].map((step) => Math.ceil((due + 0.001) / step) * step))];

@@ -2,7 +2,13 @@ export const checkoutDefaults = { defaultQuantity: 1, allowCustomQuantity: true,
 export const receiptDefaults = { showLogo: true, showCustomer: true, showCashier: true, showPayment: true, showLoyalty: true, copies: 1 };
 export const discountDefaults = { types: ["percentage", "fixed"], maximumPercentage: 100, maximumFixed: 1000000, requireReason: false };
 // Order tokens and the ticket for whoever makes the drinks; both off until chosen.
-export const kitchenDefaults = { tokens: false, ticket: false, autoPrint: true };
+export const kitchenDefaults = { tokens: false, ticket: false, autoPrint: true, screen: false, orderScreen: false, customerDisplay: false };
+// Which extra screens work now. "Order ready" calls token numbers that the
+// kitchen screen marks as ready, so it needs both.
+export function screensOn(kitchen) {
+  const { tokens, screen, orderScreen, customerDisplay } = { ...kitchenDefaults, ...kitchen };
+  return { kitchen: screen, orders: screen && tokens && orderScreen, customer: customerDisplay };
+}
 // The shop's details as printed on a bill, kept with every sale.
 export const businessSnapshot = (settings) => ({
   name: settings.businessName,
