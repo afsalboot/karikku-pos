@@ -13,8 +13,8 @@ import { useData } from "@/hooks/useData";
 import { printThermalReceipt } from "@/lib/receipt-print";
 import { btn, cx, modalFooter } from "@/components/ui/kit";
 // The receipt is paper (DESIGN.md 11): pure black on white in both themes,
-// sized in mm for 80mm and 58mm thermal rolls. Solid black parts (printer
-// mark, TOTAL bar, reward band) use print-color-adjust so they print even
+// sized in mm for 80mm and 58mm thermal rolls. Solid black parts (the TOTAL
+// bar, reward band) use print-color-adjust so they print even
 // when the browser leaves out background graphics. react-to-print copies the
 // compiled Tailwind CSS into the print frame.
 const ink = "[print-color-adjust:exact] [-webkit-print-color-adjust:exact]";
@@ -44,8 +44,7 @@ export function Receipt({ sale, contentRef, loyaltyEnabled = false }) {
       className={cx("receipt mx-auto box-border flex max-w-full flex-col gap-1 bg-white px-[3mm] leading-[1.3] text-black tabular-nums [overflow-wrap:anywhere] print:mx-auto print:border-0 print:shadow-none", narrow ? "text-[10.5px]" : "text-[12.5px]")}
       style={{ width, fontFamily: "var(--font-inter, Arial), Arial, sans-serif" }}
     >
-      <header className="receipt-header flex flex-col items-center gap-1 text-center print:break-inside-avoid">
-        <span className={cx("receipt-mark block size-[5mm] rounded-full border-[2.5mm] border-solid border-black bg-black", ink)} role="img" aria-label="Printer mark" />
+      <header className="receipt-header flex flex-col items-center gap-1 pt-[4mm] text-center print:break-inside-avoid">
         {preferences.showLogo
           ? <div className={cx("receipt-brand mx-auto aspect-[900/622] overflow-hidden", narrow ? "w-[72%]" : "w-[62%]")}><img className="block h-auto w-[113.778%] max-w-none object-contain -mt-[26.333%] -ml-[7.222%]" src="/receipt-logo.jpeg" alt="Karikku Juice Shop" width="1024" height="1536" /></div>
           : <h2 className="my-0.5 text-[1.4em] font-extrabold">Karikku Juice Shop</h2>}

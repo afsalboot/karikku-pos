@@ -197,8 +197,7 @@ try {
       markWidth: mark.getBoundingClientRect().width * 25.4 / 96,
       ink: getComputedStyle(mark).borderBottomColor,
       thickness: parseFloat(getComputedStyle(mark).borderBottomWidth) * 25.4 / 96,
-      markTop: el.querySelector('.receipt-mark').getBoundingClientRect().top,
-      markInk: getComputedStyle(el.querySelector('.receipt-mark')).backgroundColor,
+      brandTop: el.querySelector('.receipt-brand').getBoundingClientRect().top * 25.4 / 96,
     };
   });
   assert.ok(footerGap.distance >= 9.5, 'Cut mark preserves about 10mm below the final footer line');
@@ -206,8 +205,7 @@ try {
   assert.ok(Math.abs(footerGap.markWidth - 4) < 0.1);
   assert.equal(footerGap.ink, 'rgb(0, 0, 0)');
   assert.ok(footerGap.thickness > 0, 'Trailing space is protected by actual printed ink');
-  assert.equal(footerGap.markTop, 0, 'Printer mark begins at the selected sheet top');
-  assert.equal(footerGap.markInk, 'rgb(0, 0, 0)', 'Printer mark is solid black');
+  assert.ok(Math.abs(footerGap.brandTop - 4) < 0.1, 'The logo has 4mm of blank paper above it');
   console.log(`Thermal PDF: ${(Number(mediaBoxes[0][1]) * 25.4 / 72).toFixed(1)}mm wide, ${(Number(mediaBoxes[0][2]) * 25.4 / 72).toFixed(1)}mm high`);
   const sales = (await call("/sales")).data.items;
   assert.equal(sales.length, 1);

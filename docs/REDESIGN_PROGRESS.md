@@ -203,7 +203,7 @@ Check after each step:
 
 ### Step 13: Receipt, 80 mm and 58 mm (done, 2026-12-13)
 - `sales/receipt.js` `Receipt` is rebuilt to DESIGN.md 11 and `Receipt.dc.html`. Pure black on white in both themes. Base text is 12.5px at 80 mm and 10.5px at 58 mm, and every size is in `em`, so 58 mm scales down as a whole. Order:
-  1. A 5 mm printer mark.
+  1. A 5 mm printer mark (removed 2026-12-24: it looked like a hole above the logo).
   2. Logo (62%; 72% at 58 mm), address, "Ph 95265 32437".
   3. A thick rule, then "BILL NO." with the number.
   4. A Date / Cashier / Customer / Phone grid (customer only when one is added).

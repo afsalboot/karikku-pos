@@ -297,8 +297,9 @@ export default function SalesWorkspace() {
                           <span className="min-w-0 flex-1">
                             <span className={cx("block truncate text-[15px] font-semibold", s.status !== "COMPLETED" && "text-fg-2")}>{s.customer?.name || "Walk-in"}</span>
                             <span className="block truncate text-[12px] text-fg-2">
-                              {saleDate(s.createdAt, true)} · {s.invoiceNumber}{tokenOf(s) && ` · Token ${tokenOf(s)}`}
+                              {saleDate(s.createdAt, true)} · {s.invoiceNumber}
                             </span>
+                            {tokenOf(s) && <span className="sale-token-tag block truncate text-[12px] font-medium text-fg-2">Token {tokenOf(s)}</span>}
                           </span>
                           <span className="flex shrink-0 flex-col items-end gap-1">
                             <strong className={cx("text-[15px] tabular-nums", s.status !== "COMPLETED" && "text-fg-3 line-through")}>{formatCurrency(s.total)}</strong>

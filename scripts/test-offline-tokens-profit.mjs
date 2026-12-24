@@ -286,6 +286,19 @@ try {
   await shot("kitchen-ticket");
   await page.getByRole("dialog", { name: "Kitchen ticket" }).locator("footer").getByRole("button", { name: "Close" }).click();
 
+  // On a phone the token is never cut off, even beside a long customer name
+  await sql`update pos.sales set customer = ${sql.json({ name: "Muhammed Abdul Rahman Kunhippa", phone: "9000000001" })} where _id = (select _id from pos.sales where token_number is not null and status = 'COMPLETED' order by created_at desc limit 1)`;
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto(`${base}/sales`);
+  await page.locator(".sale-token-tag").first().waitFor();
+  await page.getByText(/^Muhammed Abdul/).first().waitFor();
+  ok(await page.evaluate(() => [...document.querySelectorAll(".sales-invoice")].every((row) => {
+    const tag = row.querySelector(".sale-token-tag");
+    return !tag || tag.scrollWidth <= tag.clientWidth + 1;
+  }) && document.documentElement.scrollWidth <= innerWidth + 1), "Tokens fit in the phone list");
+  await shot("sales-phone-token");
+  await page.setViewportSize({ width: 1280, height: 900 });
+
   // Automatic printing: one job with the receipt, then the ticket on its own page
   const latest = await api(owner, "/settings");
   await saveSettings({ kitchen: { tokens: true, ticket: true, autoPrint: true }, checkout: { ...latest.checkout, autoPrint: true } });
