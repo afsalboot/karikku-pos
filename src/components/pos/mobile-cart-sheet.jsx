@@ -83,7 +83,8 @@ export default function MobileCartSheet({ cartProps, onClose }) {
       }} onPointerCancel={() => { swipe.current = null; dragged.current = true; }}><span aria-hidden="true" className="h-1 w-9 rounded-full bg-line-strong" /></button>
       <CartPanel {...cartProps} onClose={() => requestClose()}
         onProceed={() => requestClose(cartProps.onProceed)}
-        onClear={() => requestClose(cartProps.onClear)} />
+        onClear={() => requestClose(cartProps.onClear)}
+        onHold={() => requestClose(cartProps.onHold)} />
     </dialog>, document.body,
   );
 }

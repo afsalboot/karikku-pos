@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ShoppingBag, UserRoundPlus, X } from "lucide-react";
+import { PauseCircle, ShoppingBag, UserRoundPlus, X } from "lucide-react";
 import { formatCurrency, formatPrice } from "@/lib/client";
 import CartItem from "./cart-item";
 import CustomerPicker from "./customer-picker";
@@ -124,6 +124,7 @@ export default function CartPanel({
   calculationError,
   onProceed,
   onClear,
+  onHold,
   onClose,
   customer,
   setCustomer,
@@ -156,11 +157,22 @@ export default function CartPanel({
         )}
       >
         <div className="flex flex-1 items-center gap-2">
-          <h2 className="font-display text-[19px] font-semibold">Current sale</h2>
-          <p className="rounded-full bg-surface-3 px-2.5 py-1 text-[12px] font-semibold text-neutral-ink" aria-live="polite">
-            {count} {count === 1 ? "item" : "items"}
+          <h2 className="whitespace-nowrap font-display text-[19px] font-semibold max-[420px]:text-[17px]">Current sale</h2>
+          <p className="whitespace-nowrap rounded-full bg-surface-3 px-2.5 py-1 text-[12px] font-semibold text-neutral-ink" aria-live="polite">
+            {count}<span className="max-[420px]:sr-only"> {count === 1 ? "item" : "items"}</span>
           </p>
         </div>
+        <button
+          type="button"
+          aria-label="Hold this sale"
+          title="Park this sale and start the next one"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-[14px] font-semibold text-brand-fg hover:enabled:underline disabled:text-disabled"
+          disabled={pending || !cart.items.length}
+          onClick={onHold}
+        >
+          <PauseCircle size={17} aria-hidden="true" />
+          Hold
+        </button>
         <button
           type="button"
           aria-label="Clear cart"

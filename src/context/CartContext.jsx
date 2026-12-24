@@ -41,6 +41,11 @@ export function CartProvider({ children }) {
     setItems([]);
     setDiscount({ type: "fixed", value: 0 });
   }
+  // Swap in a stored bill (one that was on hold).
+  function loadCart(bill) {
+    setItems(bill.items);
+    setDiscount(bill.discount);
+  }
   const calculateSubtotal = () =>
     money(
       items.reduce(
@@ -65,6 +70,7 @@ export function CartProvider({ children }) {
         increaseQuantity: (key) => quantity(key, 1),
         decreaseQuantity: (key) => quantity(key, -1),
         clearCart,
+        loadCart,
         setNote: note,
         calculateSubtotal,
         calculateDiscount,

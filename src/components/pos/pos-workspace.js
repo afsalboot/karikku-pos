@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import ProductBrowser from "./product-browser";
 import CartPanel from "./cart-panel";
 import MobileCartSheet from "./mobile-cart-sheet";
@@ -16,6 +16,10 @@ import { ConfirmModal } from "@/components/ui/shared";
 import { ReceiptModal, AutomaticReceiptPrint } from "@/components/sales/receipt";
 import { settingsWithDefaults } from "@/lib/settings-config";
 import { customerSchema } from "@/lib/validation";
+import HeldBillsModal, { billName } from "./held-bills-modal";
+import { useHeldBills } from "@/hooks/useHeldBills";
+import { billSnapshot, readDraft, refreshItems, refreshMessage, saveDraft } from "@/lib/held-bills";
+import { holdBill, menuProducts, removeHeldBill, takeHeldBill } from "@/lib/offline/held-bills";
 export default function PosWorkspace({ duplicateId }) {
   return (
     <CartProvider>
@@ -78,6 +82,99 @@ function Pos({ duplicateId }) {
     calculationError = error.message;
   }
   const addItem = cart.addItem;
+  // Keep the cart through a refresh. Wait until the stored one is back before
+  // saving, so an empty first render does not wipe it.
+  const { items: draftItems, discount: draftDiscount, setDiscount: restoreDiscount } = cart;
+  const [restored, setRestored] = useState(false);
+  const userId = user._id;
+  useEffect(() => {
+    let active = true;
+    async function restore() {
+      const draft = readDraft(userId);
+      if (draft) {
+        const fresh = await menuProducts()
+          .then((menu) => (menu.length ? refreshItems(draft.items, menu) : null))
+          .catch(() => null);
+        if (!active) return;
+        const { items, ...changes } = fresh || { items: draft.items, removed: [], repriced: false };
+        items.forEach((item) => addItem(item));
+        if (items.length) {
+          restoreDiscount(draft.discount);
+          setCustomer((now) => (now.name || now.phone ? now : draft.customer));
+          requestId.current = draft.requestId;
+        }
+        const message = refreshMessage(changes);
+        if (message) toast.info(message);
+      }
+      if (active) setRestored(true);
+    }
+    restore();
+    return () => { active = false; };
+    // Once per visit: addItem changes on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+  useEffect(() => {
+    if (restored) saveDraft(userId, billSnapshot({ items: draftItems, discount: draftDiscount, customer, requestId: requestId.current }));
+  }, [restored, userId, draftItems, draftDiscount, customer]);
+
+  const held = useHeldBills();
+  const [heldOpen, setHeldOpen] = useState(false);
+  const [holding, setHolding] = useState(false);
+  const currentBill = () => ({
+    id: crypto.randomUUID(),
+    heldBy: user.name,
+    ...billSnapshot({ items: cart.items, discount: cart.discount, customer, requestId: requestId.current, total: totals?.total ?? cart.calculateSubtotal() }),
+  });
+  async function hold() {
+    if (holding || !cart.items.length) return;
+    setHolding(true);
+    try {
+      const bill = currentBill();
+      await holdBill(bill);
+      reset();
+      toast.success("Sale put on hold", { description: `${billName(bill)} · ${formatCurrency(bill.total)}` });
+    } catch {
+      toast.error("This device could not save the bill. The sale is still open.");
+    } finally {
+      setHolding(false);
+    }
+  }
+  async function openHeld(bill) {
+    if (holding) return;
+    setHolding(true);
+    try {
+      const { items, ...changes } = refreshItems(bill.items, await menuProducts());
+      if (!items.length) {
+        toast.error("Nothing on this bill can be sold right now", { description: "It stays on hold. Check the menu, or remove the bill." });
+        return;
+      }
+      const parked = cart.items.length ? currentBill() : null;
+      if (!(await takeHeldBill(bill.id, parked))) {
+        toast.error("This bill was already opened in another tab");
+        return;
+      }
+      cart.loadCart({ items, discount: bill.discount });
+      setCustomerError("");
+      setPaymentError("");
+      setCustomer(bill.customer);
+      requestId.current = bill.requestId;
+      setHeldOpen(false);
+      const message = [parked && "The other sale is now on hold.", refreshMessage(changes)].filter(Boolean).join(" ");
+      if (message) toast.info(message);
+    } catch {
+      toast.error("The held bill could not be opened. Try again.");
+    } finally {
+      setHolding(false);
+    }
+  }
+  async function removeHeld(bill) {
+    try {
+      await removeHeldBill(bill.id);
+      toast(`Removed ${billName(bill)}`, { action: { label: "Undo", onClick: () => holdBill(bill).catch(() => toast.error("The bill could not be put back")) } });
+    } catch {
+      toast.error("The held bill could not be removed. Try again.");
+    }
+  }
   const add = useCallback((product, variant, addons = [], quantity = preferences.defaultQuantity) => {
     addItem({
       quantity,
@@ -123,6 +220,7 @@ function Pos({ duplicateId }) {
     setPending(true);
     setPaymentError("");
     requestId.current ||= crypto.randomUUID();
+    saveDraft(userId, billSnapshot({ items: cart.items, discount: cart.discount, customer, requestId: requestId.current }));
     try {
       const sale = await api("/sales", {
         method: "POST",
@@ -190,6 +288,8 @@ function Pos({ duplicateId }) {
           select={select}
           takeOne={takeOne}
           items={cart.items}
+          heldCount={held.length}
+          onShowHeld={() => setHeldOpen(true)}
         />
         <CartPanel
           cart={cart}
@@ -200,6 +300,7 @@ function Pos({ duplicateId }) {
           calculationError={calculationError}
           onProceed={proceed}
           onClear={() => setClearing(true)}
+          onHold={hold}
           customer={customer}
           setCustomer={changeCustomer}
           customerPrompt={preferences.customerPrompt}
@@ -224,8 +325,19 @@ function Pos({ duplicateId }) {
         cart, user, settings, pending, totals, calculationError,
         onProceed: proceed,
         onClear: () => setClearing(true),
+        onHold: hold,
         customer, setCustomer: changeCustomer, customerPrompt: preferences.customerPrompt, customerError,
       }} />}
+      {heldOpen && (
+        <HeldBillsModal
+          bills={held}
+          busy={holding}
+          cartInUse={cart.items.length > 0}
+          onOpen={openHeld}
+          onRemove={removeHeld}
+          onClose={() => setHeldOpen(false)}
+        />
+      )}
       {configure && (
         <ConfigureProduct
           product={configure}
@@ -280,6 +392,7 @@ function Pos({ duplicateId }) {
           onClose={() => setClearing(false)}
           onConfirm={() => {
             cart.clearCart();
+            requestId.current = null;
             setClearing(false);
           }}
         />

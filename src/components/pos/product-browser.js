@@ -1,6 +1,6 @@
 ﻿import ProductImage from "./product-image";
 import { memo } from "react";
-import { Minus, Search, Sparkles, X } from "lucide-react";
+import { Minus, PauseCircle, Search, Sparkles, X } from "lucide-react";
 import { formatPrice } from "@/lib/client";
 import { productDiscountCents, productPrice } from "@/lib/calculations";
 import { Notice, EmptyState, Pagination } from "@/components/ui/shared";
@@ -22,6 +22,8 @@ function ProductBrowser({
   select,
   takeOne,
   items,
+  heldCount = 0,
+  onShowHeld,
 }) {
   const visible =
     products.data?.items.filter((product) => product.categoryId?.active) || [];
@@ -75,6 +77,18 @@ function ProductBrowser({
               </button>
             )}
           </div>
+          {heldCount > 0 && (
+            <button
+              type="button"
+              className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-control border border-warning/30 bg-warning-soft px-3.5 text-[14px] font-semibold text-warning"
+              aria-label={`Bills on hold, ${heldCount}`}
+              onClick={onShowHeld}
+            >
+              <PauseCircle size={17} aria-hidden="true" />
+              Held
+              <span className="tabular-nums">{heldCount}</span>
+            </button>
+          )}
           {products.data && (
             <p className="hidden shrink-0 text-[13px] text-fg-2 @lg:block" aria-live="polite">
               {visible.length} {visible.length === 1 ? "product" : "products"}

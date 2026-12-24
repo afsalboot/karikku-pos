@@ -14,6 +14,7 @@
     "seed:admin": "node scripts/seed-admin.mjs",
     "seed:demo": "node scripts/seed-admin.mjs --demo",
     "setup:supabase": "node scripts/setup-supabase.mjs",
+    "test:held-bills": "node scripts/test-held-bills.mjs",
     "test:loyalty-refunds": "node scripts/test-loyalty-refunds.mjs",
     "test:touch": "node scripts/test-touch-targets.mjs",
     "app:sync": "node capacitor/sync.mjs",

@@ -15,6 +15,7 @@ class KarikkuOfflineDatabase extends Dexie {
       pendingSync: "++id, [status+nextAttemptAt], entityType, entityId, createdAt",
       syncMetadata: "entityType, lastSyncedAt",
     });
+    this.version(2).stores({ heldBills: "id, savedAt" });
   }
 }
 

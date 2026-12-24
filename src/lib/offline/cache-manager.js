@@ -61,9 +61,11 @@ async function syncCatalogInternal({ force = false, version } = {}) {
 
 export function syncCatalog(options = {}) {
   const version = mutationVersion();
-  // Force bypasses the TTL, not an already-current network snapshot.
-  if (activeCatalogSync?.version === version) return activeCatalogSync.promise;
-  const sync = { version, promise: null };
+  const force = Boolean(options.force);
+  // Force bypasses the TTL, not an already-current network snapshot. It must
+  // not join an unforced sync, which may skip the download altogether.
+  if (activeCatalogSync?.version === version && (activeCatalogSync.force || !force)) return activeCatalogSync.promise;
+  const sync = { version, force, promise: null };
   sync.promise = (async () => {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {

@@ -113,7 +113,7 @@ Known limits: Google blocks its sign-in inside embedded WebViews, so connect Goo
 - Cancelled/refunded sales remain in history and are excluded from completed-sales reports for the original sale date. Reports are sales-status summaries, not a general accounting ledger.
 - Reporting dates use Asia/Kolkata. Maximum report range is 366 days. Product/category reports show up to 500 groups, with product/category revenue before bill discount and tax; payment/cashier totals include both.
 - Cashiers can access sales history and printing. Products, users, settings administration, and reports are admin-only; cashier discounts, expenses, and day closing require their settings flags.
-- Financial records are saved in Supabase Postgres. Incomplete carts stay in memory. The earlier browser-only product prototype is not automatically imported; its existing browser data is not deleted.
+- Financial records are saved in Supabase Postgres. An unfinished cart is kept in the browser tab (session storage) for the business day, and bills put on hold are kept on that device (IndexedDB) until opened or removed; neither reaches the server before checkout. The earlier browser-only product prototype is not automatically imported; its existing browser data is not deleted.
 
 ## Code map
 
@@ -149,7 +149,7 @@ The page runner reserves ports 3117–3120, generates temporary staff credential
 tests maintenance and failure configurations, and writes screenshots under
 `test-results/production-pages/`. It does not connect to the configured shop database.
 The offline fallback becomes available after a successful online visit installs the
-service worker. It does not support saving sales offline or restoring unfinished carts.
+service worker. It does not support saving sales offline.
 
 ```powershell
 npm run lint

@@ -22,6 +22,8 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ UPI QR code at checkout, with tap to enlarge
 - ✅ Customer lookup in the cart
 - ✅ "Sell again" from an old bill
+- ✅ Hold a bill and open it later, on the same device; prices and availability are rechecked when it opens
+- ✅ The current cart survives a refresh or a visit to another page
 - ✅ Sold-out products blocked at checkout; a retried checkout never creates a second bill
 
 ### Bills and receipts
@@ -88,7 +90,6 @@ Effort is relative: **S** small, **M** medium, **L** large.
 
 | | # | Feature | Why it helps the shop | Effort |
 |---|---|---|---|---|
-| 💡 | 1 | **Hold a bill** | Park one order and serve the next customer. Also keep the cart after a refresh; today it is lost | S |
 | 💡 | 2 | **Send the bill on WhatsApp** | Saves paper, and gives customers a reason to share their number | S |
 | 💡 | 3 | **Offline billing** | Keep selling when the internet drops. Needs care with invoice numbers, loyalty and sold-out items | L |
 | 💡 | 4 | **Automatic daily backup** | Backups are manual today, so a missed one can mean lost records | M |
@@ -133,7 +134,7 @@ Effort is relative: **S** small, **M** medium, **L** large.
 
 ## 4. Suggested order
 
-1. Hold a bill, then WhatsApp bills: small jobs that help every day.
+1. WhatsApp bills: a small job that helps every day.
 2. Automatic backup.
 3. Token number and kitchen ticket.
 4. Cost and profit per product.

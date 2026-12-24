@@ -168,3 +168,22 @@ test("a product edit invalidates an old snapshot, and page failures never publis
     Object.defineProperty(globalThis, "navigator", original);
   }
 });
+
+test("a forced refresh does not join a background sync that skips the download", async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { onLine: true } });
+  let price = 60;
+  const f = await fixture(async (path) => path === "/categories" ? [category] : { items: [product("a", price)], pages: 1 });
+  try {
+    await f.syncCatalog({ force: true });
+    price = 70;
+    const background = f.syncCatalog(), forced = f.syncCatalog({ force: true });
+    assert.equal(await background, false);
+    assert.equal(await forced, true);
+    assert.equal(f.store.get("a").basePrice, 70);
+  } finally {
+    f.close();
+    if (original) Object.defineProperty(globalThis, "navigator", original);
+    else delete globalThis.navigator;
+  }
+});
