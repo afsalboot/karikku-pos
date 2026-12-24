@@ -1,4 +1,5 @@
 import { safeReturnPath } from "./navigation.js";
+import { clearSavedPage } from "./offline/page-cache.js";
 const referenceCache = new Map();
 const inFlightReferenceRequests = new Map();
 const REFERENCE_CACHE_MS = 15000;
@@ -36,6 +37,11 @@ const isReferencePath = (path) =>
     "/loyalty/settings",
   ].includes(path);
 
+// The request may or may not have arrived; `isUnreachable` says to treat the
+// server as out of reach rather than as having refused.
+const unreachable = () => Object.assign(new Error("Unable to reach the server. Check your connection and try again."), { network: true });
+export const isUnreachable = (error) => Boolean(error?.network) || [502, 503, 504].includes(error?.status);
+
 async function request(path, options) {
   let response;
   try {
@@ -48,13 +54,16 @@ async function request(path, options) {
     });
   } catch (error) {
     if (error.name === "AbortError") throw error;
-    throw new Error(
-      "Unable to reach the server. Check your connection and try again.",
-    );
+    throw unreachable();
   }
   const result = await response
     .json()
-    .catch(() => ({ message: "The server returned an invalid response" }));
+    .catch((error) => {
+      if (error.name === "AbortError") throw error;
+      // A success cut off half way: never pass it on as an empty result.
+      if (response.ok) throw unreachable();
+      return { message: "The server returned an invalid response" };
+    });
   if (!response.ok) {
     // A full navigation clears all in-memory cart and user state after session expiry.
     if (
@@ -62,12 +71,13 @@ async function request(path, options) {
       !["/auth/login", "/auth/logout"].includes(path)
     ) {
       invalidateReferences();
+      clearSavedPage();
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign(
         `/login?reason=expired&next=${encodeURIComponent(safeReturnPath(window.location.pathname))}`,
       );
     }
-    throw new Error(result.message || "Request failed");
+    throw Object.assign(new Error(result.message || "Request failed"), { status: response.status, reason: result.reason });
   }
   return result.data;
 }

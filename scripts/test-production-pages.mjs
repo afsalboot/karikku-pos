@@ -185,7 +185,7 @@ try {
   await expect(page.getByText("Offline", { exact: true })).toBeVisible();
   await expect(
     page.getByText(
-      "Keep this tab open to retain unfinished work. Reconnect before saving a sale.",
+      "No connection. You can keep billing.",
     ),
   ).toBeVisible();
   await page.screenshot({

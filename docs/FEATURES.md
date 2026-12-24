@@ -24,6 +24,8 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ "Sell again" from an old bill
 - ✅ Hold a bill and open it later, on the same device; prices and availability are rechecked when it opens
 - ✅ The current cart survives a refresh or a visit to another page
+- ✅ Token numbers, from 1 every business day, after payment and on the receipt (off until turned on in Settings, Checkout)
+- ✅ Offline billing: New sale opens and bills without a connection, and sends the bills when it returns. Rewards can't be used offline
 - ✅ Sold-out products blocked at checkout; a retried checkout never creates a second bill
 
 ### Bills and receipts
@@ -31,12 +33,14 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Sales history with search and filters
 - ✅ Full refund and cancel, controlled by role
 - ✅ 58 mm and 80 mm receipts, reprint, optional auto-print
+- ✅ Kitchen ticket with sizes, add-ons and notes and no prices, printed by itself or on request (off until turned on in Settings, Checkout)
 - ✅ Shop logo, footer and invoice number format
 - ✅ Optional GST at one rate for the whole shop
 
 ### Products
 
 - ✅ Add and edit products, with pictures, categories, sizes and add-ons
+- ✅ Cost to make, for each product, size and add-on; hidden from staff who don't manage products
 - ✅ Available / sold out switch, and hidden products
 - ✅ Mass update and mass delete
 
@@ -56,6 +60,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 
 - ✅ Live dashboard: insights, daily target, cash drawer, busy hours and staff
 - ✅ Reports on sales, products, money and people, with comparisons
+- ✅ Profit by product, after discounts and cost; sales without a saved cost are listed apart
 - ✅ Print reports and export them as CSV
 
 ### Staff, settings and data
@@ -78,9 +83,8 @@ These promise something the app doesn't do yet, so they come before new features
 |---|---|---|---|
 | 🟡 | Reward expiry | Settings hold an expiry for cashback (6 months) and stamp rewards (90 days), but nothing ever expires | Expire old balances, and warn the customer first |
 | 🟡 | Member tiers | Checkout shows a tier, but nothing ever moves a customer up from Bronze | Add tier rules, or hide the tier |
-| 🟡 | Offline billing | The menu is stored on the device and a sync queue is written, but nothing uses the queue. A sale needs internet | See suggestion 3 |
 
-Code: `src/services/loyalty.js`, `src/lib/offline/sync-manager.js`.
+Code: `src/services/loyalty.js`.
 
 ## 3. Suggested
 
@@ -91,10 +95,7 @@ Effort is relative: **S** small, **M** medium, **L** large.
 | | # | Feature | Why it helps the shop | Effort |
 |---|---|---|---|---|
 | 💡 | 2 | **Send the bill on WhatsApp** | Saves paper, and gives customers a reason to share their number | S |
-| 💡 | 3 | **Offline billing** | Keep selling when the internet drops. Needs care with invoice numbers, loyalty and sold-out items | L |
 | 💡 | 4 | **Automatic daily backup** | Backups are manual today, so a missed one can mean lost records | M |
-| 💡 | 5 | **Token number and kitchen ticket** | Call out orders in a rush; the juice maker sees sizes and notes | M |
-| 💡 | 6 | **Cost and profit per product** | Reports show sales minus expenses, not which juice makes the most money | M |
 
 ### Counter
 
@@ -136,6 +137,3 @@ Effort is relative: **S** small, **M** medium, **L** large.
 
 1. WhatsApp bills: a small job that helps every day.
 2. Automatic backup.
-3. Token number and kitchen ticket.
-4. Cost and profit per product.
-5. Offline billing, as a project of its own.

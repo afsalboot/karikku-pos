@@ -1,5 +1,31 @@
 // Bump the version to drop every older cache on activate.
-const CACHE = "karikku-static-v4";
+const CACHE = "karikku-static-v5";
+// The saved New sale page and its files, written by src/lib/offline/page-cache.js.
+const PAGE_CACHE = "karikku-pages";
+const PAGE_WAIT = 8000;
+
+const savedPage = async () => (await caches.open(PAGE_CACHE)).match("/pos", { ignoreVary: true });
+
+// Pages always come from the server when it answers. New sale opens from its
+// saved copy when the server cannot be reached or takes too long.
+async function openPage(request, pathname) {
+  const saved = pathname === "/pos" ? await savedPage() : null;
+  const network = fetch(request);
+  try {
+    if (!saved) return await network;
+    const response = await Promise.race([
+      network,
+      new Promise((resolve) => setTimeout(resolve, PAGE_WAIT, null)),
+    ]);
+    if (response && response.status < 500) return response;
+    network.catch(() => {});
+    return saved;
+  } catch {
+    if (saved) return saved;
+    if (pathname === "/" && (await savedPage())) return Response.redirect("/pos", 302);
+    return caches.match("/offline.html");
+  }
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -36,9 +62,7 @@ self.addEventListener("fetch", (event) => {
     url.origin === self.location.origin &&
     !url.pathname.startsWith("/api/")
   ) {
-    event.respondWith(
-      fetch(request).catch(() => caches.match("/offline.html")),
-    );
+    event.respondWith(openPage(request, url.pathname));
     return;
   }
   // Only content-hashed build files are safe to serve cache-first: their
@@ -51,9 +75,16 @@ self.addEventListener("fetch", (event) => {
     url.pathname.startsWith("/_next/static/") &&
     !url.pathname.startsWith("/_next/static/development/") &&
     !url.search;
-  if (!cacheable) return;
+  if (!cacheable) {
+    // Logos saved with the New sale page, for when they cannot be fetched.
+    if (request.method === "GET" && request.destination === "image" && url.origin === self.location.origin)
+      event.respondWith(
+        fetch(request).catch(async () => (await caches.match(request, { ignoreVary: true })) || Response.error()),
+      );
+    return;
+  }
   event.respondWith(
-    caches.match(request).then(async (cached) => {
+    caches.match(request, { ignoreVary: true }).then(async (cached) => {
       if (cached) return cached;
       const response = await fetch(request);
       if (response.ok) {

@@ -76,6 +76,7 @@ export default function ProductDetails({ id, version, onEdit, onDuplicate, onTog
               <div className="shrink-0 text-right">
                 <strong className="figure block text-[24px] font-bold leading-tight tabular-nums text-fg">{formatCurrency(live ? productPrice(p, p.basePrice) : p.basePrice)}</strong>
                 {live && <s className="text-[13px] tabular-nums text-fg-3">{formatCurrency(p.basePrice)}</s>}
+                {!p.variantsEnabled && <small className="block text-[12px] tabular-nums text-fg-2">{Number.isFinite(p.costPrice) ? `Costs ${formatCurrency(p.costPrice)}` : "Cost not set"}</small>}
               </div>
             </header>
             <div className="overflow-hidden rounded-card border border-line [&>button]:border-b [&>button]:border-line-soft [&>button:last-child]:border-b-0">
@@ -103,6 +104,7 @@ export default function ProductDetails({ id, version, onEdit, onDuplicate, onTog
                     <span className="text-right tabular-nums">
                       <strong>{formatCurrency(live ? productPrice(p, v.price) : v.price)}</strong>
                       {live && <s className="ml-1.5 text-[12px] text-fg-3">{formatCurrency(v.price)}</s>}
+                      <small className="block text-[12px] text-fg-2">{Number.isFinite(v.cost) ? `Costs ${formatCurrency(v.cost)}` : "Cost not set"}</small>
                     </span>
                   </div>
                 ))

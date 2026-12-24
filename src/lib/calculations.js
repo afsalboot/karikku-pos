@@ -62,6 +62,16 @@ export function productDiscountCents(product, priceCents, today = businessDate()
 export const productPrice = (product, price, today) =>
   money(cents(price) - productDiscountCents(product, cents(price), today));
 
+// What one unit costs the shop with its size and add-ons, or undefined when any
+// part has no cost yet: a guess would show up as profit.
+export function unitCost(product, variantId, addonIds = []) {
+  const parts = [
+    product.variantsEnabled ? product.variants.find((v) => String(v._id) === variantId)?.cost : product.costPrice,
+    ...addonIds.map((id) => product.addons.find((a) => String(a._id) === id)?.cost),
+  ];
+  return parts.every(Number.isFinite) ? money(parts.reduce((sum, cost) => sum + cents(cost), 0)) : undefined;
+}
+
 export function buildSaleItems(cart, products, categories, today = businessDate()) {
   return cart.map((row) => {
     const product = products.find((p) => String(p._id) === row.productId);

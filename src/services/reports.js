@@ -184,7 +184,7 @@ async function reportInsights(dates, salesWhere, expensesWhere, lineItems) {
     and coalesce(s.status_changed_at, s.created_at) < ${dates.$lt}`;
   const [
     heatmap, billSizes, [salesExtras], voidTotals, voids, variants, addons, unsold,
-    topCustomers, expensePayments, purchasedItems, largestExpenses, sessions,
+    topCustomers, expensePayments, purchasedItems, largestExpenses, sessions, productProfit,
   ] = await Promise.all([
     sql`select extract(isodow from s.created_at at time zone ${IST})::int as day,
           extract(hour from s.created_at at time zone ${IST})::int as hour,
@@ -244,10 +244,30 @@ async function reportInsights(dates, salesWhere, expensesWhere, lineItems) {
         from pos.day_sessions
         where business_date >= ${istDay(dates.$gte)} and business_date <= ${istDay(new Date(dates.$lt.getTime() - 1))}
         order by business_date desc, session_number desc nulls last limit 400`,
+    // Profit per product: each line gives up its share of the bill's discount
+    // and rewards, then its cost at the time of sale comes off. Lines without
+    // a cost are counted apart, never as pure profit.
+    sql`with lines as (
+          select i."productId" as product_id, i."productName" as product_name, i."categoryName" as category_name, s.created_at,
+            i.quantity, i."unitCost" * i.quantity as cost,
+            i."lineTotal" * (1 - (coalesce((s.discount->>'amount')::numeric, 0) + s.loyalty_discount) / nullif(s.subtotal, 0)) as net
+          from pos.sales s cross join lateral jsonb_to_recordset(s.items)
+            as i("productId" text, "productName" text, "categoryName" text, quantity numeric, "lineTotal" numeric, "unitCost" numeric)
+          ${salesWhere})
+        select product_id as _id,
+          (array_agg(product_name order by created_at desc))[1] as name,
+          (array_agg(category_name order by created_at desc))[1] as category_name,
+          sum(quantity) as quantity,
+          coalesce(sum(quantity) filter (where cost is null), 0) as uncosted_quantity,
+          round(coalesce(sum(net) filter (where cost is not null), 0), 2) as sales,
+          round(coalesce(sum(net) filter (where cost is null), 0), 2) as uncosted_sales,
+          round(coalesce(sum(cost), 0), 2) as cost,
+          round(coalesce(sum(net) filter (where cost is not null), 0), 2) - round(coalesce(sum(cost), 0), 2) as profit
+        from lines group by 1 order by profit desc, quantity desc limit 500`,
   ]);
   return {
     heatmap, billSizes, salesExtras, voidTotals, voids, variants, addons, unsold,
-    topCustomers, expensePayments, purchasedItems, largestExpenses, sessions,
+    topCustomers, expensePayments, purchasedItems, largestExpenses, sessions, productProfit,
   };
 }
 

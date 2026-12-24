@@ -106,8 +106,8 @@ try {
   await charge(140);
   await page.getByText(/Lime is no longer available and was left out\. Prices were updated/).waitFor();
 
-  // The payment is saved but the reply is lost, then the page is refreshed:
-  // paying again must return the same bill
+  // The payment is saved but the reply is lost: the bill waits on the device
+  // and joins the saved sale when it is sent
   let lost = true;
   await page.route("**/api/sales", async (route) => {
     if (route.request().method() !== "POST" || !lost) return route.continue();
@@ -120,15 +120,13 @@ try {
     const payment = page.getByRole("dialog", { name: "Payment", exact: true });
     await payment.getByRole("button", { name: /UPI/ }).first().click();
     await payment.locator("footer button, .modal-footer button").last().click();
-    return payment;
   };
   await pay();
-  await page.waitForFunction(() => document.querySelector("dialog [role=alert]")?.textContent);
-  assert.equal((await sql`select count(*)::int as n from pos.sales`)[0].n, 1);
-  await page.reload();
-  await charge(140);
-  const payment = await pay();
-  await payment.waitFor({ state: "detached" });
+  await page.getByText("Saved on this device.").waitFor();
+  await page.getByRole("button", { name: "New sale", exact: true }).last().click();
+  await page.locator(".offline-bar").waitFor();
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.locator(".offline-bar").waitFor({ state: "detached" });
   assert.equal((await sql`select count(*)::int as n from pos.sales`)[0].n, 1, "Lost reply never bills twice");
   await page.reload();
   await heldButton(1).waitFor();

@@ -4,6 +4,8 @@ import { ArrowLeft, Calculator, Lock, Minus, Plus, RefreshCw } from "lucide-reac
 import SegmentedTabs from "@/components/ui/segmented-tabs";
 import { api, formatCurrency as currency } from "@/lib/client";
 import { cents, money } from "@/lib/calculations";
+import { useAuth } from "@/components/layout/app-shell";
+import { settleOfflineSales } from "@/lib/offline/offline-sales";
 import { denominations, denominationTotal, differenceReasons, validCash, validSession, cashDifference } from "@/lib/day-closing";
 import { DrawerSum, DifferenceBadge, DaySteps } from "./day-session-summary";
 import { alert, btn, control, cx, label as fieldLabel, pill, textarea } from "@/components/ui/kit";
@@ -35,6 +37,7 @@ export default function ClosingFlow({ day, refreshing, onRefresh, onClosed }) {
   const [pending, setPending] = useState(false),
     [error, setError] = useState("");
   const [reviewed, setReviewed] = useState(null);
+  const { user } = useAuth();
   const lock = useRef(false);
   const counted = denominationTotal(counts),
     actual = mode === "denominations" ? counted : manual;
@@ -54,6 +57,9 @@ export default function ClosingFlow({ day, refreshing, onRefresh, onClosed }) {
     setPending(true);
     setError("");
     try {
+      // Their cash is in this drawer: the day must not close without them.
+      const waiting = await settleOfflineSales(user);
+      if (waiting) throw new Error(`${waiting} offline ${waiting === 1 ? "bill" : "bills"} on this device must be sent before closing. Open New sale to see ${waiting === 1 ? "it" : "them"}.`);
       const result = await api("/day-sessions", {
         method: "POST",
         body: {

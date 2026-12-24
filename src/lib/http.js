@@ -56,7 +56,8 @@ export function endpoint(handler, { multipart = false } = {}) {
       if (status >= 500)
         console.error("API failure", error.name, error.code || "internal");
       const response = NextResponse.json(
-        { success: false, message },
+        // `reason` lets the app tell apart refusals it can act on.
+        { success: false, message, ...(status < 500 && error.reason ? { reason: error.reason } : {}) },
         { status, headers: { "Cache-Control": "no-store" } },
       );
       if (status === 401) response.cookies.delete(COOKIE);

@@ -113,7 +113,19 @@ Known limits: Google blocks its sign-in inside embedded WebViews, so connect Goo
 - Cancelled/refunded sales remain in history and are excluded from completed-sales reports for the original sale date. Reports are sales-status summaries, not a general accounting ledger.
 - Reporting dates use Asia/Kolkata. Maximum report range is 366 days. Product/category reports show up to 500 groups, with product/category revenue before bill discount and tax; payment/cashier totals include both.
 - Cashiers can access sales history and printing. Products, users, settings administration, and reports are admin-only; cashier discounts, expenses, and day closing require their settings flags.
-- Financial records are saved in Supabase Postgres. An unfinished cart is kept in the browser tab (session storage) for the business day, and bills put on hold are kept on that device (IndexedDB) until opened or removed; neither reaches the server before checkout. The earlier browser-only product prototype is not automatically imported; its existing browser data is not deleted.
+- Financial records are saved in Supabase Postgres. An unfinished cart is kept in the browser tab (session storage) for the business day, and bills put on hold are kept on that device (IndexedDB) until opened or removed; neither reaches the server before checkout. Bills taken offline also wait on that device until sent. The earlier browser-only product prototype is not automatically imported; its existing browser data is not deleted.
+
+- Token numbers and the kitchen ticket are off by default (Settings, Checkout). Tokens restart at 1 each business date and are never reused within it.
+- Each sold line keeps the cost it had at the time. Profit by product is the line's sales after its share of bill discounts and rewards, before GST, minus that cost. Lines without a saved cost are reported apart, never as profit. Costs are not sent to staff who cannot manage products.
+
+### Offline billing
+
+- After one online visit, the device keeps the menu and a complete copy of New sale. When the server cannot be reached, or does not answer a payment within 15 seconds, the bill is saved on the device with its own number (`OFF-KM-0001`) and token (`KM1`; the letters belong to the device).
+- Bills are sent when the connection returns, while any page of the app is open. The server gives the final invoice number then, and Sales finds the bill by either number. The checkout request ID makes sure a bill is never saved twice.
+- The amount charged is kept even if the menu has changed since. The bill in Sales lists what differed: price, availability, settings, or a register that was already closed.
+- An offline bill belongs to the day it was sold in. If that day has been closed, its closing figures stay as they were and today's drawer is not changed.
+- Rewards cannot be used offline; cashback and stamps are added when the bill is sent. Only the cashier who took a bill, or an admin, can send it. Closing the register waits for this device's bills; bills on other devices are not known until they are sent.
+- Clearing the browser's or app's data before the bills are sent deletes them.
 
 ## Code map
 
@@ -149,7 +161,8 @@ The page runner reserves ports 3117–3120, generates temporary staff credential
 tests maintenance and failure configurations, and writes screenshots under
 `test-results/production-pages/`. It does not connect to the configured shop database.
 The offline fallback becomes available after a successful online visit installs the
-service worker. It does not support saving sales offline.
+service worker. Offline billing, tokens, the kitchen ticket and product costs are checked
+with `npm run test:offline` (port 3106, needs a build in `NEXT_DIST_DIR`).
 
 ```powershell
 npm run lint

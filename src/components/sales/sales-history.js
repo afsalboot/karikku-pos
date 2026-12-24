@@ -14,7 +14,8 @@ import { formatCurrency, formatPhone } from "@/lib/client";
 import { businessDate, dateBounds } from "@/lib/dates";
 import { EmptyState, ErrorBanner, PageHeading } from "@/components/ui/shared";
 import Modal from "@/components/modal";
-import { ReceiptModal } from "./receipt";
+import { KitchenTicketModal, ReceiptModal } from "./receipt";
+import { tokenOf } from "@/lib/offline-sale";
 import SaleDetails from "./sale-details";
 import SaleActions from "./sale-actions";
 import { salesRange, saleDate, saleDay } from "./history-utils";
@@ -35,7 +36,8 @@ const methods = ["Cash", "UPI", "Card", "Split"];
 
 export default function SalesWorkspace() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, settings } = useAuth();
+  const [ticket, setTicket] = useState(null);
   const [range, setRange] = useState(() => salesRange("today"));
   const [preset, setPreset] = useState("today");
   const [page, setPage] = useState(1);
@@ -295,7 +297,7 @@ export default function SalesWorkspace() {
                           <span className="min-w-0 flex-1">
                             <span className={cx("block truncate text-[15px] font-semibold", s.status !== "COMPLETED" && "text-fg-2")}>{s.customer?.name || "Walk-in"}</span>
                             <span className="block truncate text-[12px] text-fg-2">
-                              {saleDate(s.createdAt, true)} · {s.invoiceNumber}
+                              {saleDate(s.createdAt, true)} · {s.invoiceNumber}{tokenOf(s) && ` · Token ${tokenOf(s)}`}
                             </span>
                           </span>
                           <span className="flex shrink-0 flex-col items-end gap-1">
@@ -350,6 +352,7 @@ export default function SalesWorkspace() {
                                     }}
                                   >
                                     {s.invoiceNumber}
+                                    {tokenOf(s) && <small className="block text-left text-[12px] font-normal text-fg-2">Token {tokenOf(s)}</small>}
                                   </button>
                                 </span>
                               </td>
@@ -439,6 +442,7 @@ export default function SalesWorkspace() {
           onClose={closeMenu}
           onView={view}
           onPrint={setReceipt}
+          onTicket={settings.kitchen?.ticket ? setTicket : undefined}
           admin={can(user, "sales.refund")}
           onDuplicate={(sale) => router.push(`/pos?duplicate=${sale._id}`)}
         />
@@ -448,6 +452,7 @@ export default function SalesWorkspace() {
           <SaleDetails key={details.id} id={details.id} embedded initialAction={details.action} onUpdated={result.refresh} />
         </Modal>
       )}
+      {ticket && <KitchenTicketModal sale={ticket} onClose={() => setTicket(null)} />}
       {receipt && <ReceiptModal sale={receipt} onClose={() => setReceipt(null)} />}
     </div>
   );

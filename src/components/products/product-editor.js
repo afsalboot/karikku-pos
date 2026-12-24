@@ -55,6 +55,17 @@ function Rupees({ className = "", ...props }) {
     </span>
   );
 }
+// An empty cost means "not known", which is not the same as free.
+const costValue = (value) => (value === "" || value == null ? null : Number(value));
+function CostHint({ price, cost }) {
+  if (cost === "" || cost == null || !(Number(price) > 0)) return null;
+  const left = Number(price) - Number(cost);
+  return (
+    <small className={cx("text-[12.5px] font-normal", left < 0 ? "text-danger-ink" : "text-fg-2")}>
+      {left < 0 ? `Costs ${formatCurrency(-left)} more than the price` : `Leaves ${formatCurrency(left)} · ${Math.round((left / Number(price)) * 100)}% margin`}
+    </small>
+  );
+}
 export default function ProductEditor({
   initial,
   categories,
@@ -91,12 +102,14 @@ export default function ProductEditor({
         ...(item._id ? { _id: item._id } : {}),
         name: item.name,
         price: Number(item.price),
+        cost: costValue(item.cost),
       }));
     const payload = {
       name: form.name,
       imageUrl: form.imageUrl || "",
       categoryId: form.categoryId,
       basePrice: Number(form.basePrice),
+      costPrice: costValue(form.costPrice),
       active: form.active,
       available: form.available !== false,
       special: form.special === true,
@@ -247,14 +260,33 @@ export default function ProductEditor({
               title="Price"
               hint={form.variantsEnabled ? "Used when sizes are off; each size has its own price below" : "The price of one item before add-ons"}
             >
-              <label className={fieldLabel}>
-                Base price
-                <Rupees
-                  required
-                  value={form.basePrice}
-                  onChange={(e) => set("basePrice", e.target.value)}
-                />
-              </label>
+              <div className="grid items-start gap-4 sm:grid-cols-2">
+                <label className={fieldLabel}>
+                  Base price
+                  <Rupees
+                    required
+                    value={form.basePrice}
+                    onChange={(e) => set("basePrice", e.target.value)}
+                  />
+                </label>
+                {!form.variantsEnabled && (
+                  <label className={fieldLabel}>
+                    <span>
+                      Cost to make <small className="font-normal text-fg-3">· optional</small>
+                    </span>
+                    <Rupees
+                      aria-label="Cost to make"
+                      placeholder="Not set"
+                      value={form.costPrice ?? ""}
+                      onChange={(e) => set("costPrice", e.target.value)}
+                    />
+                    <CostHint price={form.basePrice} cost={form.costPrice} />
+                  </label>
+                )}
+              </div>
+              <small className="-mt-1 text-[12.5px] text-fg-3">
+                {form.variantsEnabled ? "Set the cost of each size below." : "Fruit, milk, cup and straw for one item."} Costs show profit in Reports; cashiers don’t see them.
+              </small>
             </Section>
             <DiscountEditor form={form} onChange={(value) => set("discount", value)} />
             <Section icon={Eye} title="On the menu">
@@ -420,12 +452,14 @@ function OptionEditor({ title, enabled, items, onToggle, onChange }) {
       </label>
       {enabled && (
         <div className="flex flex-col gap-2.5 p-3 pt-3.5">
+          {items.length > 0 && <small className="text-[12.5px] text-fg-2">Name, price and cost to make. Leave the cost empty if you don’t know it.</small>}
           {items.map((item, index) => (
             <div
-              className="grid grid-cols-[minmax(0,1fr)_112px_auto] items-center gap-2"
+              className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_112px_112px_auto]"
               key={item._id || item.id}
             >
               <input
+                className="max-sm:col-span-3"
                 aria-label={`${singular} ${index + 1} name`}
                 required
                 maxLength={60}
@@ -449,6 +483,18 @@ function OptionEditor({ title, enabled, items, onToggle, onChange }) {
                   onChange(
                     items.map((entry, i) =>
                       i === index ? { ...entry, price: e.target.value } : entry,
+                    ),
+                  )
+                }
+              />
+              <Rupees
+                aria-label={`${singular} ${index + 1} cost in rupees`}
+                placeholder="Cost"
+                value={item.cost ?? ""}
+                onChange={(e) =>
+                  onChange(
+                    items.map((entry, i) =>
+                      i === index ? { ...entry, cost: e.target.value } : entry,
                     ),
                   )
                 }

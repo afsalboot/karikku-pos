@@ -6,7 +6,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { MotionConfig, motion } from "framer-motion";
 import { ChevronDown, ChevronRight, Moon, Plus, Sun } from "lucide-react";
 import {
@@ -25,6 +25,9 @@ import {
 } from "@/components/ui/nav-icons";
 import { toast } from "sonner";
 import { api } from "@/lib/client";
+import { useOnline } from "@/hooks/useOnline";
+import { settleOfflineSales } from "@/lib/offline/offline-sales";
+import { clearSavedPage } from "@/lib/offline/page-cache";
 import { canAccessSection } from "@/lib/navigation";
 import { homePath } from "@/lib/permissions";
 import { watchKeyboard } from "./keyboard-watch";
@@ -78,17 +81,6 @@ const titles = [
 const isActive = (pathname, href) =>
   pathname === href || pathname.startsWith(`${href}/`);
 
-const subscribeOnline = (onChange) => {
-  window.addEventListener("online", onChange);
-  window.addEventListener("offline", onChange);
-  return () => {
-    window.removeEventListener("online", onChange);
-    window.removeEventListener("offline", onChange);
-  };
-};
-const useOnline = () =>
-  useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
-
 export default function AppShell({ user, settings, children }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -139,10 +131,21 @@ export default function AppShell({ user, settings, children }) {
   const groups = railGroups
     .map((items) => items.filter(permitted))
     .filter((items) => items.length);
-  async function logout() {
+  async function logout(leaveBills = false) {
     setPending(true);
     try {
+      const waiting = leaveBills === true ? 0 : await settleOfflineSales(user);
+      if (waiting) {
+        toast.warning(`${waiting} offline ${waiting === 1 ? "bill has" : "bills have"} not been sent yet`, {
+          description: "They stay on this device until you or an admin signs in here again.",
+          duration: 12000,
+          action: { label: "Log out anyway", onClick: () => logout(true) },
+        });
+        setPending(false);
+        return;
+      }
       await api("/auth/logout", { method: "POST", body: {} });
+      await clearSavedPage();
       router.replace("/login");
       router.refresh();
     } catch (error) {
@@ -241,7 +244,7 @@ export default function AppShell({ user, settings, children }) {
                 <strong className="font-semibold text-fg">{title}</strong>
               </span>
               <div className="ml-auto flex items-center gap-2 max-md:[&>:not(.contents)]:hidden">
-                <NetworkStatus />
+                <NetworkStatus user={user} />
                 <ThemeToggle className="border border-line bg-surface text-fg" />
                 <details
                   className="relative shrink-0"

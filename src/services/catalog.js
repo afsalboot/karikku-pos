@@ -11,8 +11,14 @@ const populated = (row) => {
   const { category, ...product } = row;
   return { ...product, categoryId: category || null };
 };
+// Costs are for people who manage products, never for the counter.
+const withoutCosts = ({ costPrice: _costPrice, ...product }) => ({
+  ...product,
+  variants: product.variants.map(({ cost: _cost, ...option }) => option),
+  addons: product.addons.map(({ cost: _cost, ...option }) => option),
+});
 const withOptionIds = (options) =>
-  options.map((option) => ({ _id: option._id || newId(), name: option.name, price: option.price }));
+  options.map((option) => ({ _id: option._id || newId(), name: option.name, price: option.price, ...(option.cost != null ? { cost: option.cost } : {}) }));
 
 export async function categories(request, recordId, expense = false) {
   const user = await requireUser();
@@ -88,7 +94,7 @@ export async function products(request, recordId) {
         where p._id = ${recordId}`;
       if (!product || (!can(user, "products") && !product.active))
         fail(404, "Product not found");
-      return ok(populated(product));
+      return ok(can(user, "products") ? populated(product) : withoutCosts(populated(product)));
     }
     const url = new URL(request.url);
     const posCatalog = url.searchParams.get("view") === "pos";
@@ -130,7 +136,7 @@ export async function products(request, recordId) {
     ]);
     const count = counts?.[0] || { total: 0, active: 0, categories: 0 };
     return ok({
-      items: items.map(populated),
+      items: posCatalog || !can(user, "products") ? items.map((item) => withoutCosts(populated(item))) : items.map(populated),
       total,
       page,
       pages: Math.ceil(total / limit),

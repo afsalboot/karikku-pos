@@ -49,12 +49,12 @@ export function useOfflineProducts({
     // liveQuery observes subsequent refreshes, including other open tabs.
     syncCatalog({ force: true })
       .catch(() => {
+        // With a saved menu, carry on with it: the shop can still sell.
         if (active)
           setState((current) => ({
             ...current,
             ready: true,
-            error:
-              "The catalog could not refresh. Check your connection and try again.",
+            error: current.products.length ? "" : "The catalog could not refresh. Check your connection and try again.",
           }));
       });
     return () => {

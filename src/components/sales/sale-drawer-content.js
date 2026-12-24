@@ -1,4 +1,5 @@
-import { Printer, RotateCcw, Ban, Repeat2, Phone, UserRound, ReceiptText, Wallet, AlertTriangle } from "lucide-react";
+import { CloudOff, Printer, RotateCcw, Ban, Repeat2, Phone, UserRound, ReceiptText, Wallet, AlertTriangle } from "lucide-react";
+import { tokenOf } from "@/lib/offline-sale";
 import { paymentLabel, salePayments } from "@/lib/payments";
 import { formatCurrency, formatPhone } from "@/lib/client";
 import { Initials } from "@/components/ui/action-menu";
@@ -23,13 +24,14 @@ export default function SaleDrawerContent({ sale: s, onPrint, onAction, onDuplic
   const payments = salePayments(s);
   const count = s.items.reduce((sum, item) => sum + item.quantity, 0);
   const paid = s.status === "COMPLETED";
+  const token = tokenOf(s);
   return (
     <div className="sale-drawer-content flex min-h-full flex-col">
       <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
         <section className={cx("relative overflow-hidden rounded-card p-4", paid ? "bg-brand-soft" : s.status === "REFUNDED" ? "bg-warning-soft" : "bg-danger-soft")}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[12px] font-medium text-fg-2">{s.invoiceNumber}</p>
+              <p className="text-[12px] font-medium text-fg-2">{s.invoiceNumber}{token && ` · Token ${token}`}</p>
               <strong className={cx("figure block text-[32px] font-bold leading-tight tabular-nums text-fg", !paid && "line-through decoration-2 opacity-70")}>{formatCurrency(s.total)}</strong>
               <p className="text-[13px] text-fg-2">
                 {saleDay(s.createdAt)}, {saleDate(s.createdAt, true)} · {count} {count === 1 ? "item" : "items"}
@@ -37,6 +39,19 @@ export default function SaleDrawerContent({ sale: s, onPrint, onAction, onDuplic
             </div>
             <StatusChip status={s.status} />
           </div>
+          {s.offline && (
+            <div className="mt-3 flex items-start gap-2 rounded-control bg-surface/70 px-3 py-2 text-[13px] text-fg">
+              <CloudOff size={15} className="mt-0.5 shrink-0 text-fg-2" aria-hidden="true" />
+              <div className="min-w-0">
+                <p>Taken offline as {s.offline.number}, sent {saleDay(s.offline.sentAt)}, {saleDate(s.offline.sentAt, true)}</p>
+                {s.offline.warnings?.length > 0 && (
+                  <ul className="mt-1 list-disc pl-4 text-warning">
+                    {s.offline.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
           {s.statusReason && (
             <p className="mt-3 flex items-start gap-2 rounded-control bg-surface/70 px-3 py-2 text-[13px] text-fg">
               <AlertTriangle size={15} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />

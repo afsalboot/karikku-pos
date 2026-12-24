@@ -10,16 +10,21 @@ import { toast } from "sonner";
 import { CartProvider, useCart } from "@/context/CartContext";
 import { useAuth } from "@/components/layout/app-shell";
 import { useOfflineProducts } from "@/hooks/useOfflineProducts";
-import { api, formatCurrency } from "@/lib/client";
+import { api, formatCurrency, isUnreachable } from "@/lib/client";
+import { saveOfflineSale } from "@/lib/offline/offline-sales";
+import OfflineBar from "@/components/offline/offline-bills";
 import { calculateTotals, cents, money, productPrice } from "@/lib/calculations";
 import { ConfirmModal } from "@/components/ui/shared";
 import { ReceiptModal, AutomaticReceiptPrint } from "@/components/sales/receipt";
 import { settingsWithDefaults } from "@/lib/settings-config";
+import { tokenOf } from "@/lib/offline-sale";
 import { customerSchema } from "@/lib/validation";
 import HeldBillsModal, { billName } from "./held-bills-modal";
 import { useHeldBills } from "@/hooks/useHeldBills";
 import { billSnapshot, readDraft, refreshItems, refreshMessage, saveDraft } from "@/lib/held-bills";
 import { holdBill, menuProducts, removeHeldBill, takeHeldBill } from "@/lib/offline/held-bills";
+// Past this, a payment counts as not delivered and the bill is saved offline.
+const CHECKOUT_TIMEOUT = 15000;
 export default function PosWorkspace({ duplicateId }) {
   return (
     <CartProvider>
@@ -29,7 +34,8 @@ export default function PosWorkspace({ duplicateId }) {
 }
 function Pos({ duplicateId }) {
   const { user, settings } = useAuth();
-  const preferences = settingsWithDefaults(settings).checkout;
+  const { checkout: preferences, kitchen } = settingsWithDefaults(settings);
+  const autoTicket = kitchen.ticket && kitchen.autoPrint;
   const [printSale, setPrintSale] = useState(null);
   const cart = useCart();
   const [query, setQuery] = useState("");
@@ -221,30 +227,40 @@ function Pos({ duplicateId }) {
     setPaymentError("");
     requestId.current ||= crypto.randomUUID();
     saveDraft(userId, billSnapshot({ items: cart.items, discount: cart.discount, customer, requestId: requestId.current }));
+    const input = {
+      requestId: requestId.current,
+      items: cart.items.map(
+        ({ productId, variantId, addonIds, quantity, note }) => ({
+          productId,
+          variantId,
+          addonIds,
+          quantity,
+          note,
+        }),
+      ),
+      discount: cart.discount,
+      ...paymentData,
+      ...(parsedCustomer ? { customer: parsedCustomer.data } : {}),
+    };
     try {
-      const sale = await api("/sales", {
-        method: "POST",
-        body: {
-          requestId: requestId.current,
-          items: cart.items.map(
-            ({ productId, variantId, addonIds, quantity, note }) => ({
-              productId,
-              variantId,
-              addonIds,
-              quantity,
-              note,
-            }),
-          ),
-          discount: cart.discount,
-          ...paymentData,
-          ...(parsedCustomer ? { customer: parsedCustomer.data } : {}),
-        },
-      });
+      let sale = null;
+      if (navigator.onLine)
+        try {
+          sale = await api("/sales", { method: "POST", body: input, signal: AbortSignal.timeout?.(CHECKOUT_TIMEOUT) });
+        } catch (error) {
+          if (!isUnreachable(error)) throw error;
+        }
+      if (!sale) {
+        // Reward balances live on the server, so they cannot be checked here.
+        if (input.loyalty) throw new Error("Rewards need a connection. Remove the reward to save this bill offline, or try again when you're back online.");
+        sale = await saveOfflineSale({ input, shownTotal: totals.total, settings, user });
+      }
       setPaymentOpen(false);
       if (preferences.showSuccess) setSuccess(sale);
       else {
-        toast.success("Sale completed successfully");
-        if(preferences.autoPrint) setPrintSale(sale);
+        const token = tokenOf(sale);
+        toast.success(sale.unsent ? "Saved on this device" : "Sale completed successfully", { description: [token && `Token ${token}`, sale.unsent && "Sent when the connection returns"].filter(Boolean).join(" · ") || undefined });
+        if(preferences.autoPrint || autoTicket) setPrintSale(sale);
         if(preferences.returnToNewSale) reset();
         else setCustomer({name:"",phone:""});
       }
@@ -274,6 +290,7 @@ function Pos({ duplicateId }) {
   return (
     <div className="pos-workspace w-full min-w-0 max-w-full pb-[calc(88px+env(safe-area-inset-bottom))] lg:pb-0">
       <h1 className="mb-3 font-display text-[24px] font-semibold leading-tight md:sr-only">New sale</h1>
+      <OfflineBar />
       <div className="pos-layout grid w-full min-w-0 grid-cols-1 items-start gap-6">
         <ProductBrowser
           products={products}
@@ -382,8 +399,8 @@ function Pos({ duplicateId }) {
           }}
         />
       )}
-      {success && <ReceiptModal success sale={success} autoPrint={preferences.autoPrint} onClose={()=>{if(preferences.returnToNewSale)reset();else {setSuccess(null);setCustomer({name:"",phone:""});}}} />}
-      {printSale && <AutomaticReceiptPrint sale={printSale} onDone={()=>setPrintSale(null)}/>}
+      {success && <ReceiptModal success sale={success} autoPrint={preferences.autoPrint} autoTicket={autoTicket} onClose={()=>{if(preferences.returnToNewSale)reset();else {setSuccess(null);setCustomer({name:"",phone:""});}}} />}
+      {printSale && <AutomaticReceiptPrint sale={printSale} receipt={preferences.autoPrint} ticket={autoTicket} onDone={()=>setPrintSale(null)}/>}
       {clearing && (
         <ConfirmModal
           title="Clear the cart?"

@@ -93,6 +93,14 @@ export function clientSettings(settings, user) {
     loyaltyEnabled,
   } = value;
   return {
+    // Printed on every bill, so an offline sale can print a complete one.
+    address: value.address,
+    phone: value.phone,
+    email: value.email,
+    gstin: value.gstin,
+    receiptFooter: value.receiptFooter,
+    receiptSize: value.receiptSize,
+    kitchen: value.kitchen,
     checkout: value.checkout,
     receipt: value.receipt,
     discounts: value.discounts,

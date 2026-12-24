@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { checkoutSettingsSchema, receiptSettingsSchema, discountSettingsSchema, loyaltySettingsSchema } from "./settings-validation.js";
+import { checkoutSettingsSchema, receiptSettingsSchema, discountSettingsSchema, kitchenSettingsSchema, loyaltySettingsSchema } from "./settings-validation.js";
 import { normalizePhone } from "./customer.js";
 import { businessDate } from "./dates.js";
 import { PERMISSION_KEYS } from "./permissions.js";
@@ -34,7 +34,7 @@ export const categorySchema = z
   .object({ name: text(60), active: z.boolean().default(true) })
   .strict();
 const option = z
-  .object({ _id: id.optional(), name: text(60), price: amount })
+  .object({ _id: id.optional(), name: text(60), price: amount, cost: amount.nullish() })
   .strict();
 export const productSchema = z
   .object({
@@ -53,6 +53,8 @@ export const productSchema = z
       )
       .optional(),
     basePrice: amount,
+    // What it costs to make; null when not known.
+    costPrice: amount.nullish(),
     active: z.boolean(),
     available: z.boolean().optional(),
     special: z.boolean().optional(),
@@ -136,6 +138,37 @@ const loyaltyRedemptionSchema = z.object({
   message: "Birthday proof is only used when applying a birthday reward",
   path: ["birthdayProof"],
 });
+const sold = z.object({ name: text(60), price: amount }).strict();
+// A bill taken offline: the prices the customer was charged and the number and
+// token printed on their copy (see offline-sale.js).
+const offlineSaleSchema = z
+  .object({
+    number: z.string().regex(/^OFF-[A-Z]{2}-\d{4,8}$/),
+    token: z.string().regex(/^[A-Z]{2}\d{1,5}$/).nullable(),
+    soldAt: z.iso.datetime(),
+    cashierId: id,
+    total: z.number().finite().min(0).max(100000000),
+    tax: z.object({ enabled: z.boolean(), rate: z.number().min(0).max(100) }).strict(),
+    items: z
+      .array(
+        z
+          .object({
+            productId: id,
+            productName: text(),
+            categoryId: id,
+            categoryName: text(60),
+            variant: sold.optional(),
+            addons: z.array(sold).max(30),
+            unitPrice: amount,
+            listPrice: amount.optional(),
+            productDiscount: z.object({ type: z.enum(["percentage", "fixed"]), value: z.number().positive().max(1000000), amount }).strict().optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(100),
+  })
+  .strict();
 export const checkoutSchema = z
   .object({
     requestId: z.string().uuid(),
@@ -172,8 +205,10 @@ export const checkoutSchema = z
       .optional(),
     cashReceived: z.number().finite().min(0).max(100000000).optional(),
     loyalty: loyaltyRedemptionSchema.optional(),
+    offline: offlineSaleSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine((sale) => !sale.offline || !sale.loyalty, { message: "Rewards cannot be used on an offline bill", path: ["loyalty"] });
 export const loyaltyPreviewSchema = z
   .object({
     customerId: id,
@@ -242,6 +277,7 @@ export const settingSchema = z
     checkout: checkoutSettingsSchema.optional(),
     receipt: receiptSettingsSchema.optional(),
     discounts: discountSettingsSchema.optional(),
+    kitchen: kitchenSettingsSchema.optional(),
     loyalty: loyaltySettingsSchema.optional(),
     upiId: z.string().trim().max(100).refine(v=>!v||/^[\w.\-]+@[\w.\-]+$/.test(v), "Enter a valid UPI ID").optional(),
     dailyTarget: z.number().int().min(0).max(100000000).optional(),

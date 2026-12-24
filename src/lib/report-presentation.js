@@ -115,6 +115,11 @@ export function reportCsv(data, range) {
       r.averageBill,
     ]),
     ...section(["Refunded / cancelled bill", "Status", "Reason", "Cashier", "Amount"], data.voids, (r) => [r.invoiceNumber, r.status, r.statusReason, r.cashierName, r.total]),
+    ...section(
+      ["Product profit", "Category", "Quantity with a cost", "Sales after discounts, before tax", "Cost", "Profit", "Margin %", "Quantity without a cost", "Sales without a cost"],
+      data.productProfit,
+      (r) => [r.name, r.categoryName, r.quantity - r.uncostedQuantity, r.sales, r.cost, r.profit, r.sales ? Number(((r.profit / r.sales) * 100).toFixed(1)) : "", r.uncostedQuantity, r.uncostedSales],
+    ),
     ...section(["Product", "Size", "Quantity", "Sales"], data.variants, (r) => [r.product, r.variant, r.quantity, r.revenue]),
     ...section(["Add-on", "Quantity", "Sales"], data.addons, (r) => [r.name, r.quantity, r.revenue]),
     ...section(["Not sold in period", "Category"], data.unsold, (r) => [r.name, r.categoryName]),

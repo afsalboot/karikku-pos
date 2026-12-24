@@ -1,9 +1,79 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Award, Layers, PackageX, Plus, Ruler, Search, Table2 } from "lucide-react";
+import Link from "next/link";
+import { Award, Coins, Layers, PackageX, Plus, Ruler, Search, Table2 } from "lucide-react";
 import Select from "@/components/ui/select";
-import { btn, cx, searchInput, searchWrap } from "@/components/ui/kit";
+import { alert, btn, cx, searchInput, searchWrap } from "@/components/ui/kit";
+import { useAuth } from "@/components/layout/app-shell";
+import { can } from "@/lib/permissions";
 import { Card, Change, DataTable, Empty, ShareList, count, plural, money, percent, rows, twoUp } from "./report-ui";
+
+// What each product earns after its own cost. Sales with no cost saved are
+// left out of the figures and named, so the profit is never overstated.
+function ProductProfit({ items }) {
+  const { user } = useAuth();
+  const [showAll, setShowAll] = useState(false);
+  const costed = items.filter((p) => p.quantity > p.uncostedQuantity);
+  const missing = items.filter((p) => p.uncostedQuantity > 0);
+  const total = (key) => items.reduce((sum, p) => sum + p[key], 0);
+  const sales = total("sales"), cost = total("cost"), profit = total("profit");
+  const names = missing.slice(0, 3).map((p) => p.name).join(", ");
+  return (
+    <Card icon={Coins} title="Profit by product" sub="Sales after bill discounts and rewards, before GST, minus what each item costs to make. Rent, wages and other expenses are not taken off." className="report-profit print:break-inside-auto">
+      {costed.length > 0 && (
+        <dl className="m-0 grid grid-cols-2 gap-2.5 md:grid-cols-4">
+          {[
+            ["Sales", money(sales)],
+            ["Cost", money(cost)],
+            ["Profit", money(profit), profit < 0 && "text-danger-ink"],
+            ["Margin", sales ? `${percent(profit, sales).toFixed(1)}%` : "—"],
+          ].map(([label, value, tone]) => (
+            <div key={label} className="min-w-0 rounded-control bg-surface-2 px-3.5 py-3">
+              <dt className="text-[12px] text-fg-2">{label}</dt>
+              <dd className={cx("m-0 truncate font-display text-[18px] font-semibold tabular-nums", tone)}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <DataTable
+        label="Profit by product"
+        items={costed}
+        visibleLimit={showAll ? costed.length : 10}
+        empty={items.length ? "None of the products sold had a cost saved. Add a cost to each product, and profit shows here for the bills after that." : "No products were sold for this period."}
+        numeric={["quantity", "sales", "cost", "profit", "margin"]}
+        cols={[
+          ["Product", "name"],
+          ["Qty", "quantity"],
+          ["Sales", "sales"],
+          ["Cost", "cost"],
+          ["Profit", "profit"],
+          ["Margin", "margin"],
+        ]}
+        render={(p, k) =>
+          k === "name" ? <b className="font-semibold">{p.name}</b>
+            : k === "quantity" ? count(p.quantity - p.uncostedQuantity)
+            : k === "margin" ? (p.sales ? `${percent(p.profit, p.sales).toFixed(1)}%` : "—")
+            : k === "profit" ? <strong className={cx("font-semibold", p.profit < 0 && "text-danger-ink")}>{money(p.profit)}</strong>
+            : money(p[k])
+        }
+      />
+      {costed.length > 10 && (
+        <footer className="flex justify-center print:hidden">
+          <button className={btn("secondary")} onClick={() => setShowAll(!showAll)}>
+            {showAll ? "Show first 10" : `View all ${costed.length} products`}
+          </button>
+        </footer>
+      )}
+      {missing.length > 0 && (
+        <p className={cx(alert("warning"), "m-0")}>
+          Not counted: {money(total("uncostedSales"))} from {plural(total("uncostedQuantity"), "item")} sold without a cost ({names}
+          {missing.length > 3 && ` and ${missing.length - 3} more`}). A cost counts from the day you save it; earlier bills stay as they were.
+          {can(user, "products") && <> <Link href="/products" className="font-semibold underline print:hidden">Open Products</Link></>}
+        </p>
+      )}
+    </Card>
+  );
+}
 
 export default function ReportProducts({ data, ranked, beforeProducts, previousLoaded, compareText }) {
   const [sort, setSort] = useState("revenue");
@@ -93,6 +163,7 @@ export default function ReportProducts({ data, ranked, beforeProducts, previousL
           />
         </Card>
       </section>
+      <ProductProfit items={rows(data.productProfit)} />
       <Card
         icon={PackageX}
         title="Not sold in this period"

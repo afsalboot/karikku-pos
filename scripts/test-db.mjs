@@ -34,6 +34,8 @@ export async function startTestDatabase() {
     password,
     port,
     persistent: false,
+    // Like Supabase. Windows would otherwise pick an encoding without ₹ or Malayalam.
+    initdbFlags: ["--encoding=UTF8"],
     onLog: () => {},
     onError: () => {},
   });

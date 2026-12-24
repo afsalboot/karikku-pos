@@ -1,9 +1,11 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef } from "react";
-import { receiptDefaults } from "@/lib/settings-config";
+import { receiptDefaults, kitchenDefaults } from "@/lib/settings-config";
+import { tokenOf } from "@/lib/offline-sale";
+import { useAuth } from "@/components/layout/app-shell";
 import { useReactToPrint } from "react-to-print";
-import { CalendarCheck, Check, Gift, Printer, Stamp, WalletCards } from "lucide-react";
+import { CalendarCheck, Check, CloudOff, CookingPot, Gift, Printer, Stamp, WalletCards } from "lucide-react";
 import { formatCurrency } from "@/lib/client";
 import Modal from "@/components/modal";
 import { salePayments, paymentLabel } from "@/lib/payments";
@@ -22,12 +24,13 @@ const thick = "border-0 border-t-2 border-solid border-black";
 const line = "flex justify-between gap-2";
 const amount = (value) => (Number(value) || 0).toFixed(2);
 const rewardNames = { STAMP: "Free drink", BIRTHDAY_WALLET: "Birthday wallet credit", BIRTHDAY: "Birthday reward", VISIT: "Visit streak reward" };
+const printedAt = (value) => new Date(value).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
 export function Receipt({ sale, contentRef, loyaltyEnabled = false }) {
   const preferences = { ...receiptDefaults, ...sale.business.receipt };
   const width = sale.business.receiptSize || "80mm";
   const narrow = width === "58mm";
-  const createdAt = new Date(sale.createdAt);
-  const when = createdAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
+  const when = printedAt(sale.createdAt);
+  const token = tokenOf(sale);
   const customer = preferences.showCustomer && sale.customer;
   const summary = preferences.showLoyalty && loyaltyEnabled && sale.customer ? sale.loyaltySummary : null;
   const unlocked = summary?.rewardsUnlocked || [];
@@ -50,9 +53,19 @@ export function Receipt({ sale, contentRef, loyaltyEnabled = false }) {
         <p className="receipt-phone font-bold">Ph 95265 32437</p>
       </header>
       <hr className={cx(thick, "my-0.5")} />
-      <div className="receipt-number">
-        <p className="text-[0.8em] font-bold tracking-[0.04em]">BILL NO.</p>
-        <p className="text-[1.2em] font-extrabold leading-tight">{sale.invoiceNumber}</p>
+      <div className="flex items-start justify-between gap-2">
+        <div className="receipt-number min-w-0">
+          <p className="text-[0.8em] font-bold tracking-[0.04em]">BILL NO.</p>
+          <p className="text-[1.2em] font-extrabold leading-tight">{sale.invoiceNumber}</p>
+          {sale.unsent && <p className="text-[0.85em]">Taken offline. The final bill number is given later.</p>}
+          {!sale.unsent && sale.offline && <p className="text-[0.85em]">Given offline as {sale.offline.number}</p>}
+        </div>
+        {token && (
+          <div className="receipt-token shrink-0 border-2 border-solid border-black px-2 py-0.5 text-center">
+            <p className="text-[0.8em] font-bold tracking-[0.04em]">TOKEN</p>
+            <p className="text-[1.9em] font-extrabold leading-none">{token}</p>
+          </div>
+        )}
       </div>
       {sale.status !== "COMPLETED" && <p className="receipt-status border-2 border-solid border-black py-0.5 text-center text-[1.1em] font-extrabold">{sale.status}</p>}
       <dl className="receipt-date grid grid-cols-[auto_1fr] gap-x-[2.5mm] text-[0.95em] [&_dd]:m-0">
@@ -132,29 +145,88 @@ export function Receipt({ sale, contentRef, loyaltyEnabled = false }) {
     </article>
   );
 }
+// For whoever makes the drinks: large, only what to make, no prices. It uses the
+// receipt's class so the same print setup sizes it for the roll.
+export function KitchenTicket({ sale }) {
+  const width = sale.business.receiptSize || "80mm";
+  const token = tokenOf(sale);
+  const count = sale.items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+  return (
+    <article
+      className={cx("receipt kitchen-ticket mx-auto box-border flex max-w-full flex-col gap-1 bg-white px-[3mm] leading-[1.25] text-black [overflow-wrap:anywhere]", width === "58mm" ? "text-[12px]" : "text-[14px]")}
+      style={{ width, fontFamily: "var(--font-inter, Arial), Arial, sans-serif" }}
+    >
+      <header className="flex flex-col items-center pt-1 text-center">
+        <p className="text-[0.85em] font-bold tracking-[0.06em]">KITCHEN TICKET</p>
+        {token
+          ? <p className="kitchen-token text-[3.4em] font-extrabold leading-none">{token}</p>
+          : <p className="text-[1.6em] font-extrabold leading-tight">{sale.invoiceNumber}</p>}
+      </header>
+      <p className="border-b-2 border-solid border-black pb-1 text-center text-[0.85em]">{token && `${sale.invoiceNumber} · `}{printedAt(sale.createdAt)}</p>
+      {sale.items.map((item, index) => (
+        <section key={index} className="kitchen-item grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 border-b border-dashed border-black py-1 print:break-inside-avoid">
+          <strong className="text-[1.4em] font-extrabold leading-tight tabular-nums">{item.quantity}×</strong>
+          <div>
+            <p className="text-[1.2em] font-bold leading-tight">{item.productName}{item.variant && ` (${item.variant.name})`}</p>
+            {(item.addons || []).map((addon, i) => <p key={i} className="font-semibold">+ {addon.name}</p>)}
+            {item.note && <p className="border-l-[3px] border-solid border-black pl-1.5 font-bold">{item.note}</p>}
+          </div>
+        </section>
+      ))}
+      <p className="flex justify-between gap-2 font-bold"><span>{count} {count === 1 ? "item" : "items"}</span>{sale.customer?.name && <span className="truncate">{sale.customer.name}</span>}</p>
+      <div className="flex h-[10mm] min-h-[10mm] w-full items-end justify-center" aria-hidden="true"><span className="receipt-end-mark block w-[4mm] border-b-[0.25mm] border-solid border-black" /></div>
+    </article>
+  );
+}
+// The latest saved settings, or the ones this page opened with when offline.
+function usePrintSettings(sale) {
+  const { settings } = useAuth();
+  const latest = useData(sale.unsent ? null : "/settings");
+  const current = latest.data || settings;
+  return { loading: latest.loading, loyaltyEnabled: current?.loyaltyEnabled === true, kitchen: { ...kitchenDefaults, ...current?.kitchen } };
+}
+function PrintJob({ sale, loyaltyEnabled, receipt = true, ticket = false }) {
+  return <>
+    {receipt && <ReceiptPrintContent sale={sale} loyaltyEnabled={loyaltyEnabled} />}
+    {ticket && <div className={receipt ? "receipt-extra-copy" : ""}><KitchenTicket sale={sale} /></div>}
+  </>;
+}
+export function KitchenTicketModal({ sale, onClose }) {
+  const contentRef = useRef(null);
+  const print = useReactToPrint({ contentRef, documentTitle: `Kitchen ${sale.invoiceNumber}`, print: printThermalReceipt });
+  return (
+    <Modal title="Kitchen ticket" onClose={onClose}>
+      <div className="overflow-auto bg-surface-3 px-3 py-6 [&_.receipt]:shadow-card"><div ref={contentRef}><KitchenTicket sale={sale} /></div></div>
+      <footer className={modalFooter}>
+        <button type="button" className={btn("secondary")} onClick={onClose}>Close</button>
+        <button type="button" className={btn("primary")} onClick={() => print()}><Printer size={18} aria-hidden="true" />Print ticket</button>
+      </footer>
+    </Modal>
+  );
+}
 export function ReceiptPrintContent({ sale, contentRef, loyaltyEnabled }) {
   return <div ref={contentRef}>{Array.from({length: Math.min(5, sale.business.receipt?.copies || 1)}, (_, i)=><div key={i} style={{breakAfter: i < (sale.business.receipt?.copies || 1)-1 ? "page" : "auto"}}><Receipt sale={sale} loyaltyEnabled={loyaltyEnabled}/></div>)}</div>;
 }
-export function AutomaticReceiptPrint({ sale, onDone }) {
-  const settings = useData("/settings");
+export function AutomaticReceiptPrint({ sale, onDone, receipt = true, ticket = false }) {
+  const settings = usePrintSettings(sale);
   const contentRef=useRef(null), started=useRef(false);
   const print=useReactToPrint({contentRef,documentTitle:sale.invoiceNumber,onAfterPrint:onDone,onPrintError:onDone,print:printThermalReceipt});
   useEffect(()=>{if(!settings.loading && !started.current){started.current=true;print();}},[print, settings.loading]);
-  return <div style={{position:"fixed",left:"-10000px",top:0}} aria-hidden="true"><ReceiptPrintContent sale={sale} contentRef={contentRef} loyaltyEnabled={settings.data?.loyaltyEnabled === true}/></div>;
+  return <div style={{position:"fixed",left:"-10000px",top:0}} aria-hidden="true"><div ref={contentRef}><PrintJob sale={sale} loyaltyEnabled={settings.loyaltyEnabled} receipt={receipt} ticket={ticket}/></div></div>;
 }
-export function ReceiptModal({ sale, onClose, success = false, autoPrint = false }) {
-  const settings = useData("/settings");
-  const contentRef = useRef(null);
+export function ReceiptModal({ sale, onClose, success = false, autoPrint = false, autoTicket = false }) {
+  const settings = usePrintSettings(sale);
+  const contentRef = useRef(null), ticketRef = useRef(null), autoRef = useRef(null);
+  const offerTicket = settings.kitchen.ticket && sale.status === "COMPLETED" && Boolean(sale._id);
   const started = useRef(false);
   const print = useReactToPrint({
-    contentRef,
     documentTitle: sale.invoiceNumber,
     print: printThermalReceipt,
   });
-  useEffect(()=>{if(autoPrint && !settings.loading && !started.current){started.current=true;print();}},[autoPrint,print,settings.loading]);
+  useEffect(()=>{if((autoPrint || autoTicket) && !settings.loading && !started.current){started.current=true;print(() => autoRef.current);}},[autoPrint,autoTicket,print,settings.loading]);
   const renderReceipt = invoice => <>
-    <Receipt sale={invoice} loyaltyEnabled={settings.data?.loyaltyEnabled === true} />
-    {Array.from({length:Math.max(0,Math.min(5,invoice.business.receipt?.copies||1)-1)},(_,i)=><div className="receipt-extra-copy mt-4 print:mt-0 print:break-before-page" key={i}><Receipt sale={invoice} loyaltyEnabled={settings.data?.loyaltyEnabled === true}/></div>)}
+    <Receipt sale={invoice} loyaltyEnabled={settings.loyaltyEnabled} />
+    {Array.from({length:Math.max(0,Math.min(5,invoice.business.receipt?.copies||1)-1)},(_,i)=><div className="receipt-extra-copy mt-4 print:mt-0 print:break-before-page" key={i}><Receipt sale={invoice} loyaltyEnabled={settings.loyaltyEnabled}/></div>)}
   </>;
   return (
     <Modal
@@ -167,8 +239,14 @@ export function ReceiptModal({ sale, onClose, success = false, autoPrint = false
         className={cx("receipt-preview", success ? "payment-success-preview mx-auto grid min-h-0 w-full max-w-[560px] flex-1 content-center gap-5 overflow-y-auto px-4 pb-4 pt-[calc(1.75rem+env(safe-area-inset-top))] md:px-8" : "overflow-auto bg-surface-3 px-3 py-6 [&_.receipt]:shadow-card")}
       >
         {success
-          ? <><SaleComplete sale={sale} loyaltyEnabled={settings.data?.loyaltyEnabled === true} /><div className="receipt-print-source fixed -left-[10000px] top-0" aria-hidden="true"><div ref={contentRef}>{renderReceipt(sale)}</div></div></>
+          ? <><SaleComplete sale={sale} loyaltyEnabled={settings.loyaltyEnabled} /><div className="receipt-print-source fixed -left-[10000px] top-0" aria-hidden="true"><div ref={contentRef}>{renderReceipt(sale)}</div></div></>
           : <div ref={contentRef}>{renderReceipt(sale)}</div>}
+        {(offerTicket || autoPrint || autoTicket) && (
+          <div className="fixed -left-[10000px] top-0" aria-hidden="true">
+            {offerTicket && <div ref={ticketRef}><KitchenTicket sale={sale} /></div>}
+            {(autoPrint || autoTicket) && <div ref={autoRef}><PrintJob sale={sale} loyaltyEnabled={settings.loyaltyEnabled} receipt={autoPrint} ticket={autoTicket} /></div>}
+          </div>
+        )}
       </div>
       <footer className={success ? "flex shrink-0 items-center justify-center gap-2.5 border-t border-line-soft bg-surface px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 md:pt-4" : modalFooter}>
         <button
@@ -176,11 +254,23 @@ export function ReceiptModal({ sale, onClose, success = false, autoPrint = false
           aria-label="Print receipt"
           title="Print receipt"
           disabled={settings.loading}
-          onClick={() => print()}
+          onClick={() => print(() => contentRef.current)}
         >
           <Printer size={20} />
           <span className={success ? "max-md:sr-only" : ""}>Print receipt</span>
         </button>
+        {offerTicket && (
+          <button
+            className={cx(btn("secondary"), success && "min-h-14 rounded-[14px] max-md:w-14 max-md:px-0")}
+            aria-label="Print kitchen ticket"
+            title="Print kitchen ticket"
+            disabled={settings.loading}
+            onClick={() => print(() => ticketRef.current)}
+          >
+            <CookingPot size={20} />
+            <span className={success ? "max-md:sr-only" : ""}>Kitchen ticket</span>
+          </button>
+        )}
         <button className={cx(btn("primary"), success && "min-h-14 flex-1 rounded-[14px] text-[17px] font-bold md:max-w-72")} onClick={onClose} autoFocus={success}>
           {success ? "New sale" : "Close"}
         </button>
@@ -193,6 +283,7 @@ export function ReceiptModal({ sale, onClose, success = false, autoPrint = false
 // what was paid, the change to give back and what the customer earned.
 function SaleComplete({ sale, loyaltyEnabled }) {
   const change = Number(sale.changeGiven) || 0;
+  const token = tokenOf(sale);
   const method = { Cash: "in cash", UPI: "by GPay / UPI", Card: "by card", Split: "by split payment" }[sale.paymentMethod] || (sale.paymentMethod ? `by ${String(sale.paymentMethod).toLowerCase()}` : "");
   const earned = loyaltyEnabled ? sale.loyaltySummary : null;
   const rewards = earned ? [
@@ -211,6 +302,18 @@ function SaleComplete({ sale, loyaltyEnabled }) {
         <p className="font-display text-[28px] font-semibold leading-tight md:text-[26px]" aria-hidden="true">Sale complete</p>
         <p className="mt-1 text-[15px] text-fg-2">{formatCurrency(sale.total)} paid{method && ` ${method}`}</p>
       </div>
+      {token && (
+        <div className="sale-token min-w-36 rounded-card border-2 border-accent bg-surface px-6 py-2.5">
+          <p className="text-[13px] font-semibold text-fg-2">Token</p>
+          <p className="font-display text-[40px] font-bold leading-none tabular-nums">{token}</p>
+        </div>
+      )}
+      {sale.unsent && (
+        <p className="flex max-w-md items-start gap-2.5 rounded-card bg-warning-soft px-4 py-3 text-left text-[13.5px] text-warning">
+          <CloudOff size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span><b className="font-semibold">Saved on this device.</b> It is sent when the connection returns, and gets its final bill number then.</span>
+        </p>
+      )}
       {sale.cashReceived !== undefined && change > 0 && (
         <div className="rounded-card bg-brand-soft px-5 py-3 text-brand-ink">
           <p className="text-[13px] font-semibold">Give back</p>

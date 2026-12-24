@@ -26,6 +26,9 @@
         color: white;
         border-radius: 0.5rem;
       }
+      [hidden] {
+        display: none;
+      }
       a:focus-visible {
         outline: 3px solid #245b3a;
         outline-offset: 4px;
@@ -37,17 +40,21 @@
       <p>KARIKKU POS</p>
       <h1>Connection unavailable</h1>
       <p>
-        This page could not reach the server. Reconnect, then try opening your
-        workspace again.
+        This page needs the internet. Reconnect, then try again.
       </p>
-      <p>
-        Offline sale saving is not supported. If a sale was being saved, check
-        Sales when you reconnect before entering it again. Keep any other open
-        checkout tab open to avoid losing its unfinished cart.
+      <p id="billing" hidden>
+        You can keep billing: New sale works without a connection, and its bills
+        are sent when you are back online.
       </p>
+      <a id="sale" href="/pos" hidden>Open New sale</a>
       <a href="/">Try again</a>
     </main>
     <script>
+      // New sale opens offline once this device has saved it.
+      if (window.caches)
+        caches.open("karikku-pages").then(function (cache) { return cache.match("/pos", { ignoreVary: true }); }).then(function (page) {
+          document.getElementById("billing").hidden = document.getElementById("sale").hidden = !page;
+        });
       // In the Android app the page that handled the Back button never
       // loaded, so handle it here: Back leaves the app (the next launch
       // tries the shop again).

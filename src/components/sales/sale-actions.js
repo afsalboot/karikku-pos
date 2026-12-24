@@ -1,11 +1,11 @@
-import { Eye, Printer, Repeat2, Undo2, Ban } from "lucide-react";
+import { CookingPot, Eye, Printer, Repeat2, Undo2, Ban } from "lucide-react";
 import ActionMenu from "../ui/action-menu";
 import { PayTile } from "./sale-bits";
 import { formatCurrency } from "@/lib/client";
 
 // The ⋯ menu for one bill: look, print, sell the same items again; admins
 // can also refund or cancel a paid bill.
-export default function SaleActions({ menu, phone, onClose, onView, onPrint, onDuplicate, admin }) {
+export default function SaleActions({ menu, phone, onClose, onView, onPrint, onTicket, onDuplicate, admin }) {
   const s = menu.sale;
   const paid = s.status === "COMPLETED";
   return (
@@ -23,6 +23,7 @@ export default function SaleActions({ menu, phone, onClose, onView, onPrint, onD
         [
           { label: "View sale", note: "Items, payment and customer", icon: Eye, onSelect: () => onView(s) },
           { label: "Print receipt", note: "Reprint the customer’s bill", icon: Printer, onSelect: () => onPrint(s) },
+          ...(onTicket && paid ? [{ label: "Kitchen ticket", note: "Items and notes, no prices", icon: CookingPot, onSelect: () => onTicket(s) }] : []),
           { label: "Sell again", note: "Start a new bill with these items", icon: Repeat2, onSelect: () => onDuplicate(s) },
         ],
         admin && paid

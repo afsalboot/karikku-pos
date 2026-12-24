@@ -1,8 +1,23 @@
 export const checkoutDefaults = { defaultQuantity: 1, allowCustomQuantity: true, allowItemNotes: true, customerPrompt: "OPTIONAL", cashAmountEntry: true, splitPayment: true, showSuccess: true, autoPrint: false, returnToNewSale: true };
 export const receiptDefaults = { showLogo: true, showCustomer: true, showCashier: true, showPayment: true, showLoyalty: true, copies: 1 };
 export const discountDefaults = { types: ["percentage", "fixed"], maximumPercentage: 100, maximumFixed: 1000000, requireReason: false };
+// Order tokens and the ticket for whoever makes the drinks; both off until chosen.
+export const kitchenDefaults = { tokens: false, ticket: false, autoPrint: true };
+// The shop's details as printed on a bill, kept with every sale.
+export const businessSnapshot = (settings) => ({
+  name: settings.businessName,
+  address: settings.address,
+  phone: settings.phone,
+  email: settings.email,
+  gstin: settings.gstin,
+  logo: settings.logo,
+  footer: settings.receiptFooter,
+  receiptSize: settings.receiptSize,
+  currency: settings.currency,
+  receipt: settings.receipt,
+});
 export function settingsWithDefaults(settings) {
-  return { ...settings, upiId: settings.upiId || "", dailyTarget: Number(settings.dailyTarget) || 0, checkout: { ...checkoutDefaults, ...settings.checkout }, receipt: { ...receiptDefaults, ...settings.receipt }, discounts: { ...discountDefaults, ...settings.discounts } };
+  return { ...settings, upiId: settings.upiId || "", dailyTarget: Number(settings.dailyTarget) || 0, checkout: { ...checkoutDefaults, ...settings.checkout }, receipt: { ...receiptDefaults, ...settings.receipt }, discounts: { ...discountDefaults, ...settings.discounts }, kitchen: { ...kitchenDefaults, ...settings.kitchen } };
 }
 export function validateCheckoutSettings(input, settings) {
   const { checkout } = settingsWithDefaults(settings);

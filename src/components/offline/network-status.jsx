@@ -2,14 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { Cloud, CloudOff, RefreshCw } from "lucide-react";
-import { offlineDb } from "@/lib/offline/db";
+import { usePathname } from "next/navigation";
+import { toast } from "sonner";
 import { syncEssentialOfflineData } from "@/lib/offline/cache-manager";
-import { syncPendingRecords } from "@/lib/offline/sync-manager";
+import { sendOfflineSales } from "@/lib/offline/offline-sales";
+import { savePage } from "@/lib/offline/page-cache";
+import { useOfflineSales } from "@/hooks/useOfflineSales";
 
-export default function NetworkStatus() {
+const PAGE_REFRESH_MS = 30 * 60000;
+
+export default function NetworkStatus({ user }) {
+  const pathname = usePathname();
+  const pending = useOfflineSales().length;
   const [state, setState] = useState({
     online: true,
-    pending: 0,
     syncing: false,
     error: false,
   });
@@ -17,7 +23,14 @@ export default function NetworkStatus() {
   useEffect(() => {
     let active = true;
     let sequence = 0;
-    const update = async ({ synchronize = false } = {}) => {
+    let saved = { settings: "", at: 0 };
+    // The saved New sale page holds the settings: renew it when they change.
+    const keepPage = async (settings) => {
+      const current = JSON.stringify(settings);
+      if (current === saved.settings && Date.now() - saved.at < PAGE_REFRESH_MS) return;
+      if (await savePage()) saved = { settings: current, at: Date.now() };
+    };
+    const update = async ({ synchronize = false, force = false } = {}) => {
       const current = ++sequence;
       const online = navigator.onLine;
       if (active)
@@ -26,14 +39,15 @@ export default function NetworkStatus() {
           online,
           syncing: synchronize && online,
         }));
-      let pending = 0;
       let error = false;
       try {
         if (synchronize && online) {
           const [cache, queue] = await Promise.allSettled([
             syncEssentialOfflineData(),
-            syncPendingRecords(),
+            sendOfflineSales(user, { force }),
           ]);
+          if (queue.value) toast.success(`${queue.value} offline ${queue.value === 1 ? "bill" : "bills"} sent`);
+          if (cache.value?.settings.status === "fulfilled") keepPage(cache.value.settings.value).catch(() => {});
           error =
             cache.status === "rejected" ||
             queue.status === "rejected" ||
@@ -42,14 +56,13 @@ export default function NetworkStatus() {
                 (result) => result.status === "rejected",
               ));
         }
-        pending = await offlineDb.pendingSync.count();
       } catch {
         error = true;
       }
       if (active && current === sequence)
-        setState({ online, pending, syncing: false, error });
+        setState({ online, syncing: false, error });
     };
-    const online = () => update({ synchronize: true });
+    const online = () => update({ synchronize: true, force: true });
     const offline = () => update();
     const interval = window.setInterval(() => {
       if (!document.hidden) update({ synchronize: true });
@@ -66,6 +79,8 @@ export default function NetworkStatus() {
       window.removeEventListener("online", online);
       window.removeEventListener("offline", offline);
     };
+    // The signed-in person cannot change without a new page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const label = !state.online
@@ -74,21 +89,23 @@ export default function NetworkStatus() {
       ? "Refresh failed"
       : state.syncing
         ? "Refreshing…"
-        : state.pending
-          ? `${state.pending} waiting to sync`
+        : pending
+          ? `${pending} to send`
           : "Online";
   const description = !state.online
-    ? "Keep this tab open to retain unfinished work. Reconnect before saving a sale."
+    ? "No connection. New sale still works: bills are saved on this device and sent when the connection returns."
     : state.error
       ? "Cached data could not refresh. Check your connection and retry the failed action."
-      : "Browser connectivity is available. Each save still requires server confirmation.";
+      : pending
+        ? "Bills taken offline are being sent. Open New sale to see them."
+        : "Connected.";
   const Icon = !state.online ? CloudOff : state.syncing ? RefreshCw : Cloud;
   const tone = !state.online
     ? "bg-danger-soft text-danger"
-    : state.error || state.pending
+    : state.error || pending
       ? "bg-warning-soft text-warning"
       : "bg-brand-soft text-brand-fg";
-  const healthy = state.online && !state.error && !state.syncing && !state.pending;
+  const healthy = state.online && !state.error && !state.syncing && !pending;
   return (
     <div className="contents" role="status" aria-live="polite">
       <span
@@ -106,7 +123,8 @@ export default function NetworkStatus() {
         )}
         {label}
       </span>
-      {(!state.online || state.error) && (
+      {/* New sale has its own notice; this one would cover the cart button. */}
+      {(!state.online || state.error) && pathname !== "/pos" && (
         <span className="fixed inset-x-3 bottom-[calc(88px+env(safe-area-inset-bottom))] z-50 mx-auto max-w-xl rounded-control border border-danger/25 bg-danger-soft px-4 py-3 text-[13px] leading-snug text-danger-ink shadow-pop sm:inset-x-6 md:bottom-3">
           {description}
         </span>
