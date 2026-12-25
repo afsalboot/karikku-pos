@@ -180,6 +180,10 @@ try {
   // Settings: turn it on, add a table, print
   await saveSettings({ qrMenu: { enabled: false, ordering: true, tables: [] } });
   const admin = await open("admin", owner, "/settings?section=checkout", desk);
+  // The phone's bottom bar: Tables while customers can order there, otherwise Products.
+  const bar = (page) => page.locator(".bottom-bar a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+  const more = (page) => page.locator("#more-panel a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+  check(await bar(admin), ["/dashboard", "/sales", "/pos", "/products"], "Products without table orders");
   // Like an Android phone: no Arial, so the font's stand-in cannot load.
   const noArial = await admin.evaluate(async () => {
     const family = getComputedStyle(document.documentElement).getPropertyValue("--font-outfit"), style = document.createElement("style");
@@ -195,7 +199,7 @@ try {
   await admin.getByRole("button", { name: /^Save/ }).last().click();
   await admin.getByText("All changes saved").waitFor();
   await admin.getByLabel("Table 1 name").evaluate((field) => { window.field = field; field.scrollIntoView({ block: "center" }); });
-  await admin.getByRole("link", { name: "Tables" }).waitFor();
+  await admin.getByRole("link", { name: "Tables" }).first().waitFor();
   ok(await admin.evaluate(() => window.field.isConnected), "Turning it on does not rebuild the page");
   await shot("admin", "tables-settings");
   const { tables } = (await api(owner, "/settings")).qrMenu;
@@ -267,6 +271,20 @@ try {
   await shot("phone", "tables-sent");
   await staff.getByText("New order from Table 2").waitFor();
   await staff.locator(".tables-waiting").first().waitFor();
+  await admin.setViewportSize(hand);
+  check(await bar(admin), ["/dashboard", "/sales", "/pos", "/tables"], "Tables with table orders");
+  await admin.locator(".bottom-bar a[href='/tables'] .tables-waiting", { hasText: "1" }).waitFor();
+  await admin.locator(".bottom-bar").getByRole("button", { name: "More" }).click();
+  const links = await more(admin);
+  check([links[0], links.includes("/tables")], ["/products", false], "Products moves to More");
+  await fits("admin", "the bottom bar and More");
+  await shot("admin", "tables-more-phone");
+  await admin.locator("#more-panel").getByRole("link", { name: "Products" }).click();
+  await admin.waitForURL("**/products");
+  await admin.locator(".bottom-bar a[href='/tables']").click();
+  await admin.waitForURL("**/tables");
+  await admin.locator(".bottom-bar a[href='/tables'][aria-current=page]").waitFor();
+  await shot("admin", "tables-bar-phone");
   await shot("staff", "tables-toast");
   await staff.getByRole("button", { name: "Open", exact: true }).click();
   const card = staff.locator(".table-card", { hasText: "Table 2" });
