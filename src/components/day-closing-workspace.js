@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CheckCircle2, CreditCard } from "lucide-react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { useData } from "@/hooks/useData";
 import { api, formatCurrency as currency } from "@/lib/client";
@@ -73,6 +74,13 @@ export default function DayClosingWorkspace() {
             </p>
           )}
           <NegativeWarning day={day} />
+          {result.data.unpaid?.orders > 0 && (
+            <p className={cx(alert("warning"), "unpaid-warning")}>
+              <span>
+                {result.data.unpaid.orders} {result.data.unpaid.orders === 1 ? "order is" : "orders are"} not paid yet ({currency(result.data.unpaid.total)}). <Link className="font-semibold underline underline-offset-4" href="/pos">Open New sale</Link> to take the payment or cancel {result.data.unpaid.orders === 1 ? "it" : "them"} before you close. Money taken later counts on the day it is paid.
+              </span>
+            </p>
+          )}
           <div className="grid items-start gap-4 min-[1100px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] [&>*]:min-w-0">
             <ClosingFlow
               key={day._id}

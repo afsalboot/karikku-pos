@@ -211,6 +211,49 @@ try {
   check((await api(anu, "/products?view=pos&limit=100")).items.map((p) => p.name), ["Family pack", "Mango shake", "Lime soda", "Karikku"]);
   check((await api(anu, "/categories")).map((x) => x.name), ["Packs", "Juice"]);
 
+  // ---- Paid before serving, or after ----
+  const eater = randomUUID(), kitchenOn = { tokens: false, ticket: false, autoPrint: false, screen: true, orderScreen: false };
+  const taken = async (quantity = 1) => { const order = await place([k(quantity)], 80 * quantity, one, eater); await act(order._id, { action: "accept" }); return order._id; };
+  const onPage = async () => (await api(anu, "/table-orders")).orders.map((o) => [o._id, o.status]);
+  const kitchenHas = async (id) => (await api(anu, "/kitchen")).orders.find((o) => o._id === id);
+  const x = await taken();
+  check((await act(x, { action: "served" })).status, 200, "After serving: served while unpaid");
+  check([(await bill([x], 80)).status, await onPage()], [201, []], "Then paid, and gone from the page");
+  await saveSettings({ qrMenu: qr({ payFirst: true }) });
+  await saveSettings({ qrMenu: qr() });
+  check((await api(anu, "/settings")).qrMenu.payFirst, true, "Kept when an older page saves");
+  const y = await taken(2);
+  const early = await act(y, { action: "served" });
+  check([early.status, early.message], [409, "Take the payment first, then serve"]);
+  check((await act(y, { action: "ready" })).status, 200, "It can be made");
+  await bill([y], 80, { quantities: { [y]: [1] } });
+  check((await act(y, { action: "served" })).status, 409, "Part paid is not paid");
+  await bill([y], 80, { quantities: { [y]: [1] } });
+  check(await onPage(), [[y, "BILLED"]], "Paid stays on the page until served");
+  check([(await bill([y], 160)).status, (await act(y, { action: "decline", reason: "x" })).status], [409, 409], "Paid once, and not cancelled after");
+  check([(await move([y], two.id)).status, (await api(anu, "/table-orders")).orders[0].tableName], [200, "Garden"], "Paid customers can change seats");
+  check([(await act(y, { action: "served" })).status, await onPage()], [200, []]);
+  check((await menuOf(one, `?guest=${eater}`)).data.orders[0].status, "BILLED");
+  await saveSettings({ kitchen: kitchenOn });
+  const z = await taken();
+  check((await kitchenHas(z)).unpaid, true);
+  await api(anu, `/kitchen/${z}`, "PATCH", { state: "ready" });
+  const handed = await send(anu, `/kitchen/${z}`, "PATCH", { state: "collected" });
+  check([handed.status, handed.message], [409, "This table has not paid yet"]);
+  await api(anu, "/kitchen", "POST", { ids: [z] });
+  check(await onPage(), [[z, "ACCEPTED"]]);
+  check((await sql`select collected_at from pos.table_orders where _id = ${z}`)[0].collectedAt, undefined, "Clearing the kitchen does not serve it");
+  const { data: zSale } = await bill([z], 80);
+  check([(await kitchenHas(z)).unpaid, await onPage()], [false, [[z, "BILLED"]]]);
+  await api(owner, `/sales/${zSale._id}`, "PATCH", { status: "CANCELLED", reason: "Left" });
+  check(await onPage(), [], "A cancelled bill has nothing to serve");
+  const w = await taken();
+  await bill([w], 80);
+  await api(anu, "/kitchen", "POST", { ids: [w] });
+  check(await onPage(), [], "Handed over in the kitchen");
+  await saveSettings({ qrMenu: qr({ payFirst: false }), kitchen: { ...kitchenOn, screen: false } });
+  await sql`delete from pos.push_devices`;
+
   // ---- Browsers ----
   await mkdir("test-results", { recursive: true });
   browser = await chromium.launch({ headless: true });
@@ -279,6 +322,14 @@ try {
   await admin.goto(`${base}/settings?section=tables`);
   await admin.getByRole("switch", { name: "Call staff buttons" }).scrollIntoViewIfNeeded();
   await shot("admin", "service-calls-setting");
+  await admin.getByRole("radio", { name: /^Before serving/ }).check();
+  await admin.getByText("When do customers pay?").scrollIntoViewIfNeeded();
+  await shot("admin", "service-pay-setting");
+  await fits("admin", "the payment choice");
+  await admin.getByRole("button", { name: /^Save changes/ }).click();
+  await admin.getByRole("region", { name: "Unsaved changes" }).waitFor({ state: "detached" });
+  check((await api(owner, "/settings")).qrMenu.payFirst, true);
+  await saveSettings({ qrMenu: qr({ payFirst: false }) });
   await saveSettings({ orderTypes });
 
   // The customer's phone: call, order, cancel
@@ -400,6 +451,31 @@ try {
   await screen.waitForFunction((n) => window.said.includes(`Token ${n} is ready`), token.tokenNumber);
   check((await screen.evaluate(() => window.said)).length, 2, "Said once");
   await shot("screen", "service-voice");
+  // Paid first, on the Tables page and the customer's phone
+  await saveSettings({ qrMenu: qr({ payFirst: true }), kitchen: { ...kitchenOn, screen: false } });
+  await place([k(2)], 160, one, await phone.evaluate(() => JSON.parse(localStorage.getItem("karikku:table-guest")).id));
+  await phone.reload();
+  await phone.getByText("Order here, then pay at the counter").waitFor();
+  await staff.setViewportSize(hand);
+  await staff.goto(`${base}/tables`);
+  const table1 = staff.locator(".table-card", { hasText: "Table 1" });
+  await table1.getByRole("button", { name: /^Accept/ }).click();
+  await table1.getByText("Not paid").waitFor();
+  check(await table1.getByRole("button", { name: "Served" }).count(), 0, "Not offered before payment");
+  await shot("staff", "service-pay-first");
+  await fits("staff", "an unpaid order");
+  await phone.getByText("Accepted. Please pay at the counter").waitFor();
+  await shot("phone", "service-pay-phone");
+  await table1.getByRole("button", { name: /^Bill Table 1/ }).click();
+  await staff.getByRole("dialog", { name: "Bill Table 1" }).getByRole("button", { name: /^Complete sale/ }).click();
+  await staff.getByRole("button", { name: "Done", exact: true }).click();
+  await table1.getByText("Paid", { exact: true }).waitFor();
+  check(await table1.getByRole("button", { name: /^Bill/ }).count(), 0);
+  await phone.getByText("Paid. We are making it").waitFor();
+  await shot("staff", "service-paid");
+  await table1.getByRole("button", { name: "Served" }).click();
+  await table1.waitFor({ state: "detached" });
+  await phone.getByText("Paid. Thank you!").first().waitFor();
   check(errors, [], "No page errors");
   console.log(`Service: ${checks} checks passed`);
 } catch (error) {

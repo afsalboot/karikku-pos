@@ -56,7 +56,7 @@ function Tables({ settings }) {
   const [step, setStep] = useState(null);
   const [tickets, setTickets] = useState([]);
   const [sale, setSale] = useState(null);
-  const { kitchen } = settingsWithDefaults(settings);
+  const { kitchen, qrMenu: { payFirst } } = settingsWithDefaults(settings);
   const refresh = () => { alerts.refresh?.(); return live.refresh(); };
   const close = () => setStep(null);
 
@@ -90,7 +90,7 @@ function Tables({ settings }) {
   function nextPerson() {
     const table = groups.find((one) => one.id === sale.splitTable), left = table?.orders.filter((order) => order.status === "ACCEPTED") || [];
     setSale(null);
-    if (left.length) setStep({ kind: "bill", orders: left, waiting: table.orders.length - left.length, split: true });
+    if (left.length) setStep({ kind: "bill", orders: left, waiting: table.orders.filter((order) => order.status === "NEW").length, split: true });
   }
   const { sound } = alerts;
   return (
@@ -108,13 +108,13 @@ function Tables({ settings }) {
       <div className="grid items-start gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">
         {groups.map((table) => {
           const { id, name, orders, calls } = table;
-          const accepted = orders.filter((order) => order.status === "ACCEPTED"), due = money(accepted.reduce((sum, order) => sum + cents(unpaid(order).total), 0));
+          const accepted = orders.filter((order) => order.status === "ACCEPTED"), fresh = orders.filter((order) => order.status === "NEW").length, due = money(accepted.reduce((sum, order) => sum + cents(unpaid(order).total), 0));
           return (
             <section key={id} className={cx("table-card overflow-hidden rounded-card border-2 bg-surface", urgency(table) ? "border-accent" : "border-line")} aria-label={name}>
               <h2 className="flex items-center justify-between gap-3 border-b border-line-soft px-4 py-3">
                 <span className="min-w-0 truncate font-display text-[22px] font-semibold">{name}</span>
                 <span className="flex shrink-0 items-center gap-1.5">
-                  {accepted.length < orders.length && <span className={badge("warning")}>{orders.length - accepted.length} new</span>}
+                  {fresh > 0 && <span className={badge("warning")}>{fresh} new</span>}
                   {orders.length > 0 && live.data.tables.some((one) => one.id !== id) && <button type="button" className={cx(iconBtn, "-my-2 -mr-2")} aria-label={`Move or join ${name}`} title="Move or join" onClick={() => setStep({ kind: "move", table })}><ArrowRightLeft size={18} /></button>}
                 </span>
               </h2>
@@ -126,11 +126,11 @@ function Tables({ settings }) {
                 </p>
               ))}
               <ul className="m-0 list-none divide-y divide-line-soft p-0">
-                {orders.map((order) => <Order key={order._id} order={order} now={now} busy={busy[order._id]} ticket={kitchen.ticket} act={act} open={(kind) => setStep({ kind, order })} />)}
+                {orders.map((order) => <Order key={order._id} order={order} now={now} busy={busy[order._id]} ticket={kitchen.ticket} payFirst={payFirst} act={act} open={(kind) => setStep({ kind, order })} />)}
               </ul>
               {accepted.length > 0 && (
                 <div className="border-t border-line-soft bg-surface-2/60 p-3.5">
-                  <button type="button" className={cx(btn("primary", "lg"), "w-full")} onClick={() => setStep({ kind: "bill", orders: accepted, waiting: orders.length - accepted.length })}>Bill {name} · {formatCurrency(due)}</button>
+                  <button type="button" className={cx(btn("primary", "lg"), "w-full")} onClick={() => setStep({ kind: "bill", orders: accepted, waiting: fresh })}>Bill {name} · {formatCurrency(due)}</button>
                 </div>
               )}
             </section>
@@ -148,14 +148,14 @@ function Tables({ settings }) {
   );
 }
 
-function Order({ order, now, busy, ticket, act, open }) {
-  const fresh = order.status === "NEW", minutes = Math.max(0, Math.floor((now - Date.parse(fresh ? order.createdAt : order.acceptedAt)) / 60000));
+function Order({ order, now, busy, ticket, payFirst, act, open }) {
+  const fresh = order.status === "NEW", paid = order.status === "BILLED", minutes = Math.max(0, Math.floor((now - Date.parse(fresh ? order.createdAt : order.acceptedAt)) / 60000));
   const state = fresh ? null : order.collectedAt ? ["neutral", "Served"] : order.readyAt ? ["success", "Ready"] : ["info", "Being made"];
   return (
     <li className={cx("table-order-row flex flex-col gap-2.5 px-4 py-3.5", fresh && "bg-warning-soft/40")}>
       <div className="flex items-center justify-between gap-3 text-[13px] text-fg-2">
         <span className="min-w-0 truncate">{order.customerName && <b className="text-fg">{order.customerName} · </b>}{ago(minutes)}</span>
-        {state && <span className={badge(state[0])}>{state[1]}</span>}
+        {state && <span className="flex shrink-0 gap-1.5">{payFirst && (paid || !order.collectedAt) && <span className={badge(paid ? "success" : "warning")}>{paid ? "Paid" : "Not paid"}</span>}<span className={badge(state[0])}>{state[1]}</span></span>}
       </div>
       <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[14.5px]">
         {order.items.map((item, i) => (
@@ -179,12 +179,13 @@ function Order({ order, now, busy, ticket, act, open }) {
           <button type="button" className={btn("dangerOutline")} disabled={busy} onClick={() => open("decline")}>Decline</button>
         </> : <>
           {!order.readyAt && <button type="button" className={btn("soft", "sm")} disabled={busy} onClick={() => act(order, "ready")}><Check size={16} aria-hidden="true" />Ready</button>}
-          {!order.collectedAt && <button type="button" className={btn("soft", "sm")} disabled={busy} onClick={() => act(order, "served")}><HandPlatter size={16} aria-hidden="true" />Served</button>}
+          {!order.collectedAt && (paid || !payFirst) && <button type="button" className={btn("soft", "sm")} disabled={busy} onClick={() => act(order, "served")}><HandPlatter size={16} aria-hidden="true" />Served</button>}
           <span className="ml-auto flex">
             {ticket && <button type="button" className={iconBtn} aria-label="Print kitchen ticket" title="Print kitchen ticket" onClick={() => open("ticket")}><Printer size={17} /></button>}
-            <button type="button" className={iconBtn} aria-label="Take items off" title="Take items off" disabled={busy} onClick={() => open("change")}><Pencil size={17} /></button>
-            {!order.paid && <button type="button" className={iconBtn} aria-label="Cancel this order" title="Cancel this order" disabled={busy} onClick={() => open("decline")}><X size={18} /></button>}
+            {!paid && <button type="button" className={iconBtn} aria-label="Take items off" title="Take items off" disabled={busy} onClick={() => open("change")}><Pencil size={17} /></button>}
+            {!order.paid && !paid && <button type="button" className={iconBtn} aria-label="Cancel this order" title="Cancel this order" disabled={busy} onClick={() => open("decline")}><X size={18} /></button>}
           </span>
+          {payFirst && !paid && !order.collectedAt && <p className="w-full text-[13px] text-fg-2">Serve it after the bill is paid.</p>}
         </>}
       </div>
     </li>

@@ -4,6 +4,7 @@ import { login, logout, me } from "@/services/auth";
 import { products, categories } from "@/services/catalog";
 import { sales } from "@/services/sales";
 import { advanceOrders } from "@/services/advance-orders";
+import { counterOrders } from "@/services/counter-orders";
 import { expenses } from "@/services/expenses";
 import { reports } from "@/services/reports";
 import { daySessions } from "@/services/day-sessions";
@@ -34,6 +35,7 @@ const dispatch = endpoint(async (request, context) => {
     "expense-categories": (r, id) => categories(r, id, true),
     sales,
     "advance-orders": advanceOrders,
+    "counter-orders": counterOrders,
     expenses,
     reports,
     dashboard: reports,
@@ -59,6 +61,7 @@ const dispatch = endpoint(async (request, context) => {
     "expense-categories": ["GET", "POST"],
     sales: ["GET", "POST"],
     "advance-orders": ["GET", "POST"],
+    "counter-orders": ["GET", "POST"],
     expenses: ["GET", "POST"],
     users: ["GET", "POST"],
     roles: ["GET", "POST"],
@@ -82,6 +85,7 @@ const dispatch = endpoint(async (request, context) => {
     "expense-categories": ["GET", "PATCH"],
     sales: ["GET", "PATCH"],
     "advance-orders": ["GET", "PATCH"],
+    "counter-orders": ["PATCH"],
     expenses: ["PATCH", "DELETE"],
     users: ["PATCH"],
     roles: ["PATCH", "DELETE"],

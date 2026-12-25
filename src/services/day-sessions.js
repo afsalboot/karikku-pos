@@ -107,11 +107,12 @@ export async function daySessions(request) {
       fail(400, error.message);
     }
     const where = historyWhere(filter);
-    const [[current], items, [{ total }], [previous]] = await Promise.all([
+    const [[current], items, [{ total }], [previous], [unpaid]] = await Promise.all([
       sql`select * from pos.day_sessions where status = 'OPEN'`,
       sql`select * from pos.day_sessions ${where} order by opened_at desc offset ${skip} limit ${limit}`,
       sql`select count(*) as total from pos.day_sessions ${where}`,
       latestClosed(),
+      sql`select count(*) as orders, coalesce(sum(total), 0) as total from pos.counter_orders where status = 'OPEN'`,
     ]);
     const paymentBreakdown = current
       ? await paymentTotals(sql, sql`where s.day_session_id = ${current._id} and s.status = 'COMPLETED'`)
@@ -122,6 +123,7 @@ export async function daySessions(request) {
       active.reconciliationState = active.expectedCash < 0 ? "NEEDS_REVIEW" : "PENDING_COUNT";
     }
     return ok({
+      unpaid,
       previous: previous || null,
       current: active,
       items,

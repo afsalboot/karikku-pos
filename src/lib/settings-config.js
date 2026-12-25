@@ -1,4 +1,4 @@
-export const checkoutDefaults = { defaultQuantity: 1, allowCustomQuantity: true, allowItemNotes: true, customerPrompt: "OPTIONAL", cashAmountEntry: true, splitPayment: true, showSuccess: true, autoPrint: false, returnToNewSale: true };
+export const checkoutDefaults = { defaultQuantity: 1, allowCustomQuantity: true, allowItemNotes: true, customerPrompt: "OPTIONAL", cashAmountEntry: true, splitPayment: true, showSuccess: true, autoPrint: false, returnToNewSale: true, payLater: false };
 export const receiptDefaults = { showLogo: true, showCustomer: true, showCashier: true, showPayment: true, showLoyalty: true, copies: 1 };
 export const discountDefaults = { types: ["percentage", "fixed"], maximumPercentage: 100, maximumFixed: 1000000, requireReason: false };
 // Order tokens and the ticket for whoever makes the drinks; both off until chosen.
@@ -9,7 +9,7 @@ export const orderTypeDefaults = { enabled: false, types: ["Counter", "Takeaway"
 export const happyHourDefaults = { enabled: false, rules: [] };
 // A QR code on each table opens the menu; `ordering` lets customers order from it
 // and `calls` lets them ask for staff or the bill.
-export const qrMenuDefaults = { enabled: false, ordering: true, calls: false, tables: [] };
+export const qrMenuDefaults = { enabled: false, ordering: true, calls: false, payFirst: false, tables: [] };
 // What an admin's phone is told about.
 export const ownerAlertDefaults = { refunds: false, cash: false };
 export const ownerAlertsOn = (settings) => Object.values({ ...ownerAlertDefaults, ...settings?.ownerAlerts }).some(Boolean);

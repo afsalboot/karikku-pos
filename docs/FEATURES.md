@@ -23,6 +23,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Order type, from names the shop types itself, like Counter, Takeaway or Swiggy (off until turned on in Settings, Order type and charges)
 - ✅ Advance orders for a later day: customer, note, advance payments, a printed slip, a list of what is due, and billing the rest on collection
 - ✅ QR menu: a QR code for each table. Customers scan it, see the menu and send an order with the table's name from their phone; the codes come as cards with the logo and table name, to download; staff accept it on the Tables page, the kitchen gets it, and one bill covers the table's orders, paid at the counter (off until turned on in Settings, QR menu and tables). Bill discounts and rewards can't be used on these bills yet
+- ✅ Table orders paid before or after serving, as the shop chooses. When paid first, staff can mark an order served only after its bill is paid, and it stays on the Tables page until then (Settings, QR menu and tables)
 - ✅ A customer can cancel their own table order until staff accept it
 - ✅ "Call staff" and "Bring the bill" buttons on the QR menu, shown on the Tables page with a sound and a phone notification (off until turned on in Settings, QR menu and tables)
 - ✅ Move a table's orders to another table, or join two tables for one bill
@@ -34,6 +35,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Customer lookup in the cart
 - ✅ "Sell again" from an old bill
 - ✅ Hold a bill and open it later, on the same device; prices and availability are rechecked when it opens
+- ✅ Counter customers can pay before or after serving (Settings, Checkout): "Send to kitchen, pay later" gives the order its token at once, and it waits under Not paid on every device until the payment is taken or it is cancelled. Needs a connection. One bill per order
 - ✅ The current cart survives a refresh or a visit to another page
 - ✅ Token numbers, from 1 every business day, after payment and on the receipt (off until turned on in Settings, Tokens and kitchen)
 - ✅ Offline billing: New sale opens and bills without a connection, and sends the bills when it returns. Rewards can't be used offline
@@ -117,7 +119,7 @@ Effort is relative: **S** small, **M** medium, **L** large.
 
 | | # | Feature | Why it helps the shop | Effort |
 |---|---|---|---|---|
-| 💡 | 11 | Pay later (credit book) | Track what regulars and nearby offices owe | M |
+| 💡 | 11 | Credit book: pay on another day | Track what regulars and nearby offices owe | M |
 | 💡 | 13 | Automatic UPI confirmation | The cashier confirms by eye today; needs a payment gateway, which charges fees | L |
 
 ### Customers

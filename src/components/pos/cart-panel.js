@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { CalendarClock, PauseCircle, ShoppingBag, Split, UserRoundPlus, X } from "lucide-react";
+import { CalendarClock, CookingPot, PauseCircle, ShoppingBag, Split, UserRoundPlus, X } from "lucide-react";
 import { formatCurrency, formatPrice } from "@/lib/client";
 import CartItem from "./cart-item";
 import CustomerPicker from "./customer-picker";
 import { OrderTypePills } from "./advance-order-modal";
-import { control, cx, iconBtn, label } from "@/components/ui/kit";
+import { btn, control, cx, iconBtn, label } from "@/components/ui/kit";
 
 function DiscountControl({ discount, setDiscount, settings }) {
   return (
@@ -127,6 +127,7 @@ export default function CartPanel({
   onClear,
   onHold,
   onLater,
+  onSendLater,
   onSplit,
   rest,
   onJoin,
@@ -296,6 +297,12 @@ export default function CartPanel({
           >
             {cart.items.length && totals ? `Charge ${formatCurrency(totals.total)}` : "Charge"}
           </button>
+          {onSendLater && cart.items.length > 0 && (
+            <button type="button" className={cx(btn("secondary"), "send-later min-h-12 w-full")} disabled={pending || !totals} onClick={onSendLater}>
+              <CookingPot size={18} aria-hidden="true" />
+              Send to kitchen, pay later
+            </button>
+          )}
           {cart.items.length > 0 && (
             <div className="-my-1.5 flex gap-1.5">
               {[

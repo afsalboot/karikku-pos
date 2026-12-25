@@ -138,7 +138,11 @@ try {
     return page;
   };
   const shot = (key, file) => pages[key].screenshot({ path: `test-results/${file}.png` });
-  const fits = async (key, message) => ok(await pages[key].evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `No sideways scroll: ${message}`);
+  const fits = async (key, message) => {
+    // A size change lays the page out again first.
+    await pages[key].waitForFunction(() => document.documentElement.scrollWidth <= innerWidth + 1, null, { timeout: 2000 }).catch(() => {});
+    ok(await pages[key].evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `No sideways scroll: ${message}`);
+  };
   const desk = { width: 1280, height: 900 }, hand = { width: 360, height: 780 };
 
   // Settings: type an order type, add a happy hour

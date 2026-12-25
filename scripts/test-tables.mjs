@@ -70,7 +70,7 @@ try {
   check([first.status, menu.table, menu.open, menu.ordering, menu.categories.map((c) => c.name)], [200, "Table 1", false, true, ["Juice", "Packs"]]);
   check(menu.products.map((p) => [p.name, p.available]), [["Family pack", false], ["Karikku", true], ["Lime soda", false], ["Mango shake", true]], "A pack with something sold out is sold out");
   ok(!/cost|shop@upi|gardencode|Hidden/i.test(raw), "No costs, UPI ID, other tables or hidden products");
-  check((await api(anu, "/settings")).qrMenu, { enabled: true, ordering: true, calls: false, tables: [] }, "Codes are for admins");
+  check((await api(anu, "/settings")).qrMenu, { enabled: true, ordering: true, calls: false, payFirst: false, tables: [] }, "Codes are for admins");
 
   // ---- Ordering ----
   const large = mango.variants[1]._id, guest = randomUUID(), other = randomUUID();

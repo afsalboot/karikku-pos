@@ -4,7 +4,7 @@ import BackupSettings from "./backup-settings";
 import { Award, Banknote, CalendarDays, ChevronDown, CreditCard, Download, Eye, Gift, MonitorUp, Printer, RotateCcw, Smartphone, Ticket, WalletCards } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency as money } from "@/lib/client";
-import { SettingsCard as Card, FormField as Field, ToggleRow, Switch, useSettingsDraft } from "./settings-ui";
+import { SettingsCard as Card, FormField as Field, ToggleRow, Switch, ChoiceCards, useSettingsDraft } from "./settings-ui";
 import { btn } from "@/components/ui/kit";
 import { screensOn } from "@/lib/settings-config";
 import PrinterCard from "@/components/printer-card";
@@ -49,6 +49,7 @@ export function ScreenSettings() {
  </Card>;
 }
 export function CheckoutSettings() {
+ const {draft}=useSettingsDraft();
  return <>
   <Card title="Adding items">
    <div className="sm-grid">
@@ -59,6 +60,8 @@ export function CheckoutSettings() {
    <ToggleRow path="checkout.allowItemNotes" label="Notes on items" description="Such as “less sugar” or “no ice”."/>
   </Card>
   <Card title="Taking payment">
+   <ChoiceCards path="checkout.payLater" label="When do counter customers pay?" choices={[[false,"Before serving","They pay first, then the kitchen gets the order."],[true,"After serving","New sale also gets a “Send to kitchen, pay later” button. Unpaid orders wait under Not paid, on every device."]]}/>
+   {draft.checkout.payLater&&!draft.kitchen.tokens&&<p className="text-[13.5px] text-fg-2">Turn on Token numbers in Tokens and kitchen too, so each unpaid order is easy to find.</p>}
    <ToggleRow path="checkout.cashAmountEntry" label="Work out the change" description="The cashier types the cash received. For example, ₹500 for a ₹320 bill: give back ₹180."/>
    <ToggleRow path="checkout.splitPayment" label="Split payment" description="Pay one bill in two ways, like part cash and part UPI. Needs two ways to pay turned on in Payments."/>
   </Card>

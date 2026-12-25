@@ -2,9 +2,9 @@ import { randomBytes, scryptSync, createCipheriv, createDecipheriv } from "node:
 import { gzipSync, gunzipSync } from "node:zlib";
 
 // Postgres tables in the "pos" schema, in foreign-key-safe insert order.
-export const backupCollections = ["settings", "users", "categories", "expense_categories", "products", "customers", "day_sessions", "cash_movements", "expenses", "sales", "loyalty_transactions", "advance_orders", "table_orders", "table_calls"];
+export const backupCollections = ["settings", "users", "categories", "expense_categories", "products", "customers", "day_sessions", "cash_movements", "expenses", "sales", "loyalty_transactions", "advance_orders", "table_orders", "table_calls", "counter_orders"];
 // Tables cleared by a workspace reset, in foreign-key-safe delete order.
-export const resetCollections = ["table_calls", "table_orders", "advance_orders", "loyalty_transactions", "sales", "cash_movements", "expenses", "customers", "day_sessions"];
+export const resetCollections = ["counter_orders", "table_calls", "table_orders", "advance_orders", "loyalty_transactions", "sales", "cash_movements", "expenses", "customers", "day_sessions"];
 export const BACKUP_VERSION = 2;
 const magic = Buffer.from("KARIKKU1");
 export function encryptBackup(snapshot, password) {
@@ -24,7 +24,7 @@ export function decryptBackup(buffer, password) {
   const raw = gunzipSync(Buffer.concat([decipher.update(buffer.subarray(52)), decipher.final()]), { maxOutputLength: 50 * 1024 * 1024 });
   const data = JSON.parse(raw.toString());
   // Older backups do not have these tables.
-  if (data.collections) { data.collections.advance_orders ??= []; data.collections.table_orders ??= []; data.collections.table_calls ??= []; }
+  if (data.collections) { data.collections.advance_orders ??= []; data.collections.table_orders ??= []; data.collections.table_calls ??= []; data.collections.counter_orders ??= []; }
   // Version 1 archives came from the retired MongoDB store and cannot be restored here.
   if (data.format !== "karikku-pos" || Number(data.version) !== BACKUP_VERSION || !data.collections || backupCollections.some(name => !Array.isArray(data.collections[name]))) throw new Error("Unsupported or incomplete backup");
   return data;

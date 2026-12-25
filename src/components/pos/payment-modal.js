@@ -22,6 +22,10 @@ export default function PaymentModal({
   onPay,
   onClose,
   onStage,
+  title = "Payment",
+  backLabel = "Back to cart",
+  // Shown here when the customer cannot be chosen in the cart behind it.
+  customerField,
 }) {
   const count = cart.items.reduce((sum, item) => sum + item.quantity, 0);
   const formId = useId();
@@ -73,7 +77,7 @@ export default function PaymentModal({
   useEffect(() => { onStage?.(JSON.parse(stage)); }, [stage, onStage]);
   return <Modal
       closable={!pending}
-      title="Payment"
+      title={title}
       onClose={onClose}
       className="bg-bg! md:w-[min(880px,calc(100%-32px))]"
     >
@@ -110,9 +114,10 @@ export default function PaymentModal({
               </dl>
             )}
           </section>
-          {loyaltyEnabled && <div className="order-4 min-w-0"><LoyaltyPanel key={customer.customerId || "walk-in"} customer={customer} member={member} configResult={configResult} selection={selection} setLoyalty={setLoyalty} preview={preview} maximum={maximum} walletError={walletError} totals={totals} checkoutTotals={checkoutTotals} subtotal={subtotal} pending={pending} clearLoyalty={clearLoyalty} onSelectCustomer={showCustomer ? focusCustomer : null} /></div>}
+          {loyaltyEnabled && <div className="order-4 min-w-0"><LoyaltyPanel key={customer.customerId || "walk-in"} customer={customer} member={member} configResult={configResult} selection={selection} setLoyalty={setLoyalty} preview={preview} maximum={maximum} walletError={walletError} totals={totals} checkoutTotals={checkoutTotals} subtotal={subtotal} pending={pending} clearLoyalty={clearLoyalty} onSelectCustomer={showCustomer && !customerField ? focusCustomer : null} /></div>}
         </fieldset>
         <fieldset disabled={pending} className="order-2 m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+          {customerField}
           <CheckoutPayment draft={draft} total={checkoutTotals?.total || 0} />
           <p className="flex items-center gap-2 text-[12px] text-fg-2">
             <ShieldCheck size={16} aria-hidden="true" />
@@ -133,7 +138,7 @@ export default function PaymentModal({
             onClick={onClose}
           >
             <ArrowLeft size={18} aria-hidden="true" />
-            Back to cart
+            {backLabel}
           </button>
           <button
             type="submit"

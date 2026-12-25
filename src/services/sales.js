@@ -13,7 +13,7 @@ import { businessDate, dateBounds } from "../lib/dates.js";
 import { priceMoment, pricedTime } from "../lib/happy-hour.js";
 import { chargeFor } from "../lib/charges.js";
 import { offlineTotals, offlineWarnings } from "../lib/offline-sale.js";
-import { businessSnapshot } from "../lib/settings-config.js";
+import { businessSnapshot, screensOn } from "../lib/settings-config.js";
 import { transaction } from "./settings.js";
 import { formatInvoiceNumber } from "../lib/invoice-number.js";
 import { normalizePayment } from "../lib/payments.js";
@@ -161,6 +161,10 @@ export async function sales(request, recordId) {
       const { validateCheckoutSettings } = await import("../lib/settings-config.js");
       try { validateCheckoutSettings(input, settings); } catch(error) { fail(400, error.message); }
     }
+    // The same sale already went to the kitchen to be paid later, and that reply
+    // was lost: this payment settles it instead of making it twice.
+    const [sent] = await tx`select * from pos.counter_orders where request_id = ${input.requestId} and status <> 'CANCELLED' for update`;
+    if (sent?.status === "PAID") fail(409, "This order went to the kitchen earlier and has already been paid");
     const [liveUser] = await tx`
       select _id, name, username, role, active, token_version from pos.users
       where _id = ${String(user._id)} and active and token_version = ${user.tokenVersion}`;
@@ -194,13 +198,14 @@ export async function sales(request, recordId) {
       if (shownTotal === undefined || cents(shownTotal) === cents(totals.total)) paymentData = normalizePayment(input, totals.total, settings.paymentMethods);
     } catch (error) { fail(400, error.message); }
     if (!paymentData) pricesChanged();
-    return createSale({
+    const sale = await createSale({
       tx, settings, day, actor: liveUser, cashier, customer: customerRecord, items, totals, payment: paymentData, soldAt, rewardsUsed: input.loyalty,
-      token: !offline,
+      token: !offline && !sent,
       fields: {
         requestId: input.requestId,
         requestFingerprint: fingerprint,
         orderType: input.orderType,
+        ...(sent ? sentFields(sent) : {}),
         ...(offline
           ? {
               createdAt: soldAt,
@@ -215,6 +220,8 @@ export async function sales(request, recordId) {
           : {}),
       },
     });
+    if (sent) await settleSent(tx, sent, sale, settings);
+    return sale;
   });
   return ok(publicSale(result), "Sale completed successfully", 201);
 }
@@ -250,6 +257,26 @@ export async function saveCustomer(tx, customer) {
   return saved;
 }
 
+// The day's next number, over paid bills and orders still to be paid. A bill
+// for such an order carries the number of the day it was ordered.
+export async function nextToken(tx, day) {
+  const [{ token }] = await tx`
+    select greatest(
+      (select coalesce(max(s.token_number), 0) from pos.sales s join pos.day_sessions d on d._id = s.day_session_id
+        where d.business_date = ${day.businessDate} and not exists (select 1 from pos.counter_orders o where o.sale_id = s._id)),
+      (select coalesce(max(o.token_number), 0) from pos.counter_orders o join pos.day_sessions d on d._id = o.day_session_id
+        where d.business_date = ${day.businessDate})
+    ) + 1 as token`;
+  return token;
+}
+// An order that went to the kitchen before it was paid keeps its token, and
+// stays on the kitchen screen itself, so its bill does not show there too.
+export const sentFields = (order) => ({ tokenNumber: order.tokenNumber, readyAt: new Date(), collectedAt: new Date() });
+export const settleSent = (tx, order, sale, settings) => tx`
+  update pos.counter_orders set status = 'PAID', sale_id = ${sale._id}, items = ${sale.items}::jsonb,
+    collected_at = ${screensOn(settings.kitchen).kitchen ? tx`collected_at` : tx`coalesce(collected_at, now())`}
+  where _id = ${order._id}`;
+
 // Writes a priced and paid bill: its number, its token and the customer's
 // rewards. Used by checkout and by an advance order that is handed over.
 export async function createSale({ tx, settings, day, actor, cashier, customer, items, totals, payment, fields, soldAt = new Date(), token: wantsToken = true, rewardsUsed }) {
@@ -257,12 +284,7 @@ export async function createSale({ tx, settings, day, actor, cashier, customer, 
     settings.invoiceSequence + 1,
     settings.startingNumber,
   );
-  const [{ token }] = settings.kitchen?.tokens && wantsToken
-    ? await tx`
-        select coalesce(max(s.token_number), 0) + 1 as token from pos.sales s
-        join pos.day_sessions d on d._id = s.day_session_id
-        where d.business_date = ${day.businessDate}`
-    : [{}];
+  const token = settings.kitchen?.tokens && wantsToken ? await nextToken(tx, day) : undefined;
   await tx`update pos.settings set invoice_sequence = ${next} where _id = 'shop'`;
   const [sale] = await tx`insert into pos.sales ${tx(defined({
     invoiceNumber: formatInvoiceNumber({

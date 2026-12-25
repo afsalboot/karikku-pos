@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { Ban, Check, CheckCircle2, ConciergeBell, CookingPot, HandPlatter, LoaderCircle, Minus, Plus, ReceiptText, Search, Send, ShoppingBag, Store, Trash2, XCircle } from "lucide-react";
+import { Ban, Check, CheckCircle2, ConciergeBell, CookingPot, HandPlatter, LoaderCircle, Minus, Plus, ReceiptText, Search, Send, ShoppingBag, Store, Trash2, Wallet, XCircle } from "lucide-react";
 import Modal from "@/components/modal";
 import ConfigureProduct from "@/components/pos/configure-product";
 import ProductImage from "@/components/pos/product-image";
@@ -86,7 +86,7 @@ function Menu({ code, menu, lost, refresh }) {
           <Image src="/logo.png" alt="" width={96} height={96} className="size-13 shrink-0 rounded-full bg-rail-2 object-contain" priority />
           <div className="min-w-0 flex-1">
             <h1 className="line-clamp-2 font-display text-[19px] font-semibold leading-tight">{menu.shop}</h1>
-            <p className="text-[13px] text-rail-fg">{menu.ordering ? "Pay at the counter" : "Menu"}</p>
+            <p className="text-[13px] text-rail-fg">{!menu.ordering ? "Menu" : menu.payFirst ? "Order here, then pay at the counter" : "Pay at the counter"}</p>
           </div>
           <strong className="table-name max-w-[45%] shrink-0 truncate rounded-full bg-accent px-4 py-2 font-display text-[17px] font-bold leading-none text-on-accent">{menu.table}</strong>
         </div>
@@ -214,7 +214,7 @@ function Cart({ code, menu, lines, total, canOrder, guest, words, setWords, atte
           <label className={label}>Message to the shop (optional)<textarea className={textarea} maxLength={200} placeholder="Less sugar, no ice…" value={note} onChange={(event) => setWords({ ...words, note: event.target.value })} /></label>
           <div className="flex flex-col gap-1">
             <p className="flex justify-between text-[18px] font-bold"><span>Total</span><span className="tabular-nums">{formatPrice(total)}</span></p>
-            <p className="text-[13px] text-fg-2">{menu.gst ? "GST is added on the bill. " : ""}You pay at the counter.</p>
+            <p className="text-[13px] text-fg-2">{menu.gst ? "GST is added on the bill. " : ""}{menu.payFirst ? "You pay at the counter before it is served." : "You pay at the counter."}</p>
           </div>
           {gone && <p className={alert("warning")} role="alert">Something in your order is sold out. Take it off to send the rest.</p>}
           {!canOrder && <p className={alert("warning")} role="alert">We are not taking orders right now. Please ask our staff.</p>}
@@ -266,6 +266,10 @@ const stages = {
   waiting: [Send, "Waiting for our staff to accept", "text-warning"],
   making: [CookingPot, "Accepted. We are making it", "text-brand-fg"],
   ready: [Check, "Ready", "text-brand-fg"],
+  pay: [Wallet, "Accepted. Please pay at the counter", "text-warning"],
+  payReady: [Wallet, "Ready. Please pay at the counter", "text-warning"],
+  paidMaking: [CookingPot, "Paid. We are making it", "text-brand-fg"],
+  paidReady: [Check, "Paid and ready", "text-brand-fg"],
   served: [HandPlatter, "Served", "text-fg-2"],
   paid: [CheckCircle2, "Paid. Thank you!", "text-fg-2"],
   declined: [XCircle, "Not accepted", "text-danger-ink"],
@@ -349,7 +353,7 @@ function MyOrders({ code, guest, mine: live, sent }) {
       <h2 className="flex items-center gap-2 border-b border-line-soft px-4 py-2.5 text-[14px] font-semibold"><ShoppingBag size={17} aria-hidden="true" />Your orders</h2>
       <ul className="m-0 list-none divide-y divide-line-soft p-0" aria-live="polite">
         {orders.map((order) => {
-          const [Icon, words, tone] = stages[orderStage(order)];
+          const [Icon, words, tone] = stages[orderStage(order, live.data.payFirst)];
           return (
             <li key={order._id} className="table-order px-4 py-3">
               <p className={cx("flex items-center gap-2 text-[15px] font-semibold", tone)}><Icon size={18} className="shrink-0" aria-hidden="true" />{words}</p>

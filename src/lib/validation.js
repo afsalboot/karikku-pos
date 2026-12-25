@@ -395,6 +395,19 @@ export const counterDisplaySchema = z
     token: z.string().max(20).optional(),
   })
   .strict();
+const payParts = {
+  paymentMethod: z.enum(["Cash", "UPI", "Card", "Split"]),
+  payments: z.array(z.object({ method: z.enum(["Cash", "UPI", "Card"]), amount: billAmount }).strict()).min(2).max(3).optional(),
+  cashReceived: billAmount.optional(),
+};
+// Sent to the kitchen now, paid later.
+export const counterOrderSchema = z
+  .object({ requestId: z.string().uuid(), ...shown, orderType, skipCharge, customer: customerSchema.optional(), items: cartItems, discount: billDiscount })
+  .strict();
+export const counterOrderActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("pay"), requestId: z.string().uuid(), shownTotal: billAmount, customer: customerSchema.optional(), loyalty: loyaltyRedemptionSchema.optional(), ...payParts }).strict(),
+  z.object({ action: z.literal("cancel"), reason: text(300) }).strict(),
+]);
 const advanceMoney = z.object({ method: z.enum(["Cash", "UPI", "Card"]), amount: amount.refine((n) => n > 0, "Enter the amount paid") }).strict();
 const orderDetails = {
   dueAt: z.iso.datetime(),

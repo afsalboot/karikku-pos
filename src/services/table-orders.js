@@ -54,7 +54,7 @@ export async function tableMenu(request, code) {
       sql`select * from pos.table_orders where guest_id = ${guest} and created_at > now() - interval '12 hours' order by created_at desc limit 20`,
       shop.qr.calls ? sql`select kind from pos.table_calls where table_id = ${shop.table.id} and ${openCall()}` : [],
     ]);
-    return ok({ orders: orders.map(guestOrder), calls: calls.map((call) => call.kind) });
+    return ok({ orders: orders.map(guestOrder), calls: calls.map((call) => call.kind), payFirst: shop.qr.payFirst });
   }
   const [categories, products] = await Promise.all([
     sql`select _id, name from pos.categories where active order by sort_order nulls last, name`,
@@ -74,7 +74,7 @@ export async function tableMenu(request, code) {
   });
   const { today, happy } = priceMoment(shop.happyHour);
   return ok({
-    shop: shop.name, table: shop.table.name, ordering: shop.qr.ordering, calls: shop.qr.calls, open: shop.open, notes: shop.notes, gst: shop.gst,
+    shop: shop.name, table: shop.table.name, ordering: shop.qr.ordering, calls: shop.qr.calls, payFirst: shop.qr.payFirst, open: shop.open, notes: shop.notes, gst: shop.gst,
     today, happy, categories: categories.filter((category) => shown.some((product) => product.categoryId._id === category._id)), products: shown,
   });
 }
@@ -160,6 +160,11 @@ const totalOf = (items) => money(items.reduce((sum, item) => sum + cents(item.li
 
 // ---- Staff ----
 
+// Paid before serving: a paid order stays on the page until it is served.
+const PAID_HOURS = 4;
+const payFirstOn = async () => qrMenuOf((await sql`select data->'qrMenu' as qr_menu from pos.settings where _id = 'shop'`)[0]).payFirst;
+const toServe = () => sql`status = 'BILLED' and collected_at is null and accepted_at > now() - make_interval(hours => ${PAID_HOURS})
+  and not exists (select 1 from pos.sales s where s._id = table_orders.sale_id and s.status <> 'COMPLETED')`;
 const staffOrder = ({ guestId: _guest, requestId: _request, ...order }) => publicSale(order);
 
 export async function tableOrders(request, recordId) {
@@ -175,7 +180,8 @@ export async function tableOrders(request, recordId) {
       return ok({ orders, calls });
     }
     const [orders, calls, [shop]] = await Promise.all([
-      sql`select * from pos.table_orders where status in ('NEW', 'ACCEPTED') order by created_at limit 300`,
+      sql`select * from pos.table_orders where status in ('NEW', 'ACCEPTED')
+        or ((select data->'qrMenu'->>'payFirst' from pos.settings where _id = 'shop') = 'true' and ${toServe()}) order by created_at limit 300`,
       sql`select _id, table_id, table_name, kind, created_at from pos.table_calls where ${openCall()} order by created_at limit 100`,
       sql`select data->'qrMenu' as qr_menu from pos.settings where _id = 'shop'`,
     ]);
@@ -186,16 +192,18 @@ export async function tableOrders(request, recordId) {
   if (recordId === "move") return moveOrders(request);
   id.parse(recordId);
   const input = tableActionSchema.parse(await body(request));
+  const payFirst = input.action === "served" && (await payFirstOn());
   const [order] = await {
     accept: () => sql`update pos.table_orders set status = 'ACCEPTED', accepted_at = now(), handled_by = ${by}::jsonb where _id = ${recordId} and status = 'NEW' returning *`,
     decline: () => sql`update pos.table_orders set status = 'DECLINED', reason = ${input.reason}, handled_by = ${by}::jsonb where _id = ${recordId} and status in ('NEW', 'ACCEPTED') and paid is null returning *`,
-    ready: () => sql`update pos.table_orders set ready_at = coalesce(ready_at, now()) where _id = ${recordId} and status = 'ACCEPTED' returning *`,
-    served: () => sql`update pos.table_orders set ready_at = coalesce(ready_at, now()), collected_at = coalesce(collected_at, now()) where _id = ${recordId} and status = 'ACCEPTED' returning *`,
+    ready: () => sql`update pos.table_orders set ready_at = coalesce(ready_at, now()) where _id = ${recordId} and status in ('ACCEPTED', 'BILLED') returning *`,
+    served: () => sql`update pos.table_orders set ready_at = coalesce(ready_at, now()), collected_at = coalesce(collected_at, now()) where _id = ${recordId} and (status = 'BILLED' or (status = 'ACCEPTED' and not ${payFirst})) returning *`,
     update: () => changeItems(recordId, input.quantities),
   }[input.action]();
   if (!order) {
     const [now] = await sql`select status, paid from pos.table_orders where _id = ${recordId}`;
     if (input.action === "decline" && now?.status === "ACCEPTED" && now.paid) fail(409, "Part of this order is paid. Take off only what is left");
+    if (payFirst && now?.status === "ACCEPTED") fail(409, "Take the payment first, then serve");
     fail(409, now?.status === "CANCELLED" ? "The customer cancelled this order" : "Someone else already dealt with this order");
   }
   return ok(staffOrder(order), { accept: "Order accepted", decline: "Order declined", update: "Order changed" }[input.action] || "Order updated");
@@ -208,7 +216,7 @@ async function moveOrders(request) {
   if (!table) fail(409, "That table was removed in Settings. Choose another one");
   const wanted = [...new Set(ids)];
   await sql.begin(async (tx) => {
-    const moved = await tx`update pos.table_orders set table_id = ${table.id}, table_name = ${table.name} where _id = any(${wanted}::text[]) and status in ('NEW', 'ACCEPTED') returning _id`;
+    const moved = await tx`update pos.table_orders set table_id = ${table.id}, table_name = ${table.name} where _id = any(${wanted}::text[]) and (status in ('NEW', 'ACCEPTED') or (${toServe()})) returning _id`;
     if (moved.length !== wanted.length) fail(409, "These orders changed since you opened them. Open the table again");
   });
   return ok({ table: table.name }, "Orders moved");
@@ -230,7 +238,7 @@ const changeItems = (recordId, quantities) => sql.begin(async (tx) => {
   if (!items.length) fail(400, "Keep at least one item, or decline the order");
   const paid = order.paid && order.paid.filter((_, i) => quantities[i]);
   const settled = paid && items.every((item, i) => item.quantity === paid[i]);
-  const served = settled && !screensOn((await getSettings()).kitchen).kitchen;
+  const settings = settled && (await getSettings()), served = settled && !screensOn(settings.kitchen).kitchen && !qrMenuOf(settings).payFirst;
   return tx`update pos.table_orders set items = ${items}::jsonb, total = ${totalOf(items)}, paid = ${paid ? tx`${paid}::jsonb` : null}
     ${settled ? tx`, status = 'BILLED'` : tx``}${served ? tx`, collected_at = coalesce(collected_at, now())` : tx``} where _id = ${recordId} returning *`;
 });
@@ -271,10 +279,11 @@ async function billTable(request) {
       token: false,
       fields: defined({ requestId: input.requestId, requestFingerprint: fingerprint, orderType: input.orderType, tableName: orders.at(-1).tableName, readyAt: now, collectedAt: now }),
     });
-    // With no kitchen screen, nobody marks orders as served: paid is the end.
+    // Paid first: it still has to be served. Otherwise, with no kitchen screen,
+    // nobody marks orders as served: paid is the end.
     const settled = taken.filter((row) => row.settled).map((row) => row.order._id);
     if (settled.length) await tx`update pos.table_orders set status = 'BILLED', sale_id = ${created._id},
-      collected_at = ${screensOn(settings.kitchen).kitchen ? tx`collected_at` : tx`coalesce(collected_at, now())`} where _id = any(${settled}::text[])`;
+      collected_at = ${screensOn(settings.kitchen).kitchen || qrMenuOf(settings).payFirst ? tx`collected_at` : tx`coalesce(collected_at, now())`} where _id = any(${settled}::text[])`;
     for (const { order, take, settled: done } of taken)
       if (!done && take.some(Boolean)) await tx`update pos.table_orders set paid = ${take.map((quantity, i) => quantity + (order.paid?.[i] || 0))}::jsonb where _id = ${order._id}`;
     return created;

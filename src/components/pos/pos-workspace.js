@@ -16,8 +16,11 @@ import OfflineBar from "@/components/offline/offline-bills";
 import AdvanceOrderModal from "./advance-order-modal";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarClock, Clock } from "lucide-react";
+import { CalendarClock, Clock, Wallet } from "lucide-react";
 import { useData } from "@/hooks/useData";
+import { useLive } from "@/hooks/useLive";
+import { PayOrder, SentModal, UnpaidOrdersModal, lateTicket, orderLines } from "./unpaid-orders";
+import { orderName } from "@/lib/counter-orders";
 import { usePriceMoment } from "@/hooks/usePriceMoment";
 import { clock12 } from "@/lib/happy-hour";
 import { comboLine } from "@/lib/combos";
@@ -56,9 +59,17 @@ function Pos({ duplicateId }) {
   const orderType = orderTypes.includes(chosenType) ? chosenType : orderTypes[0] || "";
   const [laterOpen, setLaterOpen] = useState(false);
   const dueOrders = useData("/advance-orders?view=due").data;
+  // Orders the kitchen has but nobody has paid for. Still asked for now and then
+  // with the setting off, so ones from before it was turned off are not lost.
+  const unpaid = useLive("/counter-orders", preferences.payLater ? { fast: 8000, slow: 20000 } : { fast: 60000, slow: 60000 });
+  const unpaidOrders = unpaid.data?.orders || [];
+  const [unpaidOpen, setUnpaidOpen] = useState(false);
+  const [payOrder, setPayOrder] = useState(null);
+  const [settled, setSettled] = useState(null);
+  const [sent, setSent] = useState(null);
   const autoTicket = kitchen.ticket && kitchen.autoPrint;
   const customerScreen = screensOn(kitchen).customer;
-  const [printSale, setPrintSale] = useState(null);
+  const [printJob, setPrintJob] = useState(null);
   const cart = useCart();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
@@ -71,17 +82,20 @@ function Pos({ duplicateId }) {
   const [customerError, setCustomerError] = useState("");
   const changeCustomer = (value) => { setCustomerError(""); setCustomer(value); };
   // Customer details are typed in the cart, so check them before payment opens.
+  function customerFilled() {
+    const filled = Boolean(customer.name.trim() || customer.phone.trim());
+    if (preferences.customerPrompt === "REQUIRED" && !filled) { setCustomerError("Add the customer's name and phone"); return false; }
+    if (preferences.customerPrompt !== "NEVER" && filled) {
+      const parsed = customerSchema.safeParse(customer);
+      if (!parsed.success) { setCustomerError(parsed.error.issues[0].message); return false; }
+    }
+    setCustomerError("");
+    return true;
+  }
   async function proceed() {
     setPaymentError("");
     if (await pricesMoved()) return;
-    const filled = Boolean(customer.name.trim() || customer.phone.trim());
-    if (preferences.customerPrompt === "REQUIRED" && !filled) { setCustomerError("Add the customer's name and phone"); return; }
-    if (preferences.customerPrompt !== "NEVER" && filled) {
-      const parsed = customerSchema.safeParse(customer);
-      if (!parsed.success) { setCustomerError(parsed.error.issues[0].message); return; }
-    }
-    setCustomerError("");
-    setPaymentOpen(true);
+    if (customerFilled()) setPaymentOpen(true);
   }
   const [pending, setPending] = useState(false);
   const [success, setSuccess] = useState(null);
@@ -112,7 +126,7 @@ function Pos({ duplicateId }) {
   const [paying, setPaying] = useState(null);
   const [paid, setPaid] = useState(null);
   if (paid && cart.items.length) setPaid(null);
-  const shown = customerScreen ? JSON.stringify(counterState({ items: cart.items, totals, paying: paymentOpen ? paying : null, paid })) : "";
+  const shown = customerScreen ? JSON.stringify(counterState(payOrder ? { items: orderLines(payOrder), totals: payOrder, paying } : { items: cart.items, totals, paying: paymentOpen ? paying : null, paid })) : "";
   useEffect(() => {
     if (!shown) return;
     const state = JSON.parse(shown);
@@ -347,6 +361,49 @@ function Pos({ duplicateId }) {
     if (!cart.items.length || !totals || (await pricesMoved())) return;
     setLaterOpen(true);
   }
+  // The kitchen starts now, and the customer pays when they are done.
+  async function sendLater() {
+    if (lock.current || !cart.items.length || !totals || (await pricesMoved())) return;
+    if (!customerFilled()) return;
+    if (!navigator.onLine) return void toast.error("Sending to the kitchen needs a connection", { description: "The sale is still open. You can take the payment now instead." });
+    const named = preferences.customerPrompt !== "NEVER" ? customerSchema.safeParse(customer) : null;
+    lock.current = true;
+    setPending(true);
+    requestId.current ||= crypto.randomUUID();
+    saveDraft(userId, billSnapshot({ items: cart.items, discount: cart.discount, customer, requestId: requestId.current, orderType, skipCharge, restId }));
+    try {
+      const order = await api("/counter-orders", { method: "POST", signal: AbortSignal.timeout?.(CHECKOUT_TIMEOUT), body: {
+        requestId: requestId.current, ...billLines(), shownTotal: totals.total, ...(named?.success ? { customer: { name: named.data.name, phone: named.data.phone } } : {}),
+      } });
+      if (preferences.showSuccess) setSent(order);
+      else toast.success(`${orderName(order)} sent to the kitchen`, { description: `${formatCurrency(order.total)} to pay later` });
+      if (autoTicket) setPrintJob({ sale: lateTicket(order, settings), ticket: true });
+      reset();
+      openRest();
+      unpaid.refresh();
+    } catch (error) {
+      if (isUnreachable(error)) toast.error("No answer from the server", { description: "The kitchen may already have this order. Tap Send again: it is only sent once." });
+      else {
+        toast.error(error.message);
+        unpaid.refresh();
+        if (error.reason === "PRICES_CHANGED") await pricesRefused();
+      }
+    } finally {
+      setPending(false);
+      lock.current = false;
+    }
+  }
+  // Paid from the list. A sale being rung up at the same time stays as it is.
+  function orderPaid(sale) {
+    setPayOrder(null);
+    setPaid({ phase: "paid", total: sale.total, change: Number(sale.changeGiven) || 0, token: tokenOf(sale) });
+    unpaid.refresh();
+    if (preferences.showSuccess) setSettled(sale);
+    else {
+      toast.success("Sale completed successfully", { description: tokenOf(sale) ? `Token ${tokenOf(sale)}` : undefined });
+      if (preferences.autoPrint) setPrintJob({ sale, receipt: true });
+    }
+  }
   async function checkout({ shownTotal, ...paymentData }) {
     if (lock.current || !cart.items.length || !totals) return;
     const hasCustomer = preferences.customerPrompt !== "NEVER" && Boolean(customer.name.trim() || customer.phone.trim());
@@ -389,7 +446,7 @@ function Pos({ duplicateId }) {
       else {
         const token = tokenOf(sale);
         toast.success(sale.unsent ? "Saved on this device" : "Sale completed successfully", { description: [token && `Token ${token}`, sale.unsent && "Sent when the connection returns"].filter(Boolean).join(" · ") || undefined });
-        if(preferences.autoPrint || autoTicket) setPrintSale(sale);
+        if(preferences.autoPrint || autoTicket) setPrintJob({ sale, receipt: preferences.autoPrint, ticket: autoTicket });
         if(preferences.returnToNewSale) reset();
         else setCustomer({name:"",phone:""});
         openRest();
@@ -420,7 +477,7 @@ function Pos({ duplicateId }) {
     setPaymentError("");
     requestId.current = null;
   }
-  const parts = { onSplit: () => setSplitOpen(true), rest, onJoin: joinRest, charge, skipCharge, setSkipCharge };
+  const parts = { onSendLater: preferences.payLater ? sendLater : undefined, onSplit: () => setSplitOpen(true), rest, onJoin: joinRest, charge, skipCharge, setSkipCharge };
   const itemCount = cart.items.reduce((sum, item) => sum + item.quantity, 0);
   return (
     <div className="pos-workspace w-full min-w-0 max-w-full pb-[calc(88px+env(safe-area-inset-bottom))] lg:pb-0">
@@ -431,6 +488,13 @@ function Pos({ duplicateId }) {
           <CalendarClock size={17} aria-hidden="true" />
           {dueOrders.today} advance {dueOrders.today === 1 ? "order" : "orders"} due today{dueOrders.late > 0 && `, ${dueOrders.late} late`}
         </Link>
+      )}
+      {unpaidOrders.length > 0 && (
+        <button type="button" className="unpaid-orders mb-3 flex min-h-11 w-full items-center gap-2.5 rounded-control bg-warning-soft px-3.5 text-left text-[14px] font-semibold text-warning" onClick={() => setUnpaidOpen(true)}>
+          <Wallet size={17} className="shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1">{unpaidOrders.length} {unpaidOrders.length === 1 ? "order" : "orders"} not paid · {formatCurrency(money(unpaidOrders.reduce((sum, order) => sum + cents(order.total), 0)))}</span>
+          <span className="shrink-0 underline underline-offset-4">Open</span>
+        </button>
       )}
       {moment.happy.length > 0 && (
         <p className="happy-hour mb-3 flex min-h-11 flex-wrap items-center gap-x-2.5 rounded-control bg-accent px-3.5 py-2 text-[14px] font-semibold text-on-accent" role="status">
@@ -593,7 +657,11 @@ function Pos({ duplicateId }) {
         />
       )}
       {success && <ReceiptModal success sale={success} doneLabel={rest ? "Next person" : undefined} autoPrint={preferences.autoPrint} autoTicket={autoTicket} onClose={()=>{if(preferences.returnToNewSale)reset();else {setSuccess(null);setCustomer({name:"",phone:""});}openRest();}} />}
-      {printSale && <AutomaticReceiptPrint sale={printSale} receipt={preferences.autoPrint} ticket={autoTicket} onDone={()=>setPrintSale(null)}/>}
+      {settled && <ReceiptModal success sale={settled} doneLabel="Done" autoPrint={preferences.autoPrint} onClose={() => setSettled(null)} />}
+      {sent && <SentModal order={sent} settings={settings} onClose={() => setSent(null)} />}
+      {unpaidOpen && !payOrder && <UnpaidOrdersModal orders={unpaidOrders} clock={unpaid.clock} settings={settings} onPay={(order) => { setPaying(null); setPayOrder(order); }} onChanged={() => { toast.success("Order cancelled"); unpaid.refresh(); }} onClose={() => setUnpaidOpen(false)} />}
+      {payOrder && <PayOrder key={payOrder._id} order={payOrder} settings={settings} onStage={customerScreen ? setPaying : undefined} onPaid={(sale) => { setUnpaidOpen(false); orderPaid(sale); }} onGone={unpaid.refresh} onClose={() => setPayOrder(null)} />}
+      {printJob && <AutomaticReceiptPrint key={printJob.sale._id || printJob.sale.createdAt} sale={printJob.sale} receipt={Boolean(printJob.receipt)} ticket={Boolean(printJob.ticket)} onDone={() => setPrintJob(null)} />}
       {clearing && (
         <ConfirmModal
           title="Clear the cart?"

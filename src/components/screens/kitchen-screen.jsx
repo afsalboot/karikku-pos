@@ -121,7 +121,8 @@ export default function KitchenScreen() {
               <li key={order._id} className="flex shrink-0 items-center gap-1 rounded-control border border-line bg-surface-2 py-1 pl-3.5 pr-1">
                 <strong className="mr-1.5 font-display text-[22px] font-bold">{label(order)}</strong>
                 <button type="button" className={btn("ghost", "sm")} disabled={busy[order._id]} aria-label={`Order ${label(order)} is not ready`} onClick={() => mark(order, "waiting")}><Undo2 size={17} aria-hidden="true" />Undo</button>
-                {live.data.orderScreen && <button type="button" className={btn("soft", "sm")} disabled={busy[order._id]} aria-label={`Order ${label(order)} was collected`} onClick={() => mark(order, "collected")}><HandPlatter size={17} aria-hidden="true" />Collected</button>}
+                {(order.unpaid || order.payLater) && <span className="mr-2 rounded-full bg-warning-soft px-2.5 py-1 text-[13px] font-semibold text-warning">Not paid</span>}
+                {live.data.orderScreen && !order.unpaid && <button type="button" className={btn("soft", "sm")} disabled={busy[order._id]} aria-label={`Order ${label(order)} was collected`} onClick={() => mark(order, "collected")}><HandPlatter size={17} aria-hidden="true" />Collected</button>}
               </li>
             ))}
           </ul>

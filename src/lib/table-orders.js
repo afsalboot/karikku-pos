@@ -49,8 +49,13 @@ export function unpaid(order) {
 }
 export const ofQuantity = (item, quantity) => ({ ...item, quantity, lineTotal: money((cents(item.unitPrice) + cents(item.addonTotal || 0)) * quantity) });
 
-// What the customer reads on their phone.
-export function orderStage(order) {
+// What the customer reads on their phone. With `payFirst` an order is served
+// only once it is paid.
+export function orderStage(order, payFirst = false) {
+  if (payFirst && !order.collectedAt) {
+    if (order.status === "ACCEPTED") return order.readyAt ? "payReady" : "pay";
+    if (order.status === "BILLED") return order.readyAt ? "paidReady" : "paidMaking";
+  }
   if (order.status === "CANCELLED") return "cancelled";
   if (order.status === "DECLINED") return "declined";
   if (order.collectedAt) return order.status === "BILLED" ? "paid" : "served";

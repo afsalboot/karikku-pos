@@ -11,7 +11,7 @@ import { offlineDb } from "@/lib/offline/db";
 import "./backup-settings.css";
 import { alert, btn, cx, modalBody, modalFooter } from "@/components/ui/kit";
 
-const labels = { sales: "Bills", expenses: "Expenses", customers: "Customers and their balances", day_sessions: "Days in the cash register", cash_movements: "Cash put in and taken out", loyalty_transactions: "Rewards earned and used", advance_orders: "Advance orders", table_orders: "Table orders" };
+const labels = { sales: "Bills", expenses: "Expenses", customers: "Customers and their balances", day_sessions: "Days in the cash register", cash_movements: "Cash put in and taken out", loyalty_transactions: "Rewards earned and used", advance_orders: "Advance orders", table_orders: "Table orders", counter_orders: "Orders paid after serving" };
 const CONFIRM = "DELETE ALL RECORDS";
 const never = () => () => {};
 export default function BackupSettings() {
