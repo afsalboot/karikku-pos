@@ -57,3 +57,8 @@ capacitor/www/server.js
 # Firebase keys: the server key is a secret, the app file stays on this computer
 *firebase-adminsdk*.json
 /android/app/google-services.json
+
+# Release signing key and its password
+/android/keystore.properties
+*.jks
+*.keystore
