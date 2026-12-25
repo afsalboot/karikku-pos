@@ -484,11 +484,12 @@
     display: none;
     -webkit-appearance: none;
   }
-  /* Default form controls; any utility class on the element still wins. */
+  /* Default form controls; any utility class on the element still wins. The
+     weight is set so a bold label around a field does not make it bold too. */
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]),
   select,
   textarea {
-    @apply min-h-12 min-w-0 rounded-control border border-line bg-surface px-3.5 py-2 text-[16px] text-fg transition-[border-color,box-shadow] duration-150 hover:border-line-strong focus:border-brand focus:shadow-[inset_0_0_0_1px_var(--k-brand),var(--shadow-ring)] focus:outline-none disabled:bg-surface-2 disabled:text-fg-4;
+    @apply min-h-12 min-w-0 rounded-control border border-line bg-surface px-3.5 py-2 text-[16px] font-normal text-fg transition-[border-color,box-shadow] duration-150 hover:border-line-strong focus:border-brand focus:shadow-[inset_0_0_0_1px_var(--k-brand),var(--shadow-ring)] focus:outline-none disabled:bg-surface-2 disabled:text-fg-4;
   }
   textarea {
     @apply min-h-20 resize-y;

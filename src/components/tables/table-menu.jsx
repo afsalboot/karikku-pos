@@ -7,6 +7,7 @@ import ConfigureProduct from "@/components/pos/configure-product";
 import ProductImage from "@/components/pos/product-image";
 import { Lost } from "@/components/screens/screen-bits";
 import { alert, btn, control, cx, label, modalBody, modalFooter, pill, textarea } from "@/components/ui/kit";
+import Select from "@/components/ui/select";
 import { useLive } from "@/hooks/useLive";
 import { cents, money, productOffer } from "@/lib/calculations";
 import { api, formatPrice } from "@/lib/client";
@@ -214,11 +215,11 @@ export function Cart({ code, book = false, menu, lines, total, canOrder, guest, 
             </ul>
           )}
           {book && menu.tables.length > 0 && (
-            <label className={label}>Where are you sitting?<select className={control} required value={table} onChange={(event) => setWords({ ...words, table: event.target.value })}>
+            <label className={label}>Where are you sitting?<Select required value={table} onChange={(event) => setWords({ ...words, table: event.target.value })}>
               <option value="">Choose your table</option>
               {menu.tables.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
               <option value="counter">No table, I will collect at the counter</option>
-            </select></label>
+            </Select></label>
           )}
           <label className={label}>{atCounter ? "Your name, so we can call you" : "Your name (optional)"}<input className={control} maxLength={60} required={atCounter} autoComplete={book ? "off" : "given-name"} value={name} onChange={(event) => setWords({ ...words, name: event.target.value })} /></label>
           <label className={label}>Message to the shop (optional)<textarea className={textarea} maxLength={200} placeholder="Less sugar, no ice…" value={note} onChange={(event) => setWords({ ...words, note: event.target.value })} /></label>
