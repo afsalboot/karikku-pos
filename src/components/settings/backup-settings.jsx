@@ -1,7 +1,7 @@
 "use client";
 import Select from "@/components/ui/select";
-import { useRef, useState } from "react";
-import { Download, FolderOpen, CloudUpload, RotateCcw } from "lucide-react";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { ChevronDown, Download, FolderOpen, CloudUpload, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatDate } from "@/lib/client";
 import { useData } from "@/hooks/useData";
@@ -11,8 +11,12 @@ import { offlineDb } from "@/lib/offline/db";
 import "./backup-settings.css";
 import { alert, btn, cx, modalBody, modalFooter } from "@/components/ui/kit";
 
-const labels = { sales: "Sales & receipts", expenses: "Expenses", customers: "Customers & balances", day_sessions: "Day sessions", cash_movements: "Cash movements", loyalty_transactions: "Loyalty transactions", advance_orders: "Advance orders", table_orders: "Table orders" };
+const labels = { sales: "Bills", expenses: "Expenses", customers: "Customers and their balances", day_sessions: "Days in the cash register", cash_movements: "Cash put in and taken out", loyalty_transactions: "Rewards earned and used", advance_orders: "Advance orders", table_orders: "Table orders" };
+const CONFIRM = "DELETE ALL RECORDS";
+const never = () => () => {};
 export default function BackupSettings() {
+  // Phones cannot pick a folder: there the file always goes to Downloads.
+  const folders = useSyncExternalStore(never, () => Boolean(window.showDirectoryPicker), () => false);
   const result = useData("/backups"), config = result.data;
   const [password, setPassword] = useState(""), [repeat, setRepeat] = useState(""), [destination, setDestination] = useState("local");
   const [folder, setFolder] = useState(null), [pending, setPending] = useState(""), [error, setError] = useState("");
@@ -20,9 +24,8 @@ export default function BackupSettings() {
   const [adminPassword, setAdminPassword] = useState(""), [confirmation, setConfirmation] = useState("");
   const lock = useRef(false);
   async function chooseFolder() {
-    if (!window.showDirectoryPicker) { toast.info("This browser uses downloads. Choose your external drive from the browser Save As dialog."); return; }
     try { setFolder(await window.showDirectoryPicker({ mode: "readwrite", id: "karikku-backups" })); }
-    catch (e) { if (e.name !== "AbortError") toast.error("Could not access this folder. Choose another folder or use downloads."); }
+    catch (e) { if (e.name !== "AbortError") toast.error("This folder can’t be used. Choose another one."); }
   }
   async function create() {
     if (lock.current) return;
@@ -42,7 +45,7 @@ export default function BackupSettings() {
       }
       setBackup({ filename: data.filename, backupToken: data.backupToken, drive: data.drive });
       setPassword(""); setRepeat(""); result.refresh();
-      toast.success(data.content ? "Backup ready. Verify the saved file before resetting." : "Backup saved to Google Drive");
+      toast.success(data.content ? "Backup saved. Check that you can find the file." : "Backup saved to Google Drive");
     } catch (e) { setError(e.message); }
     finally { setPending(""); lock.current = false; }
   }
@@ -67,24 +70,35 @@ export default function BackupSettings() {
     } catch (e) { setError(e.message); }
     finally { lock.current = false; setPending(""); }
   }
+  const { configured, folderUrl } = config?.google || {}, connected = configured && config.google.connected, drive = destination !== "local", busy = Boolean(pending);
+  // Why the button cannot be pressed yet.
+  const missing = drive && !connected ? "Connect Google Drive below first." : !password ? "" : password.length < 12 ? "The password needs at least 12 characters." : !repeat ? "Type the password again." : password !== repeat ? "The two passwords are not the same." : "";
   return <div className="backup-settings flex flex-col gap-3">
-    {result.error && <p className={cx(alert("danger"), "flex flex-wrap items-center justify-between gap-3")} role="alert">{result.error}<button className={btn("secondary")} onClick={result.refresh}>Try again</button></p>}
-    <Card title="Workspace backup" description="Create an encrypted copy of your records, products, settings and login accounts.">
-      <p className="text-xs leading-relaxed text-fg-3">Save to your computer, an external drive, Google Drive, or both. Keep the backup password somewhere safe; it is required to restore the file.</p>
-      <div className="sm-grid"><label>Backup destination<Select value={destination} disabled={Boolean(pending)} onChange={e => setDestination(e.target.value)}><option value="local">Local or external drive</option><option value="google">Google Drive</option><option value="both">Both</option></Select></label><div><span className="backup-label">Local folder</span><button type="button" className={btn("secondary")} disabled={Boolean(pending)} onClick={chooseFolder}><FolderOpen size={16}/>{folder ? folder.name : "Choose folder"}</button><small>{folder ? "Used for this browser session." : "Uses browser downloads if no folder is selected."}</small></div></div>
-      <div className="sm-grid"><label>Backup password<input type="password" autoComplete="new-password" minLength={12} maxLength={128} value={password} disabled={Boolean(pending)} onChange={e => setPassword(e.target.value)} placeholder="At least 12 characters" /></label><label>Confirm backup password<input type="password" autoComplete="new-password" maxLength={128} value={repeat} disabled={Boolean(pending)} onChange={e => setRepeat(e.target.value)} /></label></div>
-      <button type="button" className={btn("primary")} disabled={Boolean(pending) || password.length < 12 || password !== repeat || (destination !== "local" && (!config?.google.connected || !config?.google.configured))} onClick={create}><Download size={16}/>{pending === "backup" ? "Creating backup…" : "Create backup"}</button>
-      {config?.lastBackup && <p className="text-xs leading-relaxed text-fg-3">Last backup created: {formatDate(config.lastBackup.createdAt)} · {config.lastBackup.destination}</p>}
-      {backup && <div className="backup-ready"><strong>{backup.filename}</strong>{backup.drive && <a href={backup.drive.folderUrl} target="_blank" rel="noreferrer">Open backup folder in Google Drive</a>}<label className="backup-check"><input type="checkbox" checked={saved} onChange={e => setSaved(e.target.checked)} />I have verified that the backup is saved and kept its password.</label></div>}
+    {result.error && <p className={cx(alert("danger"), "flex flex-wrap items-center justify-between gap-3")} role="alert">{result.error}<button type="button" className={btn("secondary")} onClick={result.refresh}>Try again</button></p>}
+    <Card title="Backup" description="One locked file with everything: bills, products, customers, settings and staff accounts. It is made only when you press the button.">
+      <div className="sm-grid">
+        <label>Where to save it<Select value={destination} disabled={busy} onChange={e => setDestination(e.target.value)}><option value="local">On this device</option><option value="google">Google Drive</option><option value="both">This device and Google Drive</option></Select></label>
+        {destination !== "google" && folders && <div><span className="backup-label">Folder (you can skip this)</span><button type="button" className={btn("secondary")} disabled={busy} onClick={chooseFolder}><FolderOpen size={16} aria-hidden="true"/>{folder ? folder.name : "Choose a folder"}</button><small>{folder ? "Used until you close this page." : "Without one, the file goes to Downloads."}</small></div>}
+      </div>
+      <div className="sm-grid"><label>Backup password<input type="password" autoComplete="new-password" minLength={12} maxLength={128} value={password} disabled={busy} onChange={e => setPassword(e.target.value)} placeholder="At least 12 characters" /></label><label>Type the password again<input type="password" autoComplete="new-password" maxLength={128} value={repeat} disabled={busy} onChange={e => setRepeat(e.target.value)} /></label></div>
+      <p className="sm-info">Write this password down and keep it safe. Without it, nobody can open the backup.</p>
+      <button type="button" className={btn("primary")} disabled={busy || password.length < 12 || password !== repeat || (drive && !connected)} onClick={create}><Download size={16} aria-hidden="true"/>{pending === "backup" ? "Making the backup…" : "Make a backup"}</button>
+      <small role="status">{missing}</small>
+      {config?.lastBackup && <p className="text-[13px] text-fg-2">Last backup: {formatDate(config.lastBackup.createdAt)}, {{ local: "on a device", google: "in Google Drive", both: "on a device and in Google Drive" }[config.lastBackup.destination] || config.lastBackup.destination}</p>}
+      {backup && <div className="backup-ready"><strong>{backup.filename}</strong>{backup.drive && <a href={backup.drive.folderUrl} target="_blank" rel="noreferrer">Open the backup folder in Google Drive</a>}<label className="backup-check"><input type="checkbox" checked={saved} onChange={e => setSaved(e.target.checked)} />I can find the backup file, and I have its password.</label></div>}
     </Card>
-    <Card title="Google Drive" description="Backups are saved in a Karikku POS Backups folder in the connected Google Drive.">
-      <p>{config?.google.connected ? "Google Drive connected" : "Google Drive not connected"}</p>
-      {config?.google.folderUrl && <p><a href={config.google.folderUrl} target="_blank" rel="noreferrer">Open backup folder</a></p>}
-      {!config?.google.configured && <div className="backup-setup"><p>One-time server setup is required. Enable the Google Drive API and create a Web application OAuth client, then configure these server environment values:</p><ul><li><code>GOOGLE_DRIVE_CLIENT_ID</code></li><li><code>GOOGLE_DRIVE_CLIENT_SECRET</code></li><li><code>GOOGLE_DRIVE_REDIRECT_URI</code> — your website URL followed by <code>/api/backups/google-callback</code></li><li><code>BACKUP_TOKEN_KEY</code> — a random 64-character hexadecimal key</li></ul><p>Register that exact redirect URI with Google and restart the server. Then use Connect Google Drive below.</p></div>}
-      <div className="backup-actions"><button type="button" className={btn("secondary")} disabled={Boolean(pending) || !config?.google.configured} onClick={() => google("connect")}><CloudUpload size={16}/>{config?.google.connected ? "Reconnect Google Drive" : "Connect Google Drive"}</button>{config?.google.connected && <button type="button" className={btn("secondary")} disabled={Boolean(pending)} onClick={() => google("disconnect")}>Disconnect</button>}</div><small>Backups run when you click Create backup. No automatic schedule is enabled.</small>
+    <Card title="Google Drive" description="Keep backups in your own Google Drive, in a folder called Karikku POS Backups.">
+      <p className="text-[14px] font-semibold">{!config ? "Checking…" : connected ? "Connected" : configured ? "Not connected" : "Not ready to use yet"}</p>
+      {folderUrl && <p><a href={folderUrl} target="_blank" rel="noreferrer">Open the backup folder</a></p>}
+      {config && !configured && <><p className="text-[13px] text-fg-2">The person who set up this app has to prepare it once. Until then, save backups on this device.</p><details className="backup-setup"><summary>Show the steps for that person<ChevronDown size={16} aria-hidden="true"/></summary><p>Enable the Google Drive API, create a Web application OAuth client, and set these values on the server:</p><ul><li><code>GOOGLE_DRIVE_CLIENT_ID</code></li><li><code>GOOGLE_DRIVE_CLIENT_SECRET</code></li><li><code>GOOGLE_DRIVE_REDIRECT_URI</code>: the website address followed by <code>/api/backups/google-callback</code></li><li><code>BACKUP_TOKEN_KEY</code>: a random 64-character hexadecimal key</li></ul><p>Register the same redirect address with Google and restart the server. A Connect button then shows here.</p></details></>}
+      {configured && <div className="backup-actions"><button type="button" className={btn("secondary")} disabled={busy} onClick={() => google("connect")}><CloudUpload size={16} aria-hidden="true"/>{connected ? "Connect again" : "Connect Google Drive"}</button>{connected && <button type="button" className={btn("secondary")} disabled={busy} onClick={() => google("disconnect")}>Disconnect</button>}</div>}
     </Card>
-    <section className="sm-danger"><h2>Reset workspace</h2><p>Clear transaction history and start a fresh workspace. Products, categories, settings, invoice numbering and login accounts will be kept.</p><dl className="backup-counts">{Object.entries(config?.counts || {}).map(([name, count]) => <div key={name}><dt>{labels[name]}</dt><dd>{count}</dd></div>)}</dl><p>Sales, advance orders, customers, expenses, loyalty records, cash movements and day sessions—including any open session—will be deleted. Everyone will need to sign in again.</p><button type="button" className={btn("danger")} disabled={Boolean(pending) || !backup || !saved} onClick={() => { setResetOpen(true); setError(""); setAdminPassword(""); setConfirmation(""); }}><RotateCcw size={16}/>Reset workspace</button>{!backup && <small>Create and verify a fresh backup above to enable reset.</small>}</section>
+    <section className="sm-danger"><h2>Delete all records</h2><p>Only for starting the shop from zero, for example after trying the app out. This cannot be undone.</p>
+      <p><b>Deleted:</b> everything in this list, even if the register is open now. Everyone has to sign in again.</p>
+      <dl className="backup-counts">{Object.entries(config?.counts || {}).map(([name, count]) => <div key={name}><dt>{labels[name]}</dt><dd>{count}</dd></div>)}</dl>
+      <p><b>Kept:</b> products, categories, settings, bill numbers and staff accounts.</p>
+      <button type="button" className={btn("danger")} disabled={busy || !backup || !saved} onClick={() => { setResetOpen(true); setError(""); setAdminPassword(""); setConfirmation(""); }}><Trash2 size={16} aria-hidden="true"/>Delete all records</button>{!(backup && saved) && <small>{backup ? "Tick the box under your new backup first." : "Make a backup above first."}</small>}</section>
     {error && !resetOpen && <p className={alert("danger")} role="alert">{error}</p>}
-    {resetOpen && <Modal title="Reset workspace?" closable={!pending} onClose={() => setResetOpen(false)}><div className={cx(modalBody, "backup-settings")}><p>This permanently deletes operational records. Products, settings and login accounts remain. Backup: <strong>{backup.filename}</strong></p><label>Administrator password<input type="password" autoComplete="current-password" disabled={Boolean(pending)} value={adminPassword} onChange={e => setAdminPassword(e.target.value)} /></label><label>Type RESET WORKSPACE to confirm<input disabled={Boolean(pending)} value={confirmation} onChange={e => setConfirmation(e.target.value)} autoComplete="off" /></label>{error && <p className={alert("danger")} role="alert">{error}</p>}</div><footer className={modalFooter}><button type="button" className={btn("secondary")} disabled={Boolean(pending)} onClick={() => setResetOpen(false)}>Cancel</button><button type="button" className={btn("danger")} disabled={Boolean(pending) || !adminPassword || confirmation !== "RESET WORKSPACE"} onClick={reset}>{pending === "reset" ? "Resetting…" : "Confirm reset"}</button></footer></Modal>}
+    {resetOpen && <Modal title="Delete all records?" closable={!pending} onClose={() => setResetOpen(false)}><div className={cx(modalBody, "backup-settings")}><p>All bills, customers, expenses and register days are deleted for good. Products, settings and staff accounts stay. Your backup is <strong>{backup.filename}</strong></p><label>Your admin password<input type="password" autoComplete="current-password" disabled={busy} value={adminPassword} onChange={e => setAdminPassword(e.target.value)} /></label><label>Type {CONFIRM} to confirm<input disabled={busy} value={confirmation} onChange={e => setConfirmation(e.target.value)} autoComplete="off" /></label>{error && <p className={alert("danger")} role="alert">{error}</p>}</div><footer className={modalFooter}><button type="button" className={btn("secondary")} disabled={busy} onClick={() => setResetOpen(false)}>Cancel</button><button type="button" className={btn("danger")} disabled={busy || !adminPassword || confirmation !== CONFIRM} onClick={reset}>{pending === "reset" ? "Deleting…" : "Delete everything listed"}</button></footer></Modal>}
   </div>;
 }

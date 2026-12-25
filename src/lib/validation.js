@@ -328,7 +328,7 @@ export const settingSchema = z
         "Use a PNG, JPEG or WebP image",
       ),
     currency: z.literal("INR"),
-    invoicePrefix: text(12).regex(/^[A-Za-z0-9-]+$/),
+    invoicePrefix: text(12).regex(/^[A-Za-z0-9-]+$/, "Use letters, numbers and - only"),
     invoiceNumberFormat: z.enum([
       "SEQUENCE",
       "DATE_SEQUENCE",

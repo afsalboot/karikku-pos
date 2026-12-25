@@ -22,8 +22,8 @@ export function OrderTypeSettings() {
   const setCharge = (type, changes) => set("orderTypes.charges", changes === null ? charges.filter((charge) => charge.type !== type) : charges.some((charge) => charge.type === type) ? charges.map((charge) => (charge.type === type ? { ...charge, ...changes } : charge)) : [...charges, { type, label: /deliver/i.test(type) ? "Delivery charge" : "Packing charge", amount: "", per: "BILL" }]);
   const problem = errors["orderTypes.types"] || types.map((_, i) => errors[`orderTypes.types.${i}`]).find(Boolean);
   return (
-    <Card title="Order type" description="How an order leaves the shop. Type your own names.">
-      <ToggleRow path="orderTypes.enabled" label="Ask for the order type" description="Shown above the cart. Printed on the receipt and kitchen ticket, and counted in Reports." />
+    <Card title="Order type" description="How the customer takes the order, like Counter, Takeaway or Swiggy. Use your own names.">
+      <ToggleRow path="orderTypes.enabled" label="Ask for the order type" description="The cashier picks one for each bill. It is printed on the receipt and shown in Reports." />
       {enabled && (
         <div className="flex flex-col gap-2.5 pt-3" data-setting="orderTypes.types">
           {types.map((type, i) => (
@@ -38,7 +38,7 @@ export function OrderTypeSettings() {
           ))}
           {types.length < 12 && (
             <div className="flex items-center gap-2">
-              <input className={control} aria-label="New order type" maxLength={30} placeholder="Type a name, like Swiggy or Table" value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); add(); } }} />
+              <input className={control} aria-label="New order type" maxLength={30} placeholder="Another name" value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); add(); } }} />
               <button type="button" className={btn("secondary")} disabled={!name.trim() || taken} onClick={add}><Plus size={16} aria-hidden="true" />Add</button>
             </div>
           )}
@@ -53,7 +53,7 @@ export function OrderTypeSettings() {
 // Added to the bill by itself when this order type is chosen.
 function Charge({ type, at, charges, errors, onChange }) {
   const charge = charges[at], error = (key) => errors[`orderTypes.charges.${at}.${key}`];
-  if (!charge) return type.trim() ? <button type="button" className="min-h-10 self-start px-1 text-[13px] font-semibold text-brand-fg hover:underline" onClick={() => onChange({})}>Add a charge for {type}</button> : null;
+  if (!charge) return type.trim() ? <button type="button" className="flex min-h-11 items-center gap-1.5 self-start px-1 text-[13px] font-semibold text-brand-fg hover:underline" onClick={() => onChange({})}><Plus size={15} aria-hidden="true" />Add a packing or delivery charge<span className="sr-only"> for {type}</span></button> : null;
   return (
     <div className="flex flex-col gap-2.5 rounded-control bg-surface-2 p-3">
       <div className="grid gap-2.5 sm:grid-cols-2">
@@ -75,8 +75,8 @@ export function HappyHourSettings() {
   const { enabled, rules } = draft.happyHour;
   const add = () => set("happyHour.rules", [...rules, { name: "Happy hour", days: days.map(([day]) => day), from: "16:00", to: "18:00", type: "percentage", value: 10, categories: [] }]);
   return (
-    <Card title="Happy hour" description="Lower prices at set times. They start and stop by themselves.">
-      <ToggleRow path="happyHour.enabled" label="Happy hour prices" description="If a product also has its own discount, the customer gets the bigger one. Combos keep their price." />
+    <Card title="Happy hour" description="Lower prices on the days and times you choose. They start and stop by themselves.">
+      <ToggleRow path="happyHour.enabled" label="Happy hour prices" description="If a product already has a discount, the customer gets the bigger one. Combo prices don’t change." />
       {enabled && (
         <div className="flex flex-col gap-3.5 pt-3" data-setting="happyHour.rules">
           {rules.map((rule, i) => <Rule key={i} rule={rule} path={`happyHour.rules.${i}`} onRemove={() => set("happyHour.rules", rules.filter((_, at) => at !== i))} />)}
@@ -106,19 +106,20 @@ function Rule({ rule, path, onRemove }) {
         <button type="button" className={iconBtn} aria-label={`Remove ${rule.name}`} onClick={onRemove}><Trash2 size={17} /></button>
       </div>
       <div className="flex flex-col gap-1.5" data-setting={`${path}.days`}>
+        <span className="text-[13px] font-semibold">On these days</span>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Days">
           {days.map(([day, text]) => <button key={day} type="button" className={cx(pill, "px-3")} aria-pressed={rule.days.includes(day)} onClick={() => flip("days", day)}>{text}</button>)}
         </div>
         {error("days")}
       </div>
-      <div className="grid grid-cols-2 gap-3">{time("from", "From")}{time("to", "Until")}</div>
+      <div className="grid gap-3 min-[420px]:grid-cols-2">{time("from", "From")}{time("to", "Until")}</div>
       {rule.from > rule.to && <p className="text-[12.5px] text-fg-2">This runs past midnight into the next day.</p>}
       <div className="sm-grid">
-        <Field path={`${path}.type`} label="Take off" options={[["percentage", "Percentage"], ["fixed", "Rupees from each item"]]} />
-        <Field path={`${path}.value`} label={rule.type === "percentage" ? "Percent" : "Rupees"} type="number" min={0} max={rule.type === "percentage" ? 100 : 1000000} step="0.01" />
+        <Field path={`${path}.type`} label="Kind of discount" options={[["percentage", "Percent (%)"], ["fixed", "Rupees off each item (₹)"]]} />
+        <Field path={`${path}.value`} label={rule.type === "percentage" ? "How much (%)" : "How much (₹)"} type="number" min={0} max={rule.type === "percentage" ? 100 : 1000000} step="0.01" />
       </div>
       <div className="flex flex-col gap-1.5">
-        <span className="text-[13px] font-semibold">For</span>
+        <span className="text-[13px] font-semibold">On these products</span>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Categories">
           <button type="button" className={pill} aria-pressed={!rule.categories.length} onClick={() => set(`${path}.categories`, [])}>Everything</button>
           {categories.map((category) => <button key={category._id} type="button" className={pill} aria-pressed={rule.categories.includes(category._id)} onClick={() => flip("categories", category._id)}>{category.name}</button>)}

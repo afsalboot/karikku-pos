@@ -48,5 +48,7 @@ export const ShieldUserIcon = makeIcon(
   "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM12 11a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM8 16c.8-1.6 2.3-2.5 4-2.5s3.2.9 4 2.5",
   "ShieldUserIcon",
 );
+export const DrinkIcon = makeIcon("M6 8h12l-1.5 13h-9zM11 8l2-5h4M7 13h10", "DrinkIcon");
+export const BellIcon = makeIcon("M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4", "BellIcon");
 export const PrinterIcon = makeIcon("M7 9V4h10v5M7 17H4v-7h16v7h-3M7 14h10v6H7z", "PrinterIcon");
 export const DownloadIcon = makeIcon("M12 4v11M7 10l5 5 5-5M5 20h14", "DownloadIcon");

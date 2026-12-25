@@ -259,7 +259,7 @@ try {
   check(await count(), beforeOwner + 1);
 
   // Settings, product costs, Reports and Sales
-  await page.goto(`${base}/settings?section=checkout`);
+  await page.goto(`${base}/settings?section=kitchen`);
   const toggle = page.getByRole("switch", { name: "Token numbers" });
   await toggle.click();
   await shot("kitchen-settings");

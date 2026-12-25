@@ -117,63 +117,94 @@ try {
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
   let settingsWrites=0;page.on("request",r=>{if(r.method()==="PATCH"&&r.url().endsWith("/api/settings"))settingsWrites++;});
   await page.goto(base+"/settings");
-  const saveButton=page.getByRole("button",{name:"Save changes",exact:true});await saveButton.waitFor();
-  check(await saveButton.isDisabled(),"Save disabled until draft changes");
+  const saveButton=page.getByRole("button",{name:"Save changes",exact:true});await page.getByText("All changes saved").waitFor();
+  check(await saveButton.count()===0,"Nothing to save until something changes");
   // Business details were removed from the settings UI; exercise the draft flow on Invoice Prefix.
   const nav=page.getByRole("navigation",{name:"Settings sections"});
-  const prefix=()=>page.getByLabel("Invoice prefix",{exact:true});
+  const prefix=()=>page.getByLabel("Starts with",{exact:true});
   await prefix().fill("KT !");
   await saveButton.click();
   await page.locator(".sm-field .sm-error").first().waitFor();
   check(settingsWrites===0,"Invalid field blocks save");
-  await prefix().fill("KT-");
+  check(await page.getByText("Use letters, numbers and - only",{exact:true}).isVisible(),"The error says what to type");
+  await page.getByLabel("Next number",{exact:true}).fill("");await prefix().fill("KT-");await saveButton.click();
+  await page.locator(".sm-error").getByText("Fill this in",{exact:true}).waitFor();check(settingsWrites===0,"An empty number is explained in plain words");
+  await page.getByLabel("Next number",{exact:true}).fill("1");
   await nav.getByRole("button",{name:"Payments",exact:true}).click();
-  await nav.getByRole("button",{name:"Invoice and receipt",exact:true}).click();
+  await nav.getByRole("button",{name:"Bill and receipt",exact:true}).click();
   check(await prefix().inputValue()==="KT-","Switching categories preserves draft");
   await saveButton.click();await page.getByText("Settings saved successfully",{exact:true}).waitFor();
   check(settingsWrites===1,"One settings request persists invoice and loyalty");
   await page.reload();await prefix().waitFor();
   check(await prefix().inputValue()==="KT-","Saved setting survives refresh");
   await prefix().fill("DISCARD-");
-  await page.getByRole("button",{name:"Discard changes",exact:true}).click();
-  await page.getByRole("alertdialog").getByRole("button",{name:"Discard",exact:true}).click();
+  await page.getByRole("button",{name:"Undo changes",exact:true}).click();
+  await page.getByRole("alertdialog").getByRole("button",{name:"Undo changes",exact:true}).click();
   check(await prefix().inputValue()==="KT-","Discard restores saved values");
 
   const search=page.getByRole("textbox",{name:"Search settings"});
-  await search.fill("invoice prefix");await page.locator(".sm-results").getByRole("button",{name:/Invoice prefix/}).click();
-  check(await page.getByLabel("Invoice prefix",{exact:true}).isVisible(),"Search navigates to individual setting");
-  await page.getByLabel("Invoice prefix",{exact:true}).fill("KJ-");
-  await page.getByLabel("Invoice format",{exact:true}).selectOption("DATE_SEQUENCE");
+  await search.fill("bill numbers start");await page.locator(".sm-results").getByRole("button",{name:/bill numbers start/}).click();
+  check(await page.getByLabel("Starts with",{exact:true}).isVisible(),"Search navigates to individual setting");
+  await page.getByLabel("Starts with",{exact:true}).fill("KJ-");
+  await page.getByLabel("Style",{exact:true}).selectOption("DATE_SEQUENCE");
   check((await page.locator(".sm-invoice-preview > strong").textContent()).startsWith("KJ-"+businessDate().replaceAll("-","")),"Invoice preview uses current IST date");
-  await saveButton.click();await page.waitForFunction(()=>[...document.querySelectorAll("button")].find(b=>b.textContent==="Save changes")?.disabled);
-  await page.getByRole("button",{name:"Preview receipt",exact:true}).click();
+  await saveButton.click();await saveButton.waitFor({state:"detached"});
+  await page.getByRole("button",{name:"See a sample receipt",exact:true}).click();
   await page.getByRole("dialog").waitFor();check(await page.getByText("Fresh Juice (sample)",{exact:true}).first().isVisible(),"Receipt preview uses clearly labeled sample");
   await page.getByRole("dialog").getByRole("button",{name:"Close",exact:true}).click();
-  await search.fill("cashback");await page.locator(".sm-results").getByRole("button",{name:/Wallet Cashback/}).click();
+  const sections=[["Order type and charges","Order type"],["QR menu and tables","QR menu"],["Tokens and kitchen","Tokens and kitchen ticket"],["Extra screens","Extra screens"],["Notifications","Notifications for the owner"],["Checkout","Adding items"]];
+  const opened=(card)=>page.locator(".sm-content").getByRole("heading",{name:card,exact:true}).last().waitFor();
+  await mkdir("test-results",{recursive:true});
+  for(const [size,width,height] of [["desktop",1366,768],["tablet",820,1180],["phone",360,780]]){
+    await page.setViewportSize({width,height});await page.goto(base+"/settings");
+    if(size==="phone")await nav.waitFor();else await prefix().waitFor();
+    await page.waitForTimeout(300);await page.screenshot({path:"test-results/settings-menu-"+size+".png",fullPage:size==="phone"});
+    for(const [name,card] of sections){
+      await nav.getByRole("button",{name,exact:true}).click();await opened(card);
+      check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+" fits on "+size);
+      if(name==="Tokens and kitchen")await page.screenshot({path:"test-results/settings-section-"+size+".png"});
+      if(size==="phone"){await page.getByRole("button",{name:"All settings",exact:true}).click();await nav.waitFor();}
+    }
+  }
+  await page.setViewportSize({width:1366,height:768});await page.goto(base+"/settings");await prefix().waitFor();
+  for(const [words,result,card] of [["packing","Packing and delivery charge","Order type"],["call staff","Call staff buttons","QR menu"],["token","Token numbers","Tokens and kitchen ticket"],["kitchen screen","Kitchen screen","Extra screens"],["cash difference","Notification for a cash difference","Notifications for the owner"]]){
+    await search.fill(words);await page.locator(".sm-results").getByRole("button",{name:new RegExp("^"+result)}).first().click();await opened(card);check(true,"Search opens "+result);
+  }
+  await page.setViewportSize({width:1280,height:700});
+  await nav.getByRole("button",{name:"Loyalty and rewards",exact:true}).click();await page.locator(".sm-program").nth(4).getByRole("switch").click();
+  await page.evaluate(()=>scrollTo(0,0));await page.waitForTimeout(200);
+  const seen=async()=>{const box=await saveButton.boundingBox();return box.y>=0&&box.y+box.height<=700;};
+  check(await seen(),"Save stays in view at the top of a long section");await page.evaluate(()=>scrollTo(0,99999));await page.waitForTimeout(200);check(await seen(),"Save stays in view at the end of a long section");
+  await page.screenshot({path:"test-results/settings-savebar.png"});
+  await page.getByRole("button",{name:"Undo changes",exact:true}).click();await page.getByRole("alertdialog").getByRole("button",{name:"Undo changes",exact:true}).click();
+  await nav.getByRole("button",{name:"QR menu and tables",exact:true}).click();
+  check(await page.getByText("Turn on QR menu first.",{exact:true}).count()===2,"A switch that cannot be used says why");
+  await page.setViewportSize({width:1366,height:768});
+  await search.fill("cashback");await page.locator(".sm-results").getByRole("button",{name:/^Wallet Cashback/}).click();
   await page.getByLabel("Cashback rate (%)",{exact:true}).fill("5");
   await page.getByLabel("Minimum purchase (₹)",{exact:true}).fill("100");
   await page.getByLabel("Maximum cashback per sale (₹)",{exact:true}).fill("100");
-  await saveButton.click();await page.waitForFunction(()=>[...document.querySelectorAll("button")].find(b=>b.textContent==="Save changes")?.disabled);
+  await saveButton.click();await saveButton.waitFor({state:"detached"});
   await mkdir("test-results",{recursive:true});
   await page.screenshot({path:"test-results/settings-loyalty-desktop.png",fullPage:true});
-  for(const program of ["Digital Stamp Card","Visit Streak","Birthday Reward","Member Tiers"]){const card=page.locator(".sm-program").filter({has:page.getByRole("heading",{name:program,exact:true})});await card.getByRole("button",{name:"Configure"}).click();check(await card.locator(".sm-program-fields").isVisible(),program+" configuration expands");}
+  for(const program of ["Digital Stamp Card","Visit Streak","Birthday Reward","Member Tiers"]){const card=page.locator(".sm-program").filter({has:page.getByRole("heading",{name:program,exact:true})});await card.getByRole("button",{name:/^Change/}).click();check(await card.locator(".sm-program-fields").isVisible(),program+" configuration expands");}
   await page.getByRole("switch",{name:"Loyalty program",exact:true}).click();
   check(await page.locator(".sm-program").count()===5,"Disabled master retains all program cards");
-  await page.getByRole("button",{name:"Discard changes",exact:true}).click();await page.getByRole("alertdialog").getByRole("button",{name:"Discard",exact:true}).click();
+  await page.getByRole("button",{name:"Undo changes",exact:true}).click();await page.getByRole("alertdialog").getByRole("button",{name:"Undo changes",exact:true}).click();
   await page.getByRole("navigation",{name:"Settings sections"}).getByRole("button",{name:"Payments",exact:true}).click();
   await page.getByRole("switch",{name:"Accept Cash",exact:true}).click();await page.getByRole("switch",{name:"Accept UPI",exact:true}).click();await page.getByRole("switch",{name:"Accept Card",exact:true}).click();
-  check(await page.getByText("At least one payment method must remain enabled.",{exact:true}).isVisible(),"Payment UI prevents disabling final method");
-  await page.getByRole("button",{name:"Discard changes",exact:true}).click();await page.getByRole("alertdialog").getByRole("button",{name:"Discard",exact:true}).click();
-  await page.getByRole("navigation",{name:"Settings sections"}).getByRole("button",{name:"Invoice and receipt",exact:true}).click();
+  check(await page.getByText("Keep at least one way to pay turned on.",{exact:true}).isVisible(),"Payment UI prevents disabling final method");
+  await page.getByRole("button",{name:"Undo changes",exact:true}).click();await page.getByRole("alertdialog").getByRole("button",{name:"Undo changes",exact:true}).click();
+  await page.getByRole("navigation",{name:"Settings sections"}).getByRole("button",{name:"Bill and receipt",exact:true}).click();
   await page.screenshot({path:"test-results/settings-invoice-desktop.png",fullPage:true});
   await page.setViewportSize({width:390,height:844});await page.waitForTimeout(250);
   check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"Settings mobile does not overflow");
   await page.screenshot({path:"test-results/settings-mobile.png",fullPage:true,animations:"disabled"});
   await page.getByRole("navigation",{name:"Settings sections"}).getByRole("button",{name:"Data and backup",exact:true}).click();
-  await page.getByRole("button",{name:"Reset settings to defaults",exact:true}).click();await page.getByRole("alertdialog").getByRole("button",{name:"Load defaults",exact:true}).click();
-  await page.getByText("Defaults loaded. Review them, then save changes to apply.",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Reset all settings",exact:true}).click();await page.getByRole("alertdialog").getByRole("button",{name:"Reset settings",exact:true}).click();
+  await page.getByText("First settings loaded. Look through them, then save.",{exact:true}).waitFor();
   check(await saveButton.isEnabled(),"Reset stages defaults for review");
-  await page.getByRole("button",{name:"Discard changes",exact:true}).click();await page.getByRole("alertdialog").getByRole("button",{name:"Discard",exact:true}).click();
+  await page.getByRole("button",{name:"Undo changes",exact:true}).click();await page.getByRole("alertdialog").getByRole("button",{name:"Undo changes",exact:true}).click();
   check((await getConfig()).invoicePrefix==="KJ-","Staged reset never changes database");
   // Phone: Back from an open section returns to the settings list, not the previous page.
   let confirms=0;const countConfirm=d=>{confirms++;d.dismiss();};page.on("dialog",countConfirm);
@@ -184,11 +215,11 @@ try {
   await page.goBack();await phoneList.waitFor();
   check(new URL(page.url()).pathname==="/settings","Phone Back from a section returns to the settings list");
   await phoneList.getByRole("button",{name:"Printing",exact:true}).click();
-  await page.getByRole("switch",{name:/auto-print/i}).first().click();check(await saveButton.isEnabled(),"Phone edit marks settings dirty");
+  await page.getByRole("switch",{name:/Print after every sale/}).first().click();check(await saveButton.isEnabled(),"Phone edit marks settings dirty");
   await page.getByRole("button",{name:"All settings",exact:true}).click();await phoneList.waitFor();
   await phoneList.getByRole("button",{name:"Payments",exact:true}).click();await page.goBack();await phoneList.waitFor();
   check(confirms===0&&await saveButton.isEnabled(),"Phone Back inside settings keeps the draft without a discard prompt");
-  await page.getByRole("button",{name:"Discard changes",exact:true}).click();await page.getByRole("alertdialog").getByRole("button",{name:"Discard",exact:true}).click();
+  await page.getByRole("button",{name:"Undo changes",exact:true}).click();await page.getByRole("alertdialog").getByRole("button",{name:"Undo changes",exact:true}).click();
   await page.goBack();await page.waitForURL(url=>new URL(url).pathname==="/dashboard");
   check(true,"Phone Back from the settings list leaves Settings");
   page.off("dialog",countConfirm);
@@ -267,7 +298,7 @@ try {
   check(await page.getByRole("heading",{name:"Sale complete"}).count()===0,"Success modal setting is respected");
   await page.goto(base+"/settings");await page.getByRole("navigation",{name:"Settings sections"}).getByRole("button",{name:"Printing",exact:true}).click();
   const printRequested=new Promise(resolve=>page.on("console",message=>{if(message.text().includes("TEST_PRINT_REQUEST"))resolve(true);}));
-  await page.getByRole("button",{name:"Test print",exact:true}).click();
+  await page.getByRole("button",{name:"Print a test receipt",exact:true}).click();
   check(await Promise.race([printRequested,new Promise(resolve=>setTimeout(()=>resolve(false),8000))]),"Test print invokes the browser print implementation");
   await page.getByRole("dialog").getByRole("button",{name:"Close",exact:true}).click();
   check(errors.length===0,"No browser runtime errors: "+errors.join("; "));

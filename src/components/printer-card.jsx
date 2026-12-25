@@ -17,7 +17,7 @@ export default function PrinterCard({ defaultSize = "80mm" }) {
         <span className="grid size-10 shrink-0 place-items-center rounded-control bg-info-soft text-info" aria-hidden="true"><Bluetooth size={19} /></span>
         <div className="min-w-0">
           <h2 className={cx(sectionTitle, "text-[16px]")}>Bluetooth printer on this device</h2>
-          <p className="mt-0.5 text-[13px] text-fg-2">Prints straight away, without the print screen.</p>
+          <p className="mt-0.5 text-[13px] text-fg-2">Prints straight away. Only for this phone or tablet.</p>
         </div>
       </header>
       {support === "ready" ? <Printers defaultSize={defaultSize} /> : (

@@ -37,8 +37,8 @@ export default function TablesWorkspace() {
     <div className={pageStack}>
       <PageHeading title="Tables" description="Orders customers send from the QR code on their table." />
       <section className="rounded-card border border-line bg-surface">
-        <EmptyState icon={QrCode} message="Table ordering is off" description="An admin can turn it on in Settings, Checkout, QR menu.">
-          {isAdmin(user) && <Link className={btn("primary")} href="/settings?section=checkout">Open Settings</Link>}
+        <EmptyState icon={QrCode} message="Table ordering is off" description="An admin can turn it on in Settings, QR menu and tables.">
+          {isAdmin(user) && <Link className={btn("primary")} href="/settings?section=tables">Open Settings</Link>}
         </EmptyState>
       </section>
     </div>

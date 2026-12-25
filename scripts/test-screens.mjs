@@ -235,7 +235,7 @@ try {
   check(new URL(kitchen.url()).searchParams.get("next"), "/kitchen");
 
   // Settings: the order screen waits for what it needs; menus list what is on
-  const admin = await open("admin", owner, "/settings?section=checkout", { width: 1280, height: 1100 });
+  const admin = await open("admin", owner, "/settings?section=screens", { width: 1280, height: 1100 });
   const toggle = (name) => admin.getByRole("switch", { name, exact: true });
   await toggle("Kitchen screen").click();
   ok(await toggle("“Order ready” screen").isDisabled());

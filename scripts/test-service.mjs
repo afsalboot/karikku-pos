@@ -267,15 +267,16 @@ try {
   await admin.getByText("Product updated").waitFor();
   check((await sql`select labels from pos.products where _id = ${karikku._id}`)[0].labels, ["Bestseller", "Fresh today"]);
   // Settings
-  await admin.goto(`${base}/settings?section=checkout`);
+  await admin.goto(`${base}/settings?section=ordertypes`);
   await admin.getByLabel("Charge for Takeaway").fill("7");
   await admin.getByLabel("Order type 2").fill("Parcel");
   await admin.getByLabel("Charge for Parcel").scrollIntoViewIfNeeded();
   await shot("admin", "service-charges");
   await fits("admin", "settings");
   await admin.getByRole("button", { name: /^Save/ }).last().click();
-  await admin.getByRole("button", { name: /^Save changes/ }).waitFor({ state: "detached" });
+  await admin.getByRole("region", { name: "Unsaved changes" }).waitFor({ state: "detached" });
   check((await api(owner, "/settings")).orderTypes.charges[0], { type: "Parcel", label: "Packing charge", amount: 7, per: "ITEM" }, "The charge follows the new name");
+  await admin.goto(`${base}/settings?section=tables`);
   await admin.getByRole("switch", { name: "Call staff buttons" }).scrollIntoViewIfNeeded();
   await shot("admin", "service-calls-setting");
   await saveSettings({ orderTypes });

@@ -53,7 +53,7 @@ export default function KitchenScreen() {
   };
 
   if (live.data && !live.data.enabled)
-    return <ScreenOff title="The kitchen screen is off" text="An admin can turn it on in Settings, Checkout, Extra screens." />;
+    return <ScreenOff title="The kitchen screen is off" text="An admin can turn it on in Settings, Extra screens." />;
   return (
     <main className="kitchen-screen flex min-h-dvh flex-1 flex-col bg-bg pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
       <header className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-3 md:px-6">

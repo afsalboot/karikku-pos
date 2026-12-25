@@ -32,7 +32,7 @@ export default function CustomerScreen({ counter }) {
   const list = useRef(null);
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" }); }, [items.length]);
   if (data && !data.enabled)
-    return <ScreenOff title="The customer display is off" text="An admin can turn it on in Settings, Checkout, Extra screens." />;
+    return <ScreenOff title="The customer display is off" text="An admin can turn it on in Settings, Extra screens." />;
   const count = items.reduce((sum, item) => sum + item.quantity, 0);
   return (
     <main className="customer-screen flex h-dvh flex-1 flex-col bg-rail pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] text-white" data-phase={state.phase}>

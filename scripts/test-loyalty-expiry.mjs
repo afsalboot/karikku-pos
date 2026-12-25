@@ -146,11 +146,11 @@ try {
   await page.goto(`${base}/settings?section=loyalty`);
   await page.getByRole("button", { name: /Loyalty and rewards/ }).first().click();
   const tierCard = page.locator('[data-setting="loyalty.tiers"]');
-  await tierCard.getByRole("button", { name: /Configure/ }).click();
+  await tierCard.getByRole("button", { name: /^Change/ }).click();
   await tierCard.scrollIntoViewIfNeeded();
   await tierCard.getByLabel("Gold: spent in 12 months (₹)").fill("9000");
   await shot("loyalty-tiers-settings");
-  await page.locator('[data-setting="loyalty.wallet"]').getByRole("button", { name: /Configure/ }).click();
+  await page.locator('[data-setting="loyalty.wallet"]').getByRole("button", { name: /^Change/ }).click();
   await page.getByLabel("Wallet money expires after (months)").fill("12");
   await shot("loyalty-expiry-settings");
   await page.getByRole("button", { name: "Save changes" }).first().click();

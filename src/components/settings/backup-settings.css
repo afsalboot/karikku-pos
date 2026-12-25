@@ -10,6 +10,11 @@
 .backup-settings .backup-check { flex-direction: row; align-items: flex-start; gap: 10px; min-height: 44px; font-size: 14px; font-weight: 500; color: var(--k-fg); }
 .backup-settings .backup-check input { width: 20px; height: 20px; min-height: 20px; flex-shrink: 0; accent-color: var(--k-brand); }
 .backup-setup { background: var(--k-surface-2); border-radius: 12px; padding: 14px; line-height: 1.6; font-size: 13px; overflow-wrap: anywhere; }
+.backup-setup { padding-block: 0; }
+.backup-setup[open] { padding-bottom: 14px; }
+.backup-settings small:empty { display: none; }
+.backup-setup[open] summary svg { transform: rotate(180deg); }
+.backup-setup summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-weight: 600; cursor: pointer; }
 .backup-setup ul { margin: 6px 0; padding-left: 18px; list-style: disc; }
 .backup-setup code { font-size: 12px; word-break: break-word; }
 .backup-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 20px; font-size: 13px; }

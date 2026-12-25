@@ -11,7 +11,7 @@ import { getSettings, transaction } from "./settings.js";
 import { googleConfigured, connectGoogle, googleCallback, uploadGoogle, disconnectGoogle } from "./google-backup.js";
 
 const createSchema = z.object({ password: z.string().min(12).max(128), destination: z.enum(["local", "google", "both"]) }).strict();
-const resetSchema = z.object({ backupToken: z.string().max(4000), password: z.string().min(1).max(72), confirmation: z.literal("RESET WORKSPACE"), backupSaved: z.literal(true) }).strict();
+const resetSchema = z.object({ backupToken: z.string().max(4000), password: z.string().min(1).max(72), confirmation: z.literal("DELETE ALL RECORDS"), backupSaved: z.literal(true) }).strict();
 function signingKey() {
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) fail(503, "Configure JWT_SECRET before using backups");
   return new TextEncoder().encode(process.env.JWT_SECRET);

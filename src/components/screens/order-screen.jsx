@@ -26,7 +26,7 @@ export default function OrderScreen() {
     setTimeout(() => fresh.toReversed().forEach((token) => say(`Token ${spoken(token)} is ready`)), 700);
   }, [data, ring, say]);
   if (data && !data.enabled)
-    return <ScreenOff title="The order screen is off" text="It needs Token numbers, the Kitchen screen and the “Order ready” screen turned on in Settings, Checkout." />;
+    return <ScreenOff title="The order screen is off" text="It needs Token numbers, the Kitchen screen and the “Order ready” screen turned on in Settings, under Tokens and kitchen and Extra screens." />;
   const ready = data?.ready || [], preparing = data?.preparing || [];
   return (
     <main className="order-screen flex min-h-dvh flex-1 flex-col bg-rail pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] text-white">

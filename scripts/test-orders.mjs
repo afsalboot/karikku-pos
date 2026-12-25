@@ -145,7 +145,7 @@ try {
   const admin = await open("admin", owner, "/settings", desk);
   const tab = (name) => admin.locator(".sm-side-item, .sm-tab", { hasText: name }).first().click();
   const save = async () => { await admin.getByRole("button", { name: /^Save/ }).last().click(); await admin.getByText("All changes saved").waitFor(); };
-  await tab("Checkout");
+  await tab("Order type and charges");
   await admin.getByLabel("New order type").fill("counter");
   await admin.getByText("counter is already in the list").waitFor();
   await admin.getByLabel("New order type").fill("Home delivery");

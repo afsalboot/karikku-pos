@@ -179,7 +179,7 @@ try {
 
   // Settings: turn it on, add a table, print
   await saveSettings({ qrMenu: { enabled: false, ordering: true, tables: [] } });
-  const admin = await open("admin", owner, "/settings?section=checkout", desk);
+  const admin = await open("admin", owner, "/settings?section=tables", desk);
   // The phone's bottom bar: Tables while customers can order there, otherwise Products.
   const bar = (page) => page.locator(".bottom-bar a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
   const more = (page) => page.locator("#more-panel a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
@@ -211,7 +211,7 @@ try {
     await download.saveAs(`test-results/${file}`);
     return readFile(`test-results/${file}`);
   };
-  await admin.getByRole("button", { name: "See and download the QR code of Table 2" }).click();
+  await admin.getByRole("button", { name: "QR code of Table 2" }).click();
   const picture = admin.getByRole("dialog", { name: "QR code for Table 2" });
   await picture.locator(".qr-picture").waitFor();
   await shot("admin", "tables-qr-modal");
