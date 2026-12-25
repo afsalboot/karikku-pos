@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { fail } from "./auth.js";
@@ -9,6 +10,16 @@ export const ok = (data, message = "Success", status = 200) =>
     { success: true, message, data },
     { status, headers: { "Cache-Control": "no-store" } },
   ));
+// For something large that is asked for again and again: a device that says it
+// already has this version gets a few bytes instead of the whole answer.
+export function okIfNew(request, data) {
+  const version = createHash("sha1").update(JSON.stringify(data)).digest("base64url");
+  const response = request.headers.get("x-known-version") === version
+    ? NextResponse.json({ success: true, unchanged: true }, { headers: { "Cache-Control": "no-store" } })
+    : ok(data);
+  response.headers.set("X-Version", version);
+  return response;
+}
 export function endpoint(handler, { multipart = false } = {}) {
   return withRequestTiming(async (request, context) => {
     try {

@@ -1,19 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Cloud, CloudOff, RefreshCw } from "lucide-react";
+import { Cloud, CloudOff, RefreshCw, SignalLow } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { syncEssentialOfflineData } from "@/lib/offline/cache-manager";
 import { sendOfflineSales } from "@/lib/offline/offline-sales";
 import { savePage } from "@/lib/offline/page-cache";
+import { useConnection } from "@/hooks/useConnection";
 import { useOfflineSales } from "@/hooks/useOfflineSales";
+import { onBack } from "@/lib/connection";
 
 const PAGE_REFRESH_MS = 30 * 60000;
 
 export default function NetworkStatus({ user }) {
   const pathname = usePathname();
   const pending = useOfflineSales().length;
+  const connection = useConnection(), lost = connection === "lost", weak = connection === "weak";
   const [state, setState] = useState({
     online: true,
     syncing: false,
@@ -67,7 +70,7 @@ export default function NetworkStatus({ user }) {
     const interval = window.setInterval(() => {
       if (!document.hidden) update({ synchronize: true });
     }, 30000);
-    window.addEventListener("online", online);
+    const stopBack = onBack(online);
     window.addEventListener("offline", offline);
     const initial = window.setTimeout(online, 0);
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production")
@@ -76,7 +79,7 @@ export default function NetworkStatus({ user }) {
       active = false;
       window.clearTimeout(initial);
       window.clearInterval(interval);
-      window.removeEventListener("online", online);
+      stopBack();
       window.removeEventListener("offline", offline);
     };
     // The signed-in person cannot change without a new page.
@@ -85,6 +88,10 @@ export default function NetworkStatus({ user }) {
 
   const label = !state.online
     ? "Offline"
+    : lost
+    ? "No answer"
+    : weak
+    ? "Weak signal"
     : state.error
       ? "Refresh failed"
       : state.syncing
@@ -94,18 +101,22 @@ export default function NetworkStatus({ user }) {
           : "Online";
   const description = !state.online
     ? "No connection. New sale still works: bills are saved on this device and sent when the connection returns."
+    : lost
+    ? "The server is not answering. The app keeps trying. New sale still works, but new table orders may show late."
+    : weak
+    ? "The connection is slow. New sale keeps working, and other pages can take longer."
     : state.error
       ? "Cached data could not refresh. Check your connection and retry the failed action."
       : pending
         ? "Bills taken offline are being sent. Open New sale to see them."
         : "Connected.";
-  const Icon = !state.online ? CloudOff : state.syncing ? RefreshCw : Cloud;
-  const tone = !state.online
+  const Icon = !state.online || lost ? CloudOff : weak ? SignalLow : state.syncing ? RefreshCw : Cloud;
+  const tone = !state.online || lost
     ? "bg-danger-soft text-danger"
-    : state.error || pending
+    : weak || state.error || pending
       ? "bg-warning-soft text-warning"
       : "bg-brand-soft text-brand-fg";
-  const healthy = state.online && !state.error && !state.syncing && !pending;
+  const healthy = state.online && connection === "good" && !state.error && !state.syncing && !pending;
   return (
     <div className="contents" role="status" aria-live="polite">
       <span
@@ -118,13 +129,13 @@ export default function NetworkStatus({ user }) {
           <Icon
             size={14}
             aria-hidden="true"
-            className={state.syncing ? "animate-spin" : ""}
+            className={Icon === RefreshCw ? "animate-spin" : ""}
           />
         )}
         {label}
       </span>
       {/* New sale has its own notice; this one would cover the cart button. */}
-      {(!state.online || state.error) && pathname !== "/pos" && (
+      {(!state.online || lost || state.error) && pathname !== "/pos" && (
         <span className="fixed inset-x-3 bottom-[calc(88px+env(safe-area-inset-bottom))] z-50 mx-auto max-w-xl rounded-control border border-danger/25 bg-danger-soft px-4 py-3 text-[13px] leading-snug text-danger-ink shadow-pop sm:inset-x-6 md:bottom-3">
           {description}
         </span>

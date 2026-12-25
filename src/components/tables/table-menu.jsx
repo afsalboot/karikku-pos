@@ -194,7 +194,7 @@ export function Cart({ code, book = false, menu, lines, total, canOrder, guest, 
     setPending(true);
     setError("");
     try {
-      await api(book ? "/menu-book" : `/table/${encodeURIComponent(code)}`, { method: "POST", body: { ...body, requestId, guest: from } });
+      await api(book ? "/menu-book" : `/table/${encodeURIComponent(code)}`, { method: "POST", signal: AbortSignal.timeout?.(20000), body: { ...body, requestId, guest: from } });
       if (!book) write("localStorage", "karikku:table-name", body.name);
       onSent(from);
     } catch (problem) {

@@ -1,6 +1,8 @@
 /* eslint-disable @next/next/no-img-element */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ProductsIcon } from "@/components/ui/nav-icons";
+import { onBack } from "@/lib/connection";
+import { photoUrl } from "@/lib/photo";
 
 // Without a photo, a product gets one of six soft tints (DESIGN.md 2.3),
 // picked from its name so it keeps the same colour everywhere.
@@ -11,8 +13,10 @@ export function photoTint(key) {
   return `var(--k-photo-${(hash % 6) + 1})`;
 }
 
-export default function ProductImage({ src, size = 42, fit = "contain", desktopFit, naturalOnMobile = false, tint }) {
+export default function ProductImage({ src, size = 42, fit = "contain", desktopFit, naturalOnMobile = false, tint, width }) {
   const [failed, setFailed] = useState(null);
+  // A photo that could not load on a weak signal is tried again later.
+  useEffect(() => (failed ? onBack(() => setFailed(null)) : undefined), [failed]);
   const natural = naturalOnMobile && src && failed !== src;
   const empty = !src || failed === src;
   return (
@@ -23,7 +27,7 @@ export default function ProductImage({ src, size = 42, fit = "contain", desktopF
       {empty && <ProductsIcon size={size} strokeWidth={1.6} aria-hidden="true" />}
       {src && failed !== src && (
         <img
-          src={src}
+          src={photoUrl(src, width)}
           alt=""
           loading="lazy"
           decoding="async"

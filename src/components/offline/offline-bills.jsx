@@ -7,7 +7,7 @@ import { ConfirmModal } from "@/components/ui/shared";
 import { ReceiptModal } from "@/components/sales/receipt";
 import { saleDate, saleDay } from "@/components/sales/history-utils";
 import { useAuth } from "@/components/layout/app-shell";
-import { useOnline } from "@/hooks/useOnline";
+import { useConnection } from "@/hooks/useConnection";
 import { useOfflineSales } from "@/hooks/useOfflineSales";
 import { formatCurrency } from "@/lib/client";
 import { canSend, removeOfflineSale, retryOfflineSale, sendOfflineSales } from "@/lib/offline/offline-sales";
@@ -18,21 +18,21 @@ const bills = (n) => `${n} offline ${n === 1 ? "bill" : "bills"}`;
 // On New sale: says the shop is offline and how many bills still have to be
 // sent. Shows nothing on a normal day.
 export default function OfflineBar() {
-  const online = useOnline();
+  const connection = useConnection(), online = connection !== "offline", lost = connection === "lost";
   const sales = useOfflineSales();
   const [open, setOpen] = useState(false);
   const failed = sales.filter((entry) => entry.syncStatus === "failed").length;
-  if (online && !sales.length) return null;
-  const Icon = failed ? AlertTriangle : online ? CloudUpload : CloudOff;
+  if (online && !lost && !sales.length) return null;
+  const Icon = failed ? AlertTriangle : online && !lost ? CloudUpload : CloudOff;
   return (
     <>
       <div role="status" className={cx("offline-bar mb-3 flex items-center gap-3 rounded-card px-4 py-2.5 text-[14px]", failed ? "bg-danger-soft text-danger-ink" : "bg-warning-soft text-warning")}>
         <Icon size={19} className="shrink-0" aria-hidden="true" />
         <p className="min-w-0 flex-1 leading-snug">
           <b className="font-semibold">
-            {failed ? `${bills(failed)} ${failed === 1 ? "needs" : "need"} a look` : online ? `${bills(sales.length)} waiting to be sent` : "No connection. You can keep billing."}
+            {failed ? `${bills(failed)} ${failed === 1 ? "needs" : "need"} a look` : !online ? "No connection. You can keep billing." : lost && !sales.length ? "The server is not answering. You can keep billing." : `${bills(sales.length)} waiting to be sent`}
           </b>
-          {!online && <span className="block text-[13px]">{sales.length ? `${bills(sales.length)} saved on this device. ` : "Bills are saved on this device. "}They are sent when the connection returns.</span>}
+          {(!online || lost) && <span className="block text-[13px]">{sales.length ? `${bills(sales.length)} saved on this device. ` : "Bills are saved on this device. "}They are sent when the connection returns.</span>}
         </p>
         {sales.length > 0 && (
           <button type="button" className={cx(btn("secondary"), "shrink-0")} onClick={() => setOpen(true)}>

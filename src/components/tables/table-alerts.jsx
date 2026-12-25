@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useChime, useLive } from "@/hooks/useLive";
 import { usePush } from "@/hooks/usePush";
+import { safeReturnPath } from "@/lib/navigation";
 
 const TableAlerts = createContext({ waiting: 0, sound: null });
 export const useTableAlerts = () => useContext(TableAlerts);
@@ -12,17 +13,35 @@ export const useTableAlerts = () => useContext(TableAlerts);
 // keep the Tables page open. Only runs while the QR menu sends something here.
 // `owner`: this person also gets the owner's notifications.
 export function TableAlertsProvider({ on, owner, push, children }) {
-  const blocked = usePush((on || owner) && push);
   // One shape on or off: switching it in Settings must not rebuild the page.
   const live = useLive(on ? "/table-orders?view=waiting" : null, { fast: 8000, slow: 15000 });
   const sound = useChime("tables", on);
   const router = useRouter(), pathname = usePathname();
-  const seen = useRef(null);
+  const seen = useRef(null), pushed = useRef(new Set());
   const { ring } = sound;
+  // A notification that arrives with the app open. It has its own way to the
+  // phone, so on a weak signal it is often here before this page's own check.
+  const blocked = usePush((on || owner) && push, ({ title, body, data = {} }) => {
+    const table = data.path === "/tables";
+    if (table) live.refresh();
+    // From before the connection was lost: the check above tells what is still open.
+    if (!title || (table && Date.now() - Number(data.at) > 120000)) return;
+    if (table && (seen.current?.has(data.id) || pushed.current.has(data.id))) return;
+    pushed.current.add(data.id);
+    if (table) ring();
+    if (pathname === data.path) return;
+    toast(title, {
+      id: table ? "table-orders" : data.id,
+      description: body,
+      duration: 20000,
+      position: "top-center",
+      ...(data.path ? { action: { label: "Open", onClick: () => router.push(safeReturnPath(data.path)) } } : {}),
+    });
+  });
   useEffect(() => {
     if (!live.data) return;
     const { orders, calls = [] } = live.data, all = [...calls, ...orders];
-    const fresh = all.filter((one) => !seen.current?.has(one._id));
+    const fresh = all.filter((one) => !seen.current?.has(one._id) && !pushed.current.has(one._id));
     // Orders already waiting when the app opens are told about too.
     seen.current = new Set(all.map((one) => one._id));
     if (!all.length) toast.dismiss("table-orders");

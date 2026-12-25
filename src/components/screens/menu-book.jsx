@@ -9,6 +9,7 @@ import { btn, cx, modalBody, modalFooter } from "@/components/ui/kit";
 import { lineOf } from "@/lib/table-orders";
 import { ProductsIcon } from "@/components/ui/nav-icons";
 import { photoTint } from "@/components/pos/product-image";
+import { photoUrl } from "@/lib/photo";
 import { useAwake, useLive } from "@/hooks/useLive";
 import { cents, money, productOffer } from "@/lib/calculations";
 import { formatPrice } from "@/lib/client";
@@ -227,7 +228,7 @@ function Pages({ menu, size, full, expand, shrink, pick, less, countOf, onIdle: 
   // Photos of the next and last pages are ready before a page turns.
   useEffect(() => {
     const here = pageOf(step);
-    for (const page of pages.slice(Math.max(0, here - 2), here + 5)) for (const block of page.blocks || []) for (const item of block.items) if (item.imageUrl) new Image().src = item.imageUrl;
+    for (const page of pages.slice(Math.max(0, here - 2), here + 5)) for (const block of page.blocks || []) for (const item of block.items) if (item.imageUrl) new Image().src = photoUrl(item.imageUrl);
   });
 
   // The edge of the page follows the finger.
@@ -380,7 +381,7 @@ function Item({ item, menu, pick, less, count }) {
   const inside = (
     <>
       <span className="mb-photo" style={{ background: photoTint(item.name) }}>
-        {item.imageUrl && !broken ? <img src={item.imageUrl} alt="" decoding="sync" draggable="false" onError={() => setBroken(true)} /> : <ProductsIcon size="1.7em" strokeWidth={1.5} aria-hidden="true" />}
+        {item.imageUrl && !broken ? <img src={photoUrl(item.imageUrl)} alt="" decoding="sync" draggable="false" onError={() => setBroken(true)} /> : <ProductsIcon size="1.7em" strokeWidth={1.5} aria-hidden="true" />}
       </span>
       <span className="mb-about">
         <strong>{item.name}</strong>

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "@/lib/client";
+import { onBack } from "@/lib/connection";
 
 const BUSY_FOR = 120000;
 
@@ -12,7 +13,7 @@ export function useLive(path, { fast = 5000, slow = 10000 } = {}) {
   const again = useRef(() => {});
   useEffect(() => {
     if (!path) return;
-    let stopped = false, timer, turn = 0, last = "", changed = Date.now();
+    let stopped = false, timer, turn = 0, failed = 0, last = "", changed = Date.now();
     async function load() {
       clearTimeout(timer);
       const mine = ++turn;
@@ -23,6 +24,7 @@ export function useLive(path, { fast = 5000, slow = 10000 } = {}) {
         error = e.message || "Unable to reach the server";
       }
       if (stopped || mine !== turn) return;
+      failed = data ? 0 : failed + 1;
       if (data) {
         // The server's clock is in every reply; only the rest counts as news.
         const { now, ...rest } = data, text = JSON.stringify(rest);
@@ -32,18 +34,20 @@ export function useLive(path, { fast = 5000, slow = 10000 } = {}) {
         }
         setState((old) => (old.path === path && !old.error && old.text === text ? old : { path, text, data: rest, error: "", clock: now ? now - Date.now() : 0 }));
       } else setState((old) => ({ ...(old.path === path ? old : { data: null }), path, error }));
-      timer = setTimeout(load, document.hidden ? 60000 : Date.now() - changed < BUSY_FOR ? fast : slow);
+      const usual = Date.now() - changed < BUSY_FOR ? fast : slow;
+      // After a failure, soon again, also on screens that normally ask rarely.
+      timer = setTimeout(load, document.hidden ? 60000 : failed ? Math.min(usual, failed * 4000) : usual);
     }
     again.current = load;
     const wake = () => { if (!document.hidden) load(); };
     document.addEventListener("visibilitychange", wake);
-    window.addEventListener("online", wake);
+    const stopBack = onBack(wake);
     load();
     return () => {
       stopped = true;
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", wake);
-      window.removeEventListener("online", wake);
+      stopBack();
     };
   }, [path, fast, slow]);
   const refresh = useCallback(() => again.current(), []);

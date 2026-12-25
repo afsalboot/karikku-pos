@@ -122,7 +122,7 @@ try {
     await payment.locator("footer button, .modal-footer button").last().click();
   };
   await pay();
-  await page.getByText("Saved on this device.").waitFor();
+  await page.getByText("Saved on this device.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "New sale", exact: true }).last().click();
   await page.locator(".offline-bar").waitFor();
   await page.evaluate(() => window.dispatchEvent(new Event("online")));

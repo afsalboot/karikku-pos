@@ -89,7 +89,9 @@ try {
   check([a.data._id === b.data._id, a.data.total, a.data.status], [true, 310, "NEW"], "Sent twice, taken once");
   for (let i = 0; i < 40 && (pushes.length < 2 || (await sql`select 1 from pos.push_devices`).length > 1); i++) await new Promise((r) => setTimeout(r, 100));
   const pushed = pushes.find((message) => message.token === phoneA);
-  check([pushes.length, pushed.notification, pushed.data, pushed.android.priority, pushed.url, pushed.bearer], [2, { title: "New order from Table 1", body: "2 × Karikku, 1 × Mango shake · ₹310" }, { path: "/tables" }, "HIGH", "/v1/projects/shop-test/messages:send", "Bearer test-access"], "One notification for each phone, though the order came twice");
+  const { id: pushId, at, ...pushData } = pushed.data;
+  check([typeof pushId, Math.abs(Date.now() - Number(at)) < 60000, pushed.android.ttl], ["string", true, "14400s"], "Says which order it is, and waits four hours for a phone without a connection");
+  check([pushes.length, pushed.notification, pushData, pushed.android.priority, pushed.url, pushed.bearer], [2, { title: "New order from Table 1", body: "2 × Karikku, 1 × Mango shake · ₹310" }, { path: "/tables" }, "HIGH", "/v1/projects/shop-test/messages:send", "Bearer test-access"], "One notification for each phone, though the order came twice");
   check((await sql`select token from pos.push_devices`).map((row) => row.token), [phoneA], "A phone without the app is forgotten");
   // Signed out: no more notifications there.
   await sql`update pos.push_devices set token_version = token_version - 1`;

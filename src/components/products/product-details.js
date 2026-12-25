@@ -72,7 +72,7 @@ export default function ProductDetails({ id, version, onEdit, onDuplicate, onTog
         <div className="flex min-h-full flex-col">
           <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
             <div className="relative aspect-[16/10] overflow-hidden rounded-card bg-surface-2">
-              <ProductImage src={p.imageUrl} size={48} tint={p.name} fit="cover" />
+              <ProductImage src={p.imageUrl} size={48} tint={p.name} fit="cover" width={800} />
               <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
                 {soldOut && <span className={cx(badge("danger"), "shadow-sm")}>Sold out</span>}
                 {!p.active && <span className={cx(badge("neutral"), "shadow-sm")}>Hidden</span>}

@@ -1,7 +1,7 @@
 import { sql, contains, newId, defined } from "../lib/db.js";
 import { allow, fail, requireUser } from "../lib/auth.js";
 import { can } from "../lib/permissions.js";
-import { body, ok, pagination } from "../lib/http.js";
+import { body, ok, okIfNew, pagination } from "../lib/http.js";
 import { id, categorySchema, menuOrderSchema, productSchema, productBulkSchema } from "../lib/validation.js";
 import { transaction } from "./settings.js";
 import { timed } from "../lib/request-timing.js";
@@ -169,7 +169,7 @@ export async function products(request, recordId) {
         : null,
     ]);
     const count = counts?.[0] || { total: 0, active: 0, categories: 0 };
-    return ok({
+    return (posCatalog ? (data) => okIfNew(request, data) : ok)({
       items: posCatalog || !can(user, "products") ? items.map((item) => withoutCosts(populated(item))) : items.map(populated),
       total,
       page,

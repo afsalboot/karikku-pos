@@ -35,7 +35,7 @@ export default function ConfigureProduct({ product, moment, defaultQuantity = 1,
         <div className={modalBody}>
           {product.imageUrl && (
             <div className="relative -mt-1 aspect-[16/7] w-full overflow-hidden rounded-card bg-surface-3">
-              <ProductImage src={product.imageUrl} fit="cover" tint={product.name} />
+              <ProductImage src={product.imageUrl} fit="cover" tint={product.name} width={800} />
             </div>
           )}
           {product.variantsEnabled && (

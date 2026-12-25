@@ -55,6 +55,14 @@
         caches.open("karikku-pages").then(function (cache) { return cache.match("/pos", { ignoreVary: true }); }).then(function (page) {
           document.getElementById("billing").hidden = document.getElementById("sale").hidden = !page;
         });
+      // The page that was asked for opens by itself when the network is back.
+      // After a moment, so it never pulls back someone already leaving.
+      var leaving = false, soon;
+      addEventListener("beforeunload", function () { leaving = true; });
+      addEventListener("online", function () {
+        clearTimeout(soon);
+        soon = setTimeout(function () { if (navigator.onLine && !leaving) location.reload(); }, 1500);
+      });
       // In the Android app the page that handled the Back button never
       // loaded, so handle it here: Back leaves the app (the next launch
       // tries the shop again).

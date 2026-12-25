@@ -22,6 +22,7 @@
     "test:offline": "node scripts/test-offline-tokens-profit.mjs",
     "test:loyalty-expiry": "node scripts/test-loyalty-expiry.mjs",
     "test:loyalty-refunds": "node scripts/test-loyalty-refunds.mjs",
+    "test:weak": "node scripts/test-weak-network.mjs",
     "test:touch": "node scripts/test-touch-targets.mjs",
     "app:sync": "node capacitor/sync.mjs",
     "app:assets": "capacitor-assets generate --android --assetPath capacitor/assets --iconBackgroundColor #0f2219 --iconBackgroundColorDark #0f2219 --splashBackgroundColor #0f2219 --splashBackgroundColorDark #0f2219",

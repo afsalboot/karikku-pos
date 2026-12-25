@@ -1,5 +1,6 @@
 import { safeReturnPath } from "./navigation.js";
 import { clearSavedPage } from "./offline/page-cache.js";
+import { noteLost, noteReply } from "./connection.js";
 const referenceCache = new Map();
 const inFlightReferenceRequests = new Map();
 const REFERENCE_CACHE_MS = 15000;
@@ -42,32 +43,73 @@ const isReferencePath = (path) =>
 const unreachable = () => Object.assign(new Error("Unable to reach the server. Check your connection and try again."), { network: true });
 export const isUnreachable = (error) => Boolean(error?.network) || [502, 503, 504].includes(error?.status);
 
+// A weak connection can leave a request open for minutes. Reading gives up so
+// the screen can try again; saving waits longer, and says it may have worked.
+// Backups move whole files, so they take as long as they need.
+const READ_TIMEOUT = 25000, SAVE_TIMEOUT = 60000;
+const noAnswer = () => Object.assign(new Error("No answer from the server. It may already be saved, so check before you try again."), { network: true });
+
+// The menu is asked for every minute and rarely changes. The server is told
+// which copy is here and only sends a new one.
+const copies = new Map();
+const keepsCopy = (path) => path.startsWith("/products?view=pos");
+
+// Set by logging out: a background check that is refused after that is not an
+// expired session, and must not get in the way of the sign-in page.
+let signedOut = false;
+
 async function request(path, options) {
-  let response;
+  const saving = (options.method || "GET").toUpperCase() !== "GET";
+  const controller = new AbortController(), { signal } = options;
+  const stop = () => controller.abort(signal.reason);
+  if (signal?.aborted) stop();
+  else signal?.addEventListener("abort", stop, { once: true });
+  let timedOut = false;
+  const timer = !path.startsWith("/backups") && setTimeout(() => { timedOut = true; controller.abort(new DOMException("Timed out", "TimeoutError")); }, saving ? SAVE_TIMEOUT : READ_TIMEOUT);
+  // Stopped by the page itself, which says nothing about the connection.
+  const left = (error) => error.name === "AbortError" && !timedOut;
+  const lost = () => { noteLost(); return saving && timedOut ? noAnswer() : unreachable(); };
+  const copy = copies.get(path), started = Date.now();
+  let response, result;
   try {
-    response = await fetch(`/api${path}`, {
-      ...options,
-      headers: { "Content-Type": "application/json", ...options.headers },
-      cache: "no-store",
-      body:
-        options.body === undefined ? undefined : JSON.stringify(options.body),
-    });
-  } catch (error) {
-    if (error.name === "AbortError") throw error;
-    throw unreachable();
+    try {
+      response = await fetch(`/api${path}`, {
+        ...options,
+        signal: controller.signal,
+        headers: { "Content-Type": "application/json", ...(copy ? { "X-Known-Version": copy.version } : {}), ...options.headers },
+        cache: "no-store",
+        body:
+          options.body === undefined ? undefined : JSON.stringify(options.body),
+      });
+    } catch (error) {
+      if (left(error)) throw error;
+      throw lost();
+    }
+    result = await response
+      .json()
+      .catch((error) => {
+        if (left(error)) throw error;
+        // A success cut off half way: never pass it on as an empty result.
+        if (response.ok) throw lost();
+        return { message: "The server returned an invalid response" };
+      });
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
   }
-  const result = await response
-    .json()
-    .catch((error) => {
-      if (error.name === "AbortError") throw error;
-      // A success cut off half way: never pass it on as an empty result.
-      if (response.ok) throw unreachable();
-      return { message: "The server returned an invalid response" };
-    });
+  noteReply(Date.now() - started);
+  if (response.ok && path === "/auth/logout") signedOut = true;
+  if (response.ok && path === "/auth/login") signedOut = false;
+  if (response.ok && keepsCopy(path)) {
+    if (result.unchanged && copy) return copy.data;
+    const version = response.headers?.get("X-Version");
+    if (version) copies.set(path, { version, data: result.data });
+  }
   if (!response.ok) {
     // A full navigation clears all in-memory cart and user state after session expiry.
     if (
       response.status === 401 &&
+      !signedOut &&
       !["/auth/login", "/auth/logout"].includes(path)
     ) {
       invalidateReferences();

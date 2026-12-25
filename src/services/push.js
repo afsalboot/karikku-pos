@@ -21,6 +21,26 @@ function account() {
 }
 export const pushReady = () => Boolean(account());
 
+// A busy or slow moment at Google is no reason to lose a notification. Trying
+// again cannot show it twice: the phone replaces one with the same tag.
+const PAUSES = [1000, 4000];
+async function patient(url, options) {
+  for (let attempt = 0; ; attempt++) {
+    let response, problem;
+    try {
+      response = await fetch(url, { ...options, signal: AbortSignal.timeout(10000) });
+      if (response.status !== 429 && response.status < 500) return response;
+    } catch (error) {
+      problem = error;
+    }
+    if (attempt === PAUSES.length) {
+      if (response) return response;
+      throw problem;
+    }
+    await new Promise((resolve) => setTimeout(resolve, PAUSES[attempt]));
+  }
+}
+
 let access = null;
 async function accessToken(key) {
   if (access?.email === key.client_email && access.until > Date.now()) return access.token;
@@ -29,7 +49,7 @@ async function accessToken(key) {
     .setProtectedHeader({ alg: "RS256", typ: "JWT" })
     .setIssuer(key.client_email).setAudience(uri).setIssuedAt().setExpirationTime("1h")
     .sign(await importPKCS8(key.private_key, "RS256"));
-  const response = await fetch(uri, { method: "POST", signal: AbortSignal.timeout(10000), body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }) });
+  const response = await patient(uri, { method: "POST", body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }) });
   if (!response.ok) throw new Error(`Google sign-in for notifications failed (${response.status})`);
   const { access_token: token, expires_in: seconds } = await response.json();
   access = { email: key.client_email, token, until: Date.now() + (seconds - 120) * 1000 };
@@ -47,7 +67,8 @@ export async function pushDevices(request) {
 
 // To every phone where a staff member is still signed in. Runs after the
 // customer has their answer, and a failure here never touches the order.
-export const notifyStaff = (message) => send(message, "table-orders", sql``);
+// A phone without a connection still gets it within `hours` of coming back.
+export const notifyStaff = (message, hours = 4) => send(message, "table-orders", sql``, hours);
 
 // To the admins' phones, if Settings asks for this kind of news ("refunds" or
 // "cash"). Not to the person who just did it. The tag starts with "owner-", so
@@ -65,7 +86,7 @@ export function notifyOwners(kind, { tag, by, ...message }) {
   });
 }
 
-async function send({ title, text, path, tag }, channel, only) {
+async function send({ title, text, path, tag }, channel, only, hours = 24) {
   const key = account();
   if (!key) return;
   try {
@@ -73,16 +94,15 @@ async function send({ title, text, path, tag }, channel, only) {
       select d.token from pos.push_devices d join pos.users u on u._id = d.user_id
       where u.active and u.token_version = d.token_version and d.updated_at > now() - interval '60 days' ${only} limit 200`;
     if (!devices.length) return;
-    const bearer = await accessToken(key), gone = [], failed = [];
+    const bearer = await accessToken(key), at = String(Date.now()), gone = [], failed = [];
     await Promise.all(devices.map(async ({ token }) => {
       try {
-        const response = await fetch(`${process.env.FCM_ENDPOINT || "https://fcm.googleapis.com"}/v1/projects/${key.project_id}/messages:send`, {
+        const response = await patient(`${process.env.FCM_ENDPOINT || "https://fcm.googleapis.com"}/v1/projects/${key.project_id}/messages:send`, {
           method: "POST",
-          signal: AbortSignal.timeout(10000),
           headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
           body: JSON.stringify({ message: {
-            token, notification: { title, body: text }, data: { path },
-            android: { priority: "HIGH", ttl: channel === "table-orders" ? "900s" : "86400s", notification: { channel_id: channel, tag, sound: "default" } },
+            token, notification: { title, body: text }, data: { path, id: tag, at },
+            android: { priority: "HIGH", ttl: `${hours * 3600}s`, notification: { channel_id: channel, tag, sound: "default" } },
           } }),
         });
         if (response.ok) return;

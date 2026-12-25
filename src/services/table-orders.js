@@ -135,7 +135,7 @@ async function callStaff(value, shop) {
       text: kind === "BILL" ? "Please bring the bill to the table" : "Please go to the table",
       path: "/tables",
       tag: fresh._id,
-    }));
+    }, CALL_HOURS));
   return ok({ kind }, "Our staff know", 201);
 }
 

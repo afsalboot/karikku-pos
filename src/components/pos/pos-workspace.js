@@ -19,6 +19,7 @@ import { useRouter } from "next/navigation";
 import { CalendarClock, Clock, Wallet } from "lucide-react";
 import { useData } from "@/hooks/useData";
 import { useLive } from "@/hooks/useLive";
+import { connection } from "@/lib/connection";
 import { PayOrder, SentModal, UnpaidOrdersModal, lateTicket, orderLines } from "./unpaid-orders";
 import { orderName } from "@/lib/counter-orders";
 import { usePriceMoment } from "@/hooks/usePriceMoment";
@@ -39,7 +40,9 @@ import { useHeldBills } from "@/hooks/useHeldBills";
 import { billSnapshot, joinBills, readDraft, refreshItems, refreshMessage, saveDraft, splitBill } from "@/lib/held-bills";
 import { holdBill, menuProducts, removeHeldBill, takeHeldBill } from "@/lib/offline/held-bills";
 // Past this, a payment counts as not delivered and the bill is saved offline.
-const CHECKOUT_TIMEOUT = 15000;
+// Sooner when the server was already not answering: the customer is waiting, and
+// a bill sent twice is only taken once.
+const CHECKOUT_TIMEOUT = 15000, LOST_TIMEOUT = 5000;
 export default function PosWorkspace({ duplicateId }) {
   return (
     <CartProvider>
@@ -431,7 +434,7 @@ function Pos({ duplicateId }) {
       let sale = null;
       if (navigator.onLine)
         try {
-          sale = await api("/sales", { method: "POST", body: input, signal: AbortSignal.timeout?.(CHECKOUT_TIMEOUT) });
+          sale = await api("/sales", { method: "POST", body: input, signal: AbortSignal.timeout?.(connection() === "lost" && !input.loyalty ? LOST_TIMEOUT : CHECKOUT_TIMEOUT) });
         } catch (error) {
           if (!isUnreachable(error)) throw error;
         }

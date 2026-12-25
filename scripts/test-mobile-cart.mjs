@@ -36,7 +36,7 @@ try {
   await context.addCookies([{ name, value, url: base }]);
   const page = await context.newPage();
   const imageBytes = await readFile('public/receipt-logo.jpeg');
-  await page.route('https://res.cloudinary.com/test/**', route => route.fulfill({ contentType: 'image/jpeg', body: imageBytes }));
+  await context.route('https://res.cloudinary.com/test/**', route => route.fulfill({ contentType: 'image/jpeg', headers: { 'Access-Control-Allow-Origin': '*' }, body: imageBytes }));
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto(`${base}/pos`);

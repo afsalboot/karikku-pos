@@ -199,7 +199,9 @@ try {
   ).toBeVisible();
   check(true, "Service worker supplies offline navigation fallback");
   await context.setOffline(false);
-  await page.getByRole("link", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: "Users and roles" }).first()).toBeVisible();
+  check(true, "The page opens by itself when the connection is back");
+  await page.goto(`${base}/`);
   await expect(page).toHaveURL(`${base}/dashboard`);
   const cashierContext = await cookieContext(cashierCookie);
   const cashierPage = await cashierContext.newPage();

@@ -29,7 +29,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Move a table's orders to another table, or join two tables for one bill
 - ✅ Split a bill between friends: each pays for their own items, in New sale and on a table's bill
 - ✅ Packing and delivery charge, for each bill or each item, added by itself for the order types you choose; the cashier can take it off (Settings, Order type and charges)
-- ✅ Phone notification for a new table order in the Android app, also when it is closed; a tap opens the Tables page (needs Firebase set up, and app version 1.2)
+- ✅ Phone notification for a new table order in the Android app, also when it is closed; a tap opens the Tables page (needs Firebase set up, and app version 1.2). A phone without a connection gets it when it is back, up to four hours later, and it also shows with the app open
 - ✅ Cash (with quick note buttons and change to return), UPI, card and split payments
 - ✅ UPI QR code at checkout, with tap to enlarge
 - ✅ Customer lookup in the cart
@@ -39,6 +39,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ The current cart survives a refresh or a visit to another page
 - ✅ Token numbers, from 1 every business day, after payment and on the receipt (off until turned on in Settings, Tokens and kitchen)
 - ✅ Offline billing: New sale opens and bills without a connection, and sends the bills when it returns. Rewards can't be used offline
+- ✅ Weak signal: the app says when the server is not answering, keeps trying by itself, saves the bill on the device after a few seconds, and opens New sale from its saved copy. Product photos are small and kept on the device, and the menu is only downloaded again when it changed
 - ✅ Sold-out products blocked at checkout; a retried checkout never creates a second bill
 
 ### Bills and receipts
