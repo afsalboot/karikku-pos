@@ -10,7 +10,8 @@ const tones = {
   light: "border border-line bg-surface text-fg-2 hover:bg-surface-2 hover:text-fg",
 };
 
-export function ScreenTools({ tone = "dark", sound, voice }) {
+const browserFullScreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch(() => {});
+export function ScreenTools({ tone = "dark", sound, voice, onFull = browserFullScreen }) {
   const cls = cx(tool, tones[tone]);
   return (
     <div className="flex items-center gap-1.5">
@@ -29,7 +30,7 @@ export function ScreenTools({ tone = "dark", sound, voice }) {
         className={cls}
         aria-label="Full screen"
         title="Full screen"
-        onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch(() => {})}
+        onClick={onFull}
       >
         <Maximize size={20} />
       </button>

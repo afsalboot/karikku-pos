@@ -51,7 +51,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Kitchen screen: new orders on a second tablet, with a sound, waiting time and a Ready button (off until turned on in Settings, Extra screens)
 - ✅ "Order ready" screen: token numbers being made and ready to collect, for a TV or tablet (needs tokens and the kitchen screen). It can say "Token 12 is ready" aloud, in a browser such as Chrome; not in the Android app. Each number can be said once, twice or three times, and tapping a number calls it again
 - ✅ Customer display: items, total, UPI QR code and token number on a screen facing the customer
-- ✅ Menu book: the menu as a book on a tablet or phone, with pages that bend and turn under the finger. Two looks, Standard and Classic (off until turned on in Settings, Extra screens)
+- ✅ Menu book: the menu as a full-screen book on a tablet or phone, with pages that bend and turn under the finger. In the shop's green and mango, with a button that leaves only the book on the screen. Customers tap items, then send the order for their table or to collect at the counter; staff accept it on the Tables page (off until turned on in Settings, Extra screens)
 - ✅ Shop logo, footer and invoice number format
 - ✅ Optional GST at one rate for the whole shop
 

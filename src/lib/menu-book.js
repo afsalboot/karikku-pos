@@ -1,6 +1,6 @@
 // Sizes in "em" of the book's own text size, so a page holds the same rows on
 // every screen that has the same shape.
-export const ROW = 5.4, HEADING = 3.4, LINE = 3;
+export const ROW = 6.6, HEADING = 3.4, LINE = 3.6;
 
 // Lays the menu out as pages: cover, contents, the products under their
 // categories, and the back cover. `room` is the height inside one page.

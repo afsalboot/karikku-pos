@@ -21,7 +21,7 @@ import { api, formatCurrency } from "@/lib/client";
 import { comboLine } from "@/lib/combos";
 import { isAdmin } from "@/lib/permissions";
 import { businessSnapshot, orderTypesOf, settingsWithDefaults, tablesOn } from "@/lib/settings-config";
-import { mergeItems, ofQuantity, unpaid } from "@/lib/table-orders";
+import { mergeItems, ofQuantity, placeName, unpaid } from "@/lib/table-orders";
 import { customerSchema } from "@/lib/validation";
 import { useTableAlerts } from "./table-alerts";
 
@@ -35,7 +35,7 @@ export default function TablesWorkspace() {
   if (tablesOn(settings)) return <Tables settings={settings} />;
   return (
     <div className={pageStack}>
-      <PageHeading title="Tables" description="Orders customers send from the QR code on their table." />
+      <PageHeading title="Tables" description="Orders customers send from the QR code on their table or from the menu book." />
       <section className="rounded-card border border-line bg-surface">
         <EmptyState icon={QrCode} message="Table ordering is off" description="An admin can turn it on in Settings, QR menu and tables.">
           {isAdmin(user) && <Link className={btn("primary")} href="/settings?section=tables">Open Settings</Link>}
@@ -82,7 +82,7 @@ function Tables({ settings }) {
   const tables = new Map();
   const group = (row) => tables.get(row.tableId) || tables.set(row.tableId, { id: row.tableId, name: row.tableName, orders: [], calls: [] }).get(row.tableId);
   for (const call of live.data?.calls || []) group(call).calls.push(call);
-  for (const order of live.data?.orders || []) { const table = group(order); table.orders.push(order); table.name = order.tableName; }
+  for (const order of live.data?.orders || []) { const table = group(order); table.orders.push(order); table.name = placeName(order); }
   // Someone waiting for a person, then tables with something to accept.
   const urgency = ({ calls, orders }) => (calls.length ? 2 : orders.some((order) => order.status === "NEW") ? 1 : 0);
   const groups = [...tables.values()].sort((a, b) => urgency(b) - urgency(a));
@@ -95,7 +95,7 @@ function Tables({ settings }) {
   const { sound } = alerts;
   return (
     <div className={cx(pageStack, "tables-page")}>
-      <PageHeading title="Tables" description="Orders and calls customers send from the QR code on their table.">
+      <PageHeading title="Tables" description="Orders and calls customers send from their table or the menu book.">
         {sound && <button type="button" className={btn("secondary")} aria-pressed={sound.on} onClick={sound.toggle}>{sound.on ? <Bell size={17} aria-hidden="true" /> : <BellOff size={17} aria-hidden="true" />}{sound.on ? "Sound on" : "Sound off"}</button>}
       </PageHeading>
       {live.data && <Lost show={Boolean(live.error)} className="self-start" />}
@@ -340,7 +340,7 @@ function Bill({ orders, waiting, startSplit = false, settings, onBilled, onClose
     action.run({ ...body, requestId: attempt.current.requestId }, (bill) => onBilled(bill, more));
   }
   return (
-    <Step title={`Bill ${orders.at(-1).tableName}`} action={action} confirm={`Complete sale · ${formatCurrency(totals.total)}`} disabled={!items.length || !draft.payload} onSubmit={save} onClose={onClose}>
+    <Step title={`Bill ${placeName(orders.at(-1))}`} action={action} confirm={`Complete sale · ${formatCurrency(totals.total)}`} disabled={!items.length || !draft.payload} onSubmit={save} onClose={onClose}>
       {waiting > 0 && <p className={alert("warning")}>{waiting === 1 ? "One new order is" : `${waiting} new orders are`} not accepted yet, and not on this bill.</p>}
       {lines.reduce((sum, line) => sum + line.quantity, 0) > 1 && (
         <button type="button" className={cx(btn(split ? "soft" : "secondary"), "self-start")} aria-pressed={split} onClick={() => setSplit(!split)}><Split size={16} aria-hidden="true" />{split ? "One bill for all" : "Split between friends"}</button>

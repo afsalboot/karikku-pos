@@ -2,7 +2,7 @@ export const checkoutDefaults = { defaultQuantity: 1, allowCustomQuantity: true,
 export const receiptDefaults = { showLogo: true, showCustomer: true, showCashier: true, showPayment: true, showLoyalty: true, copies: 1 };
 export const discountDefaults = { types: ["percentage", "fixed"], maximumPercentage: 100, maximumFixed: 1000000, requireReason: false };
 // Order tokens and the ticket for whoever makes the drinks; both off until chosen.
-export const kitchenDefaults = { tokens: false, ticket: false, autoPrint: true, screen: false, orderScreen: false, customerDisplay: false, sayTimes: 1, menuBook: false, menuTheme: "standard" };
+export const kitchenDefaults = { tokens: false, ticket: false, autoPrint: true, screen: false, orderScreen: false, customerDisplay: false, sayTimes: 1, menuBook: false, menuOrder: true };
 // The shop's own names for how an order leaves: typed in Settings.
 // `charges`: packing or delivery added by itself, [{ type, label, amount, per: "BILL" | "ITEM" }].
 export const orderTypeDefaults = { enabled: false, types: ["Counter", "Takeaway", "Delivery"], charges: [] };
@@ -14,9 +14,11 @@ export const qrMenuDefaults = { enabled: false, ordering: true, calls: false, pa
 export const ownerAlertDefaults = { refunds: false, cash: false };
 export const ownerAlertsOn = (settings) => Object.values({ ...ownerAlertDefaults, ...settings?.ownerAlerts }).some(Boolean);
 export const qrMenuOf = (settings) => ({ ...qrMenuDefaults, ...settings?.qrMenu });
-export const tableOrdersOn = (settings) => { const { enabled, ordering } = qrMenuOf(settings); return enabled && ordering; };
+// Customers can choose in the menu book and send it to the same place.
+export const bookOrdersOn = (settings) => { const { menuBook, menuOrder } = { ...kitchenDefaults, ...settings?.kitchen }; return menuBook && menuOrder; };
+export const tableOrdersOn = (settings) => { const { enabled, ordering } = qrMenuOf(settings); return (enabled && ordering) || bookOrdersOn(settings); };
 // Anything for staff to answer on the Tables page.
-export const tablesOn = (settings) => { const { enabled, ordering, calls } = qrMenuOf(settings); return enabled && (ordering || calls); };
+export const tablesOn = (settings) => { const { enabled, ordering, calls } = qrMenuOf(settings); return (enabled && (ordering || calls)) || bookOrdersOn(settings); };
 export const orderTypesOf = (settings) => (settings?.orderTypes?.enabled ? settings.orderTypes.types : []);
 // Which extra screens work now. "Order ready" calls token numbers that the
 // kitchen screen marks as ready, so it needs both.

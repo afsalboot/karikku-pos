@@ -6,6 +6,13 @@ const letters = "abcdefghjkmnpqrstuvwxyz23456789";
 export const newCode = (length = CODE_LENGTH) => Array.from(crypto.getRandomValues(new Uint32Array(length)), (n) => letters[n % letters.length]).join("");
 export const tableAddress = (origin, table) => `${origin}/t/${table.code}`;
 
+// An order from the menu book without a table. Each is its own, so two
+// customers never share a bill.
+export const COUNTER = "Counter";
+const counterPrefix = "counter:";
+export const counterId = (requestId) => `${counterPrefix}${requestId}`;
+export const placeName = (order) => (order.tableId.startsWith(counterPrefix) && order.customerName ? `${order.tableName} · ${order.customerName}` : order.tableName);
+
 // "Table 5" after "Table 4", whatever else is in the list.
 export function nextTableName(tables) {
   const highest = Math.max(0, ...tables.map((table) => Number(/(\d+)\s*$/.exec(table.name)?.[1]) || 0));

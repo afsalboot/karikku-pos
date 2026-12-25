@@ -4,7 +4,6 @@ import { body, ok } from "../lib/http.js";
 import { counterDisplaySchema, id, kitchenActionSchema, kitchenStateSchema } from "../lib/validation.js";
 import { kitchenDefaults, qrMenuOf, screensOn, tableOrdersOn } from "../lib/settings-config.js";
 import { tokenOf } from "../lib/offline-sale.js";
-import { customerMenu } from "./table-orders.js";
 import { comboLine } from "../lib/combos.js";
 import { orderName } from "../lib/counter-orders.js";
 
@@ -18,9 +17,9 @@ const LATE_MINUTES = 30;
 
 async function shop() {
   const [row] = await sql`
-    select data->'kitchen' as kitchen, data->>'businessName' as name, data->>'upiId' as upi_id, data->'qrMenu' as qr_menu, data->'happyHour' as happy_hour
+    select data->'kitchen' as kitchen, data->>'businessName' as name, data->>'upiId' as upi_id, data->'qrMenu' as qr_menu
     from pos.settings where _id = 'shop'`;
-  return { name: row?.name || "", upiId: row?.upiId || "", on: screensOn(row?.kitchen), kitchen: { ...kitchenDefaults, ...row?.kitchen }, happyHour: row?.happyHour, tables: tableOrdersOn(row), payFirst: tableOrdersOn(row) && qrMenuOf(row).payFirst };
+  return { name: row?.name || "", upiId: row?.upiId || "", on: screensOn(row?.kitchen), kitchen: { ...kitchenDefaults, ...row?.kitchen }, tables: tableOrdersOn(row), payFirst: tableOrdersOn(row) && qrMenuOf(row).payFirst };
 }
 
 const openOrders = () => sql`
@@ -123,14 +122,6 @@ export async function orderBoard() {
     preparing: orders.filter((o) => !o.readyAt).map((o) => o.token),
     ready: orders.filter((o) => o.readyAt).sort((a, b) => b.readyAt - a.readyAt).map((o) => o.token),
   });
-}
-
-// The menu as a book, on a tablet the customers can pick up.
-export async function menuBook() {
-  await requireUser();
-  const { on, name, kitchen: { menuTheme }, happyHour } = await shop();
-  if (!on.menu) return ok({ enabled: false });
-  return ok({ enabled: true, name, theme: menuTheme, ...(await customerMenu(happyHour)) });
 }
 
 export async function customerDisplay(request) {

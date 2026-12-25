@@ -431,7 +431,8 @@ export const advanceOrderActionSchema = z.discriminatedUnion("action", [
   }).strict(),
   z.object({ action: z.literal("cancel"), reason: text(300), keepAdvance: z.boolean() }).strict(),
 ]);
-// From a customer's phone, which is not signed in: small limits.
+// From a customer's phone, which is not signed in: small limits. The menu book
+// adds the table, or "" to collect at the counter.
 export const tableOrderSchema = z
   .object({
     requestId: z.string().uuid(),
@@ -442,6 +443,7 @@ export const tableOrderSchema = z
     items: cartItems.max(40),
   })
   .strict();
+export const bookOrderSchema = tableOrderSchema.extend({ table: z.string().max(40) });
 const guestId = z.string().uuid();
 export const tableCallSchema = z.object({ call: z.enum(["STAFF", "BILL"]), guest: guestId }).strict();
 export const tableCancelSchema = z.object({ guest: guestId, cancel: id }).strict();

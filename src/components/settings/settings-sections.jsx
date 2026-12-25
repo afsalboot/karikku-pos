@@ -46,8 +46,8 @@ export function ScreenSettings() {
   <ToggleRow path="kitchen.orderScreen" label="“Order ready” screen" description="Shows customers which token numbers are being made and which to collect." disabled={!(tokens&&screen)} why={"Turn on "+[!screen&&"Kitchen screen above",!tokens&&"Token numbers in Tokens and kitchen"].filter(Boolean).join(", and ")+" first."}/>
   {tokens&&screen&&draft.kitchen.orderScreen&&<Field path="kitchen.sayTimes" label="Say each ready number" type="number" options={[[1,"Once"],[2,"Twice"],[3,"Three times"]]} help="When saying numbers aloud is turned on, on the “Order ready” screen. Tap a number there to call it again."/>}
   <ToggleRow path="kitchen.customerDisplay" label="Customer display" description="Faces the customer: their items, the total, the UPI QR code and their token number."/>
-  <ToggleRow path="kitchen.menuBook" label="Menu book" description="Your menu as a book on a tablet or phone. Customers swipe to turn the pages. Prices, offers and sold out items stay up to date."/>
-  {draft.kitchen.menuBook&&<ChoiceCards path="kitchen.menuTheme" label="How should the book look?" choices={[["standard","Standard","White pages and a green cover, in your shop’s colours."],["classic","Classic","Cream paper and a brown leather cover, like an old book."]]}/>}
+  <ToggleRow path="kitchen.menuBook" label="Menu book" description="Your menu as a book on a tablet or phone. Customers swipe to turn the pages. Tap the arrows icon on it to fill the whole screen. Prices, offers and sold out items stay up to date."/>
+  {draft.kitchen.menuBook&&<ToggleRow path="kitchen.menuOrder" label="Order from the menu book" description="Customers tap what they want and send it. You accept it on the Tables page, like orders from the QR codes. Turn off to only show the menu."/>}
   {links.length>0&&<div className="flex flex-wrap gap-2.5">{links.map(([href,label])=><a key={href} href={href} target="_blank" rel="noopener" className={btn("secondary")}><MonitorUp size={16} aria-hidden="true"/>Open {label}</a>)}</div>}
  </Card>;
 }

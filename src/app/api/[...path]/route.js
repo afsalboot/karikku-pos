@@ -12,9 +12,9 @@ import { users, settings, roles } from "@/services/admin";
 import { customers } from "@/services/customers";
 import { loyalty } from "@/services/loyalty";
 import { backups } from "@/services/backups";
-import { kitchen, orderBoard, customerDisplay, menuBook } from "@/services/screens";
+import { kitchen, orderBoard, customerDisplay } from "@/services/screens";
 import { pushDevices } from "@/services/push";
-import { tableCalls, tableMenu, tableOrders } from "@/services/table-orders";
+import { menuBook, tableCalls, tableMenu, tableOrders } from "@/services/table-orders";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const dispatch = endpoint(async (request, context) => {
@@ -75,7 +75,7 @@ const dispatch = endpoint(async (request, context) => {
     kitchen: ["GET", "POST"],
     "order-board": ["GET"],
     "customer-display": ["GET", "POST"],
-    "menu-book": ["GET"],
+    "menu-book": ["GET", "POST"],
     "table-orders": ["GET", "POST"],
     "push-devices": ["POST"],
   };

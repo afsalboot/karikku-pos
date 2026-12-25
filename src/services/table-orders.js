@@ -2,14 +2,14 @@ import { after } from "next/server";
 import { sql, defined } from "../lib/db.js";
 import { fail, requireUser } from "../lib/auth.js";
 import { body, ok } from "../lib/http.js";
-import { id, tableActionSchema, tableBillSchema, tableCallSchema, tableCancelSchema, tableMoveSchema, tableOrderSchema } from "../lib/validation.js";
+import { id, tableActionSchema, tableBillSchema, tableCallSchema, tableCancelSchema, tableMoveSchema, bookOrderSchema, tableOrderSchema } from "../lib/validation.js";
 import { buildSaleItems, calculateTotals, cents, money } from "../lib/calculations.js";
 import { chargeFor } from "../lib/charges.js";
 import { comboNames, comboParts } from "../lib/combos.js";
 import { priceMoment } from "../lib/happy-hour.js";
 import { normalizePayment } from "../lib/payments.js";
-import { orderTypesOf, qrMenuOf, screensOn, settingsWithDefaults } from "../lib/settings-config.js";
-import { CODE_LENGTH, mergeItems, ofQuantity } from "../lib/table-orders.js";
+import { bookOrdersOn, orderTypesOf, qrMenuOf, screensOn, settingsWithDefaults } from "../lib/settings-config.js";
+import { CODE_LENGTH, COUNTER, counterId, mergeItems, ofQuantity } from "../lib/table-orders.js";
 import { createSale, menuFor, openDay, pricesChanged, publicSale, saveCustomer, withCosts } from "./sales.js";
 import { getSettings, transaction } from "./settings.js";
 import { notifyStaff } from "./push.js";
@@ -21,17 +21,17 @@ const openCall = () => sql`done_at is null and created_at > now() - make_interva
 // ---- The customer's phone. Nobody is signed in here: it gets the menu, the
 // table's name and that phone's own orders, and nothing else. ----
 
+const shopRow = () => sql`
+  select data->>'businessName' as name, data->'qrMenu' as qr_menu, data->'happyHour' as happy_hour, data->'checkout' as checkout, data->'kitchen' as kitchen,
+    coalesce((data->>'gstEnabled')::boolean, false) as gst,
+    exists (select 1 from pos.day_sessions where status = 'OPEN') as open
+  from pos.settings where _id = 'shop'`;
+const takesNotes = (row) => row.checkout?.allowItemNotes !== false;
 async function shopFor(code) {
-  const [row] = typeof code === "string" && code.length === CODE_LENGTH
-    ? await sql`
-        select data->>'businessName' as name, data->'qrMenu' as qr_menu, data->'happyHour' as happy_hour, data->'checkout' as checkout,
-          coalesce((data->>'gstEnabled')::boolean, false) as gst,
-          exists (select 1 from pos.day_sessions where status = 'OPEN') as open
-        from pos.settings where _id = 'shop'`
-    : [];
+  const [row] = typeof code === "string" && code.length === CODE_LENGTH ? await shopRow() : [];
   const qr = qrMenuOf(row), table = qr.enabled && qr.tables.find((one) => one.code === code);
   if (!table) fail(404, "This QR code is not in use. Please ask our staff");
-  return { ...row, qr, table, notes: row.checkout?.allowItemNotes !== false };
+  return { ...row, qr, table, notes: takesNotes(row) };
 }
 const guestItem = (item) => ({ name: item.productName, size: item.variant?.name || "", addons: item.addons.map((addon) => addon.name), note: item.note || "", quantity: item.quantity, lineTotal: item.lineTotal });
 const guestOrder = (order) => ({
@@ -59,6 +59,28 @@ export async function tableMenu(request, code) {
   return ok({
     shop: shop.name, table: shop.table.name, ordering: shop.qr.ordering, calls: shop.qr.calls, payFirst: shop.qr.payFirst, open: shop.open, notes: shop.notes, gst: shop.gst,
     ...(await customerMenu(shop.happyHour)),
+  });
+}
+
+// The menu as a book, on the shop's own tablet, signed in like the other
+// screens. What customers choose in it arrives with the tables' orders.
+export async function menuBook(request) {
+  await requireUser();
+  const [row] = await shopRow(), qr = qrMenuOf(row);
+  const on = screensOn(row?.kitchen).menu, ordering = on && bookOrdersOn(row), tables = qr.enabled ? qr.tables : [];
+  if (request.method === "POST") {
+    if (!ordering) fail(409, "Please order at the counter");
+    const { table: tableId, ...input } = bookOrderSchema.parse(await body(request));
+    const table = tableId ? tables.find((one) => one.id === tableId) : { id: counterId(input.requestId), name: COUNTER };
+    if (!table) fail(409, "That table is not in use. Choose another one");
+    if (!tableId && !input.name) fail(400, "Write your name, so we can call you");
+    return placeOrder(input, { ...row, qr: { ...qr, ordering }, table, notes: takesNotes(row) });
+  }
+  if (!on) return ok({ enabled: false });
+  return ok({
+    enabled: true, name: row.name || "", ordering, open: row.open, notes: takesNotes(row), gst: row.gst, payFirst: qr.payFirst,
+    tables: ordering ? tables.map(({ id: one, name }) => ({ id: one, name })) : [],
+    ...(await customerMenu(row.happyHour)),
   });
 }
 

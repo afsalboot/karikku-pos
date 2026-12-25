@@ -21,6 +21,12 @@ const guestKey = "karikku:table-guest";
 const savedGuest = () => { const saved = read("localStorage", guestKey); return saved?.id && saved.at > Date.now() - 12 * HOUR ? saved.id : ""; };
 const sameLine = (a, b) => a.productId === b.productId && (a.variantId || "") === (b.variantId || "") && a.note === b.note && a.addonIds.join() === b.addonIds.join();
 
+export function addRow(rows, product, variant, addons, quantity) {
+  const row = { productId: product._id, ...(variant ? { variantId: variant._id } : {}), addonIds: addons.map((addon) => addon._id), quantity, note: "" };
+  const at = rows.findIndex((other) => sameLine(other, row));
+  return at < 0 ? [...rows, row] : rows.map((other, i) => (i === at ? { ...other, quantity: Math.min(99, other.quantity + quantity) } : other));
+}
+
 export default function TableMenu({ code }) {
   const live = useLive(`/table/${encodeURIComponent(code)}`, { fast: 120000, slow: 300000 });
   if (live.data) return <Menu code={code} menu={live.data} lost={Boolean(live.error)} refresh={live.refresh} />;
@@ -62,12 +68,8 @@ function Menu({ code, menu, lost, refresh }) {
   const total = money(lines.reduce((sum, line) => sum + cents(line.total || 0), 0));
   const countOf = (id) => cart.reduce((sum, row) => sum + (row.productId === id ? row.quantity : 0), 0);
   function add(product, variant, addons = [], quantity = 1) {
-    const row = { productId: product._id, ...(variant ? { variantId: variant._id } : {}), addonIds: addons.map((addon) => addon._id), quantity, note: "" };
     setSent(false);
-    setCart((now) => {
-      const at = now.findIndex((other) => sameLine(other, row));
-      return at < 0 ? [...now, row] : now.map((other, i) => (i === at ? { ...other, quantity: Math.min(99, other.quantity + quantity) } : other));
-    });
+    setCart((now) => addRow(now, product, variant, addons, quantity));
     setChoosing(null);
   }
   const change = (at, next) => setCart((now) => now.flatMap((row, i) => (i !== at ? [row] : next.quantity === 0 ? [] : [{ ...row, ...next }])));
@@ -175,15 +177,16 @@ function Product({ product, menu, count, canOrder, onAdd, onLess }) {
   );
 }
 
-function Cart({ code, menu, lines, total, canOrder, guest, words, setWords, attemptRef, change, refresh, onClose, onSent }) {
-  const { name, note } = words;
+// `book`: on the shop's tablet, where the customer also says which table.
+export function Cart({ code, book = false, menu, lines, total, canOrder, guest, words, setWords, attemptRef, change, refresh, onClose, onSent }) {
+  const { name, note, table = "" } = words, atCounter = book && (!menu.tables.length || table === "counter");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const gone = lines.some((line) => !line.product);
   async function send(event) {
     event.preventDefault();
     if (pending || gone || !canOrder || !lines.length) return;
-    const body = { name: name.trim(), note: note.trim(), shownTotal: total, items: lines.map((line) => line.row) };
+    const body = { name: name.trim(), note: note.trim(), shownTotal: total, items: lines.map((line) => line.row), ...(book ? { table: atCounter ? "" : table } : {}) };
     // The same order sent again after a lost reply is taken once.
     const key = JSON.stringify(body);
     if (attemptRef.current?.key !== key) attemptRef.current = { key, requestId: crypto.randomUUID(), guest: guest || crypto.randomUUID() };
@@ -191,8 +194,8 @@ function Cart({ code, menu, lines, total, canOrder, guest, words, setWords, atte
     setPending(true);
     setError("");
     try {
-      await api(`/table/${encodeURIComponent(code)}`, { method: "POST", body: { ...body, requestId, guest: from } });
-      write("localStorage", "karikku:table-name", body.name);
+      await api(book ? "/menu-book" : `/table/${encodeURIComponent(code)}`, { method: "POST", body: { ...body, requestId, guest: from } });
+      if (!book) write("localStorage", "karikku:table-name", body.name);
       onSent(from);
     } catch (problem) {
       setError(problem.message);
@@ -210,7 +213,14 @@ function Cart({ code, menu, lines, total, canOrder, guest, words, setWords, atte
               {lines.map((line, i) => <CartLine key={i} line={line} notes={menu.notes} onChange={(next) => change(i, next)} />)}
             </ul>
           )}
-          <label className={label}>Your name (optional)<input className={control} maxLength={60} autoComplete="given-name" value={name} onChange={(event) => setWords({ ...words, name: event.target.value })} /></label>
+          {book && menu.tables.length > 0 && (
+            <label className={label}>Where are you sitting?<select className={control} required value={table} onChange={(event) => setWords({ ...words, table: event.target.value })}>
+              <option value="">Choose your table</option>
+              {menu.tables.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
+              <option value="counter">No table, I will collect at the counter</option>
+            </select></label>
+          )}
+          <label className={label}>{atCounter ? "Your name, so we can call you" : "Your name (optional)"}<input className={control} maxLength={60} required={atCounter} autoComplete={book ? "off" : "given-name"} value={name} onChange={(event) => setWords({ ...words, name: event.target.value })} /></label>
           <label className={label}>Message to the shop (optional)<textarea className={textarea} maxLength={200} placeholder="Less sugar, no ice…" value={note} onChange={(event) => setWords({ ...words, note: event.target.value })} /></label>
           <div className="flex flex-col gap-1">
             <p className="flex justify-between text-[18px] font-bold"><span>Total</span><span className="tabular-nums">{formatPrice(total)}</span></p>

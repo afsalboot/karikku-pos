@@ -57,7 +57,7 @@ try {
   check((await api(tv, "/order-board")).enabled, false, "No token numbers, no order screen");
   check((await api(tv, "/kitchen")).orders[0].token, "", "Works with bill numbers too");
   await saveSettings({ kitchen: { tokens: true, ticket: false, autoPrint: true } });
-  check((await api(owner, "/settings")).kitchen, { tokens: true, ticket: false, autoPrint: true, screen: true, orderScreen: true, customerDisplay: true, sayTimes: 1, menuBook: false, menuTheme: "standard" }, "An older Settings page keeps the screens");
+  check((await api(owner, "/settings")).kitchen, { tokens: true, ticket: false, autoPrint: true, screen: true, orderScreen: true, customerDisplay: true, sayTimes: 1, menuBook: false, menuOrder: true }, "An older Settings page keeps the screens");
   await api(tv, "/kitchen", "POST", { ids: (await api(tv, "/kitchen")).orders.map((o) => o._id) });
   check((await api(tv, "/kitchen")).orders, []);
 
