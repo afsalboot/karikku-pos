@@ -2,13 +2,14 @@
 import Select from "@/components/ui/select";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Plus, Search, MoreHorizontal, RotateCcw, Package, Check, Minus, PencilLine, Trash2, LayoutGrid, List, Star, X } from "lucide-react";
+import { ArrowUpDown, Plus, Search, MoreHorizontal, RotateCcw, Package, Check, Minus, PencilLine, Trash2, LayoutGrid, List, Star, X } from "lucide-react";
 import { usePhone, useDelayed } from "./ui/use-media";
 import { toast } from "sonner";
 import Modal from "./modal";
 import ProductEditor from "./products/product-editor";
 import ProductBulkDialog from "./products/product-bulk-dialog";
 import ProductDetails, { offerText } from "./products/product-details";
+import MenuOrder from "./products/menu-order";
 import ProductActions from "./products/product-actions";
 import ProductImage from "./pos/product-image";
 import AnimatedNumber from "./ui/animated-number";
@@ -60,6 +61,7 @@ export default function ProductsWorkspace() {
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState({});
   const [bulk, setBulk] = useState(null);
+  const [arranging, setArranging] = useState(false);
   const phone = usePhone();
   const grid = (layout || (phone ? "list" : "grid")) === "grid";
   function selectProduct(product, checked) {
@@ -307,11 +309,16 @@ export default function ProductsWorkspace() {
             : "Your menu: items, prices and what is on sale."
         }
       >
+        <button className={btn("secondary")} aria-label="Arrange the menu" onClick={() => setArranging(true)}>
+          <ArrowUpDown size={17} aria-hidden="true" />
+          Arrange<span className="max-md:hidden"> menu</span>
+        </button>
         <button className={btn("primary")} aria-label="Add product" onClick={() => setEditor(blank())}>
           <Plus size={18} />
           Add<span className="max-md:hidden"> product</span>
         </button>
       </PageHeading>
+      {arranging && <MenuOrder onClose={() => setArranging(false)} onSaved={() => { setArranging(false); categories.refresh(); refresh(); }} />}
 
       <div className="grid grid-cols-4 gap-1.5 md:gap-3" role="group" aria-label="Show">
         {tiles.map(([key, label, count]) => (

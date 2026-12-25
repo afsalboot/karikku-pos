@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { checkoutSettingsSchema, receiptSettingsSchema, discountSettingsSchema, kitchenSettingsSchema, loyaltySettingsSchema, orderTypeSettingsSchema, happyHourSettingsSchema, qrMenuSettingsSchema } from "./settings-validation.js";
+import { checkoutSettingsSchema, receiptSettingsSchema, discountSettingsSchema, kitchenSettingsSchema, loyaltySettingsSchema, orderTypeSettingsSchema, happyHourSettingsSchema, qrMenuSettingsSchema, ownerAlertsSchema } from "./settings-validation.js";
 import { normalizePhone } from "./customer.js";
 import { businessDate } from "./dates.js";
 import { PERMISSION_KEYS } from "./permissions.js";
@@ -58,6 +58,8 @@ export const productSchema = z
     active: z.boolean(),
     available: z.boolean().optional(),
     special: z.boolean().optional(),
+    // Short words on the customer's menu: "New", "No sugar".
+    labels: z.array(text(20)).max(4, "Use at most four labels").refine((v) => new Set(v.map((label) => label.toLowerCase())).size === v.length, "Each label can be used once").optional(),
     variantsEnabled: z.boolean(),
     addonsEnabled: z.boolean(),
     variants: z.array(option).max(30),
@@ -118,6 +120,8 @@ export const productBulkSchema = z.discriminatedUnion("action", [
     available: z.boolean().optional(), special: z.boolean().optional(),
   }).strict().refine(value => Object.keys(value).length > 0, "Choose at least one change") }).strict(),
 ]);
+// The whole menu in the order the shop wants it.
+export const menuOrderSchema = z.object({ categories: z.array(id).max(500), products: z.array(id).max(5000) }).strict();
 export const customerSchema = z
   .object({
     name: z.string().trim().min(1, "Enter the customer name").max(100),
@@ -161,6 +165,7 @@ const offlineSaleSchema = z
     cashierId: id,
     total: z.number().finite().min(0).max(100000000),
     tax: z.object({ enabled: z.boolean(), rate: z.number().min(0).max(100) }).strict(),
+    charge: z.object({ label: text(30), per: z.enum(["BILL", "ITEM"]), each: amount, amount: z.number().finite().min(0).max(100000000) }).strict().optional(),
     items: z
       .array(
         z
@@ -201,6 +206,8 @@ const billDiscount = z
   .strict();
 const billAmount = z.number().finite().min(0).max(100000000);
 const orderType = text(30).optional();
+// The person at the counter took the packing or delivery charge off.
+const skipCharge = z.boolean().optional();
 // When the cart was priced and what the counter showed: a sale is never saved
 // at a different amount from the one the customer was told.
 const shown = { pricedAt: z.iso.datetime().optional(), shownTotal: billAmount.optional() };
@@ -209,6 +216,7 @@ export const checkoutSchema = z
     requestId: z.string().uuid(),
     ...shown,
     orderType,
+    skipCharge,
     customer: customerSchema.optional(),
     items: cartItems,
     discount: billDiscount,
@@ -303,6 +311,7 @@ export const settingSchema = z
     orderTypes: orderTypeSettingsSchema.optional(),
     happyHour: happyHourSettingsSchema.optional(),
     qrMenu: qrMenuSettingsSchema.optional(),
+    ownerAlerts: ownerAlertsSchema.optional(),
     loyalty: loyaltySettingsSchema.optional(),
     upiId: z.string().trim().max(100).refine(v=>!v||/^[\w.\-]+@[\w.\-]+$/.test(v), "Enter a valid UPI ID").optional(),
     dailyTarget: z.number().int().min(0).max(100000000).optional(),
@@ -394,7 +403,7 @@ const orderDetails = {
   note: z.string().trim().max(500).default(""),
 };
 export const advanceOrderSchema = z
-  .object({ requestId: z.string().uuid(), ...shown, ...orderDetails, items: cartItems, discount: billDiscount, advance: advanceMoney.optional() })
+  .object({ requestId: z.string().uuid(), ...shown, ...orderDetails, skipCharge, items: cartItems, discount: billDiscount, advance: advanceMoney.optional() })
   .strict();
 export const advanceOrderActionSchema = z.discriminatedUnion("action", [
   // Quantities follow the order's lines; 0 takes one off the order.
@@ -420,6 +429,10 @@ export const tableOrderSchema = z
     items: cartItems.max(40),
   })
   .strict();
+const guestId = z.string().uuid();
+export const tableCallSchema = z.object({ call: z.enum(["STAFF", "BILL"]), guest: guestId }).strict();
+export const tableCancelSchema = z.object({ guest: guestId, cancel: id }).strict();
+export const tableMoveSchema = z.object({ ids: z.array(id).min(1).max(100), to: z.string().regex(/^[a-z0-9]{8}$/) }).strict();
 export const pushDeviceSchema = z.object({ token: z.string().regex(/^[\w:.\-]{20,4096}$/) }).strict();
 export const tableActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.enum(["accept", "ready", "served"]) }).strict(),
@@ -430,8 +443,11 @@ export const tableBillSchema = z
   .object({
     requestId: z.string().uuid(),
     ids: z.array(id).min(1).max(100),
+    // When friends pay apart: how many of each item this person pays for, by order.
+    quantities: z.record(id, z.array(z.number().int().min(0).max(999)).min(1).max(100)).optional(),
     shownTotal: billAmount,
     orderType,
+    skipCharge,
     customer: customerSchema.optional(),
     paymentMethod: z.enum(["Cash", "UPI", "Card", "Split"]),
     payments: z.array(z.object({ method: z.enum(["Cash", "UPI", "Card"]), amount: billAmount }).strict()).min(2).max(3).optional(),

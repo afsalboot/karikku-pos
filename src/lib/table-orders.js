@@ -38,8 +38,20 @@ export function mergeItems(orders) {
   return [...lines.values()];
 }
 
+// What is still to pay on an order, when some of it was paid on its own bill.
+export function unpaid(order) {
+  if (!order.paid) return order;
+  const items = order.items.flatMap((item, i) => {
+    const quantity = item.quantity - (order.paid[i] || 0);
+    return quantity > 0 ? [ofQuantity(item, quantity)] : [];
+  });
+  return { ...order, items, total: money(items.reduce((sum, item) => sum + cents(item.lineTotal), 0)) };
+}
+export const ofQuantity = (item, quantity) => ({ ...item, quantity, lineTotal: money((cents(item.unitPrice) + cents(item.addonTotal || 0)) * quantity) });
+
 // What the customer reads on their phone.
 export function orderStage(order) {
+  if (order.status === "CANCELLED") return "cancelled";
   if (order.status === "DECLINED") return "declined";
   if (order.collectedAt) return order.status === "BILLED" ? "paid" : "served";
   if (order.readyAt) return "ready";

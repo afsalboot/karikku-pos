@@ -1,4 +1,5 @@
 import { buildSaleItems, calculateTotals, cents, money } from "./calculations.js";
+import { chargeFor, chargeOn } from "./charges.js";
 import { normalizePayment, saleMethods } from "./payments.js";
 import { priceMoment } from "./happy-hour.js";
 import { businessSnapshot, settingsWithDefaults, validateCheckoutSettings } from "./settings-config.js";
@@ -28,7 +29,8 @@ export function offlineTotals(input) {
       lineTotal: money((cents(item.unitPrice) + addonCents) * input.items[i].quantity),
     };
   });
-  const totals = calculateTotals(items, input.discount, { gstEnabled: offline.tax.enabled, taxRate: offline.tax.rate });
+  const totals = calculateTotals(items, input.discount, { gstEnabled: offline.tax.enabled, taxRate: offline.tax.rate }, null, 0, chargeOn(offline.charge, items));
+  if (offline.charge && cents(offline.charge.amount) !== cents(totals.charge?.amount || 0)) throw new Error("The offline bill total does not add up");
   if (cents(totals.total) !== cents(offline.total)) throw new Error("The offline bill total does not add up");
   return { items, totals, payment: normalizePayment(input, totals.total, saleMethods) };
 }
@@ -40,11 +42,12 @@ export function buildOfflineSale({ input, products, categories, settings, user, 
   validateCheckoutSettings(input, settings);
   const { today, happy } = priceMoment(settings.happyHour, input.pricedAt ? new Date(input.pricedAt) : soldAt);
   const items = buildSaleItems(input.items, products, categories, today, happy);
-  const { total } = calculateTotals(items, input.discount, settings);
+  const charge = chargeFor(settings, input.orderType, items, input.skipCharge);
+  const { total } = calculateTotals(items, input.discount, settings, null, 0, charge);
   normalizePayment(input, total, settings.paymentMethods);
   const payload = JSON.parse(JSON.stringify({
     ...input,
-    offline: { number, token, soldAt: soldAt.toISOString(), cashierId: String(user._id), total, tax, items: items.map(priced) },
+    offline: { number, token, soldAt: soldAt.toISOString(), cashierId: String(user._id), total, tax, ...(charge ? { charge } : {}), items: items.map(priced) },
   }));
   const { totals, payment, items: lines } = offlineTotals(payload);
   return {
@@ -92,6 +95,8 @@ export function offlineWarnings({ input, sale, products, categories, settings, d
   } catch (error) {
     warnings.push(`Not allowed by the current settings: ${error.message}.`);
   }
+  if (cents(totals.charge?.amount || 0) !== cents(chargeFor(settings, input.orderType, items, input.skipCharge)?.amount || 0))
+    warnings.push("The packing or delivery charge was different when this bill was sent.");
   if (totals.tax.enabled !== Boolean(settings.gstEnabled) || (settings.gstEnabled && totals.tax.rate !== settings.taxRate))
     warnings.push("GST settings were different when this bill was sent.");
   return warnings;

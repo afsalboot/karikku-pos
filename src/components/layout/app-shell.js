@@ -33,7 +33,7 @@ import { settleOfflineSales } from "@/lib/offline/offline-sales";
 import { clearSavedPage } from "@/lib/offline/page-cache";
 import { canAccessSection } from "@/lib/navigation";
 import { homePath } from "@/lib/permissions";
-import { screensOn, tableOrdersOn } from "@/lib/settings-config";
+import { ownerAlertsOn, screensOn, tablesOn as tablesAreOn } from "@/lib/settings-config";
 import { tidyCustomer } from "@/lib/customer-display";
 import { watchKeyboard } from "./keyboard-watch";
 import NetworkStatus from "@/components/offline/network-status";
@@ -148,7 +148,7 @@ export default function AppShell({ user, settings, push = false, children }) {
       document.removeEventListener("keydown", dismiss);
     };
   }, []);
-  const tablesOn = tableOrdersOn(settings);
+  const tablesOn = tablesAreOn(settings);
   const permitted = ([, path]) => canAccessSection(user, path.slice(1)) && (path !== "/tables" || tablesOn);
   const groups = railGroups
     .map((items) => items.filter(permitted))
@@ -184,7 +184,7 @@ export default function AppShell({ user, settings, push = false, children }) {
   };
   return (
     <AuthContext.Provider value={{ user, settings }}>
-     <TableAlertsProvider on={tablesOn} push={push}>
+     <TableAlertsProvider on={tablesOn} owner={user.role === "ADMIN" && ownerAlertsOn(settings)} push={push}>
       <MotionConfig reducedMotion="user">
         <Toasts theme={theme} />
         <div className="pos-app group/app flex min-h-dvh bg-bg">

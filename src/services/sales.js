@@ -11,6 +11,7 @@ import {
 import { buildSaleItems, calculateTotals, cents, unitCost } from "../lib/calculations.js";
 import { businessDate, dateBounds } from "../lib/dates.js";
 import { priceMoment, pricedTime } from "../lib/happy-hour.js";
+import { chargeFor } from "../lib/charges.js";
 import { offlineTotals, offlineWarnings } from "../lib/offline-sale.js";
 import { businessSnapshot } from "../lib/settings-config.js";
 import { transaction } from "./settings.js";
@@ -20,6 +21,7 @@ import { paymentTotals } from "../lib/sale-payments-sql.js";
 import { processLoyaltySale, redemptionFor, reverseLoyaltyForSale } from "./loyalty.js";
 import { timed } from "../lib/request-timing.js";
 import { refundItems } from "./sale-refunds.js";
+import { notifyOwners } from "./push.js";
 
 // Costs stay out of bills, which every role can open; Reports shows profit.
 export const publicSale = (sale) => ({ ...sale, items: sale.items.map(({ unitCost: _unitCost, ...item }) => item) });
@@ -92,7 +94,15 @@ export async function sales(request, recordId) {
   if (request.method === "PATCH") {
     allow(user, "sales.refund", "Your role cannot refund or cancel bills");
     const change = await body(request);
-    if (change?.items) return ok(publicSale(await refundItems(recordId, change, user)), "Items returned");
+    if (change?.items) {
+      const sale = await refundItems(recordId, change, user), refund = sale.refunds.at(-1);
+      notifyOwners("refunds", {
+        title: `₹${refund.amount} given back on ${sale.invoiceNumber}`,
+        text: `${refund.items.map((item) => `${item.quantity} × ${item.productName}`).join(", ").slice(0, 120)} · ${refund.reason.slice(0, 120)} · ${user.name}`,
+        path: `/sales/${sale._id}`, tag: refund._id, by: user._id,
+      });
+      return ok(publicSale(sale), "Items returned");
+    }
     const input = statusSchema.parse(change);
     const sale = await transaction(async (tx, settings) => {
       const [sale] = await tx`select * from pos.sales where _id = ${recordId} for update`;
@@ -112,6 +122,11 @@ export async function sales(request, recordId) {
         where _id = ${sale._id} returning *`;
       await reverseLoyaltyForSale({ sale: updated, settings, actor: user, tx });
       return updated;
+    });
+    notifyOwners("refunds", {
+      title: `Bill ${sale.invoiceNumber} ${sale.status === "REFUNDED" ? "refunded" : "cancelled"} · ₹${sale.total}`,
+      text: `${sale.statusReason.slice(0, 160)} · ${user.name}`,
+      path: `/sales/${sale._id}`, tag: sale._id, by: user._id,
     });
     return ok(publicSale(sale), "Sale status updated");
   }
@@ -158,7 +173,7 @@ export async function sales(request, recordId) {
       fail(400, `This offline bill is more than ${OFFLINE_DAYS} days old. Check the date on this device`);
     const day = await openDay(tx, offline ? soldAt : null);
     const { products, categories } = await menuFor(tx, input.items);
-    let items, totals, paymentData, loyaltyRedemption;
+    let items, totals, paymentData, loyaltyRedemption, charge;
     try {
       if (offline) ({ items, totals, payment: paymentData } = offlineTotals(input));
       else {
@@ -171,10 +186,11 @@ export async function sales(request, recordId) {
     items = withCosts(items, input.items, products);
     const customerRecord = await saveCustomer(tx, input.customer);
     if (!offline) try {
+      charge = chargeFor(settings, input.orderType, items, input.skipCharge);
       const base = calculateTotals(items, input.discount, settings, liveUser);
       loyaltyRedemption = customerRecord ? redemptionFor({ customer: customerRecord, settings, subtotalAfterDiscount: base.subtotal - base.discount.amount, requested: input.loyalty || {} }) : { wallet: 0, promotional: 0, used: [] };
       if (!customerRecord && input.loyalty && (input.loyalty.walletAmount || input.loyalty.stampReward || input.loyalty.birthdayReward)) fail(400, "Loyalty rewards require a registered customer");
-      totals = calculateTotals(items, input.discount, settings, liveUser, loyaltyRedemption.wallet + loyaltyRedemption.promotional);
+      totals = calculateTotals(items, input.discount, settings, liveUser, loyaltyRedemption.wallet + loyaltyRedemption.promotional, charge);
       if (shownTotal === undefined || cents(shownTotal) === cents(totals.total)) paymentData = normalizePayment(input, totals.total, settings.paymentMethods);
     } catch (error) { fail(400, error.message); }
     if (!paymentData) pricesChanged();

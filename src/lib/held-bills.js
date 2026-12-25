@@ -5,7 +5,7 @@ import { comboLine } from "./combos.js";
 // An unfinished sale as it is stored on this device. The checkout request ID
 // goes with it: if a payment was saved but the reply got lost, trying again
 // returns that sale instead of billing twice.
-export function billSnapshot({ items, discount, customer, requestId, total, orderType }) {
+export function billSnapshot({ items, discount, customer, requestId, total, orderType, skipCharge, restId }) {
   return {
     items: items.map((item) => ({ ...item })),
     discount: { ...discount },
@@ -13,9 +13,37 @@ export function billSnapshot({ items, discount, customer, requestId, total, orde
     customer: { name: customer.name, phone: customer.phone, ...(customer.customerId ? { customerId: customer.customerId } : {}) },
     requestId: requestId || null,
     ...(orderType ? { orderType } : {}),
+    // The packing or delivery charge was taken off this bill.
+    ...(skipCharge ? { skipCharge: true } : {}),
+    // The held bill with what the others still have to pay.
+    ...(restId ? { restId } : {}),
     total: total ?? null,
     savedAt: new Date().toISOString(),
   };
+}
+
+const worth = (items) => items.reduce((sum, item) => sum + cents(item.unitTotal) * item.quantity, 0);
+// Friends paying apart: `mine` for the person paying now, `rest` for the
+// others. A discount in rupees is shared by what each part is worth.
+export function splitBill({ items, discount }, quantities) {
+  const take = (count) => items.flatMap((item, i) => (count(item, i) > 0 ? [{ ...item, quantity: count(item, i) }] : []));
+  const mine = take((_, i) => quantities[i]), rest = take((item, i) => item.quantity - quantities[i]);
+  if (discount.type !== "fixed" || !(discount.value > 0)) return { mine: { items: mine, discount }, rest: { items: rest, discount } };
+  const share = Math.round((cents(discount.value) * worth(mine)) / (worth(items) || 1));
+  return {
+    mine: { items: mine, discount: { ...discount, value: money(share) } },
+    rest: { items: rest, discount: { ...discount, value: money(cents(discount.value) - share) } },
+  };
+}
+export function joinBills(mine, rest) {
+  const items = mine.items.map((item) => ({ ...item }));
+  for (const item of rest.items) {
+    const same = items.find((other) => other.key === item.key);
+    if (same) same.quantity += item.quantity;
+    else items.push(item);
+  }
+  const fixed = mine.discount.type === "fixed" && rest.discount.type === "fixed";
+  return { items, discount: fixed ? { ...mine.discount, value: money(cents(Number(mine.discount.value) || 0) + cents(Number(rest.discount.value) || 0)) } : mine.discount };
 }
 
 // Brings stored lines up to date with the menu: today's names and prices, and

@@ -4,6 +4,7 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { safeReturnPath } from "@/lib/navigation";
 
 // Native helper in android/app/src/main/java/com/karikku/pos/ShellColorPlugin.java.
 const ShellColor = registerPlugin("ShellColor");
@@ -78,7 +79,8 @@ export default function NativeBridge() {
     let handle, stopped = false;
     import("@capacitor/push-notifications")
       .then(({ PushNotifications }) => PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
-        if (notification.data?.path === "/tables") router.push("/tables");
+        const path = safeReturnPath(notification.data?.path, "");
+        if (path) router.push(path);
       }))
       .then((added) => { if (stopped) added.remove(); else handle = added; })
       .catch(() => {});

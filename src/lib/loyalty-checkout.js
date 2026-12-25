@@ -34,7 +34,7 @@ export function walletInputError(value, maximum, minimum = 0) {
 export function applyLoyaltyPreview(totals, preview) {
   if (!totals || !preview) return totals;
   const loyaltyCents = cents(preview.wallet) + cents(preview.promotional);
-  const taxableCents = cents(totals.subtotal) - cents(totals.discount.amount) - loyaltyCents;
+  const taxableCents = cents(totals.subtotal) - cents(totals.discount.amount) - loyaltyCents + cents(totals.charge?.amount || 0);
   const taxCents = totals.tax.enabled ? Math.round(taxableCents * totals.tax.rate / 100) : 0;
   return { ...totals, loyaltyDiscount: money(loyaltyCents), tax: { ...totals.tax, amount: money(taxCents) }, total: money(taxableCents + taxCents) };
 }

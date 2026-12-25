@@ -10,7 +10,7 @@ const heldAt = (value) => {
   const date = new Date(value);
   return businessDate(date) === businessDate() ? time.format(date) : `${day.format(date)}, ${time.format(date)}`;
 };
-export const billName = (bill) => bill.customer?.name || bill.customer?.phone || `Bill from ${heldAt(bill.savedAt)}`;
+export const billName = (bill) => bill.customer?.name || bill.customer?.phone || (bill.rest ? "Rest of a split bill" : "") || `Bill from ${heldAt(bill.savedAt)}`;
 
 export default function HeldBillsModal({ bills, busy, cartInUse, onOpen, onRemove, onClose }) {
   return (

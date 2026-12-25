@@ -10,6 +10,15 @@ import { cardPicture, saveFile } from "@/lib/table-card";
 import { newCode, nextTableName } from "@/lib/table-orders";
 import { fileNames, zip } from "@/lib/zip";
 
+export function OwnerAlertSettings() {
+  return (
+    <Card title="Notifications for the owner" description="Sent to the Android app on every admin’s phone, even when it is closed. Nothing is sent for what you did yourself.">
+      <ToggleRow path="ownerAlerts.refunds" label="Refunds and cancelled bills" description="Also when only some items are returned. Shows the amount, the reason and who did it." />
+      <ToggleRow path="ownerAlerts.cash" label="Cash difference" description="When the register is closed with more or less cash than expected." />
+    </Card>
+  );
+}
+
 export function QrMenuSettings() {
   const { draft, saved, set, errors } = useSettingsDraft();
   const { enabled, tables } = draft.qrMenu;
@@ -37,6 +46,7 @@ export function QrMenuSettings() {
     <Card title="QR menu" description="Put a QR code on each table. Customers scan it with their phone’s camera; there is nothing to install.">
       <ToggleRow path="qrMenu.enabled" label="QR menu" description="Customers see the menu, with sizes, prices and what is sold out." />
       <ToggleRow path="qrMenu.ordering" label="Order from the table" description="Customers send their order from their phone. It comes to the Tables page with a sound; staff accept it, and take payment at the counter. The register must be open." disabled={!enabled} />
+      <ToggleRow path="qrMenu.calls" label="Call staff buttons" description="Customers tap “Call staff” or “Bring the bill” on their phone. Staff see it on the Tables page with a sound, and as a notification in the Android app. The register must be open." disabled={!enabled} />
       {enabled && (
         <div className="flex flex-col gap-2.5 pt-3" data-setting="qrMenu.tables">
           {!tables.length && <p className="text-[13.5px] text-fg-2">No tables yet. Add the first one.</p>}

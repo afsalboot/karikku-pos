@@ -70,7 +70,7 @@ try {
   check([first.status, menu.table, menu.open, menu.ordering, menu.categories.map((c) => c.name)], [200, "Table 1", false, true, ["Juice", "Packs"]]);
   check(menu.products.map((p) => [p.name, p.available]), [["Family pack", false], ["Karikku", true], ["Lime soda", false], ["Mango shake", true]], "A pack with something sold out is sold out");
   ok(!/cost|shop@upi|gardencode|Hidden/i.test(raw), "No costs, UPI ID, other tables or hidden products");
-  check((await api(anu, "/settings")).qrMenu, { enabled: true, ordering: true, tables: [] }, "Codes are for admins");
+  check((await api(anu, "/settings")).qrMenu, { enabled: true, ordering: true, calls: false, tables: [] }, "Codes are for admins");
 
   // ---- Ordering ----
   const large = mango.variants[1]._id, guest = randomUUID(), other = randomUUID();
@@ -101,7 +101,7 @@ try {
   check((await place(order({ items: [{ productId: karikku._id, quantity: 61 }], shownTotal: 4880 }))).status, 400, "Too many");
   check((await place(order({ price: 1 }))).status, 400);
   const mine = (await menuOf(one, `?guest=${guest}`)).data.orders;
-  check([mine.length, mine[0].items[1].addons, (await menuOf(one, `?guest=${other}`)).data.orders.length, (await menuOf(two, `?guest=${guest}`)).data.orders.length], [1, ["Ice cream"], 0, 0], "Only your own orders");
+  check([mine.length, mine[0].items[1].addons, (await menuOf(one, `?guest=${other}`)).data.orders.length, (await menuOf(two, `?guest=${guest}`)).data.orders.length], [1, ["Ice cream"], 0, 1], "Only your own orders, at any table");
   ok(!/cost|handledBy|requestId|guest/i.test(JSON.stringify(mine)), "Nothing private in an order");
   const small = (changes) => order({ items: [{ productId: karikku._id, quantity: 1 }], shownTotal: 80, ...changes });
   const many = await Promise.all(Array.from({ length: 7 }, () => place(small(), two)));
@@ -313,7 +313,7 @@ try {
   await staff.getByText("Sale complete").first().waitFor();
   await staff.locator(".receipt-table", { hasText: "Table 2" }).first().waitFor({ state: "attached" });
   await staff.getByRole("button", { name: "Done" }).click();
-  await staff.getByText("No table orders").waitFor();
+  await staff.getByText("Nothing from the tables").waitFor();
   await staff.goto(`${base}/sales`);
   await staff.getByText("Table 2").first().waitFor();
   await shot("staff", "tables-sales");

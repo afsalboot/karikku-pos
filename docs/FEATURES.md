@@ -23,6 +23,11 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Order type, from names the shop types itself, like Counter, Takeaway or Swiggy (off until turned on in Settings, Checkout)
 - ✅ Advance orders for a later day: customer, note, advance payments, a printed slip, a list of what is due, and billing the rest on collection
 - ✅ QR menu: a QR code for each table. Customers scan it, see the menu and send an order with the table's name from their phone; the codes come as cards with the logo and table name, to download; staff accept it on the Tables page, the kitchen gets it, and one bill covers the table's orders, paid at the counter (off until turned on in Settings, Checkout). Bill discounts and rewards can't be used on these bills yet
+- ✅ A customer can cancel their own table order until staff accept it
+- ✅ "Call staff" and "Bring the bill" buttons on the QR menu, shown on the Tables page with a sound and a phone notification (off until turned on in Settings, Checkout, QR menu)
+- ✅ Move a table's orders to another table, or join two tables for one bill
+- ✅ Split a bill between friends: each pays for their own items, in New sale and on a table's bill
+- ✅ Packing and delivery charge, for each bill or each item, added by itself for the order types you choose; the cashier can take it off (Settings, Checkout, Order type)
 - ✅ Phone notification for a new table order in the Android app, also when it is closed; a tap opens the Tables page (needs Firebase set up, and app version 1.2)
 - ✅ Cash (with quick note buttons and change to return), UPI, card and split payments
 - ✅ UPI QR code at checkout, with tap to enlarge
@@ -42,7 +47,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ 58 mm and 80 mm receipts, reprint, optional auto-print
 - ✅ Kitchen ticket with sizes, add-ons and notes and no prices, printed by itself or on request (off until turned on in Settings, Checkout)
 - ✅ Kitchen screen: new orders on a second tablet, with a sound, waiting time and a Ready button (off until turned on in Settings, Checkout)
-- ✅ "Order ready" screen: token numbers being made and ready to collect, for a TV or tablet (needs tokens and the kitchen screen)
+- ✅ "Order ready" screen: token numbers being made and ready to collect, for a TV or tablet (needs tokens and the kitchen screen). It can say "Token 12 is ready" aloud, in a browser such as Chrome; not in the Android app
 - ✅ Customer display: items, total, UPI QR code and token number on a screen facing the customer
 - ✅ Shop logo, footer and invoice number format
 - ✅ Optional GST at one rate for the whole shop
@@ -53,6 +58,8 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Cost to make, for each product, size and add-on; hidden from staff who don't manage products
 - ✅ Available / sold out switch, and hidden products
 - ✅ Mass update and mass delete
+- ✅ Arrange the menu: categories and products in the shop's own order, in New sale and on the QR menu
+- ✅ Labels for customers on the QR menu: New, Bestseller, No sugar, Contains milk, or your own words
 
 ### Customers and loyalty
 
@@ -73,12 +80,14 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Live dashboard: insights, daily target, cash drawer, busy hours and staff
 - ✅ Reports on sales, products, money and people, with comparisons, and sales by order type
 - ✅ Profit by product, after discounts and cost; sales without a saved cost are listed apart
+- ✅ Table report: earnings, bills, orders, time to accept, declined and cancelled orders for each table; also in the CSV
 - ✅ Sales forecast for the next seven days, with the products likely to sell
 - ✅ Print reports and export them as CSV
 
 ### Staff, settings and data
 
 - ✅ Staff accounts and custom roles with permissions
+- ✅ Phone notifications for the owner about refunds, cancelled bills and a cash difference when the day is closed, in the Android app (off until turned on in Settings, Checkout)
 - ✅ Account lock after repeated failed sign-ins
 - ✅ CSV export of sales, expenses, products and customers
 - ✅ Encrypted manual backup to a drive or Google Drive, and workspace reset

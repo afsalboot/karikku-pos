@@ -83,6 +83,7 @@ export function receiptLines(sale, { loyaltyEnabled = false } = {}) {
     pair(`Subtotal (${count} ${count === 1 ? "item" : "items"})`, rupees(sale.subtotal)),
     ...(sale.discount?.amount > 0 ? [pair("Discount", `-${rupees(sale.discount.amount)}`)] : []),
     ...(sale.loyaltyDiscount > 0 ? [pair("Rewards discount", `-${rupees(sale.loyaltyDiscount)}`)] : []),
+    ...(sale.charge ? [pair(sale.charge.label, rupees(sale.charge.amount))] : []),
     ...(sale.tax?.enabled ? [pair(`GST (${sale.tax.rate}%)`, rupees(sale.tax.amount))] : []),
     pair("TOTAL", rupees(sale.total), { bold: true, size: 2 }),
     ...(show.showPayment
@@ -153,6 +154,7 @@ export function orderLines(order, { business = {} } = {}) {
     ...itemLines(order.items),
     rule,
     ...(order.discount?.amount > 0 ? [pair("Discount", `-${rupees(order.discount.amount)}`)] : []),
+    ...(order.charge ? [pair(order.charge.label, rupees(order.charge.amount))] : []),
     ...(order.tax?.enabled ? [pair(`GST (${order.tax.rate}%)`, rupees(order.tax.amount))] : []),
     pair("TOTAL", rupees(order.total), { bold: true, size: 2 }),
     pair("Advance paid", rupees(paidOn(order))),

@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { Check, CheckCircle2, CookingPot, HandPlatter, LoaderCircle, Minus, Plus, Search, Send, ShoppingBag, Store, Trash2, XCircle } from "lucide-react";
+import { Ban, Check, CheckCircle2, ConciergeBell, CookingPot, HandPlatter, LoaderCircle, Minus, Plus, ReceiptText, Search, Send, ShoppingBag, Store, Trash2, XCircle } from "lucide-react";
 import Modal from "@/components/modal";
 import ConfigureProduct from "@/components/pos/configure-product";
 import ProductImage from "@/components/pos/product-image";
@@ -47,6 +47,9 @@ function Menu({ code, menu, lost, refresh }) {
   const [choosing, setChoosing] = useState(null);
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState(false);
+  // This phone's orders, and whether staff were already called.
+  const mine = useLive(guest ? `/table/${encodeURIComponent(code)}?guest=${guest}` : null, { fast: 6000, slow: 20000 });
+  const keepGuest = (id) => { write("localStorage", guestKey, { id, at: Date.now() }); setGuest(id); };
   // Kept here, so closing the order and opening it again after a lost reply
   // sends the same order, not a second one.
   const [words, setWords] = useState(() => ({ name: read("localStorage", "karikku:table-name") || "", note: "" }));
@@ -91,7 +94,8 @@ function Menu({ code, menu, lost, refresh }) {
       <div className="mx-auto flex max-w-3xl flex-col gap-3.5 px-4 pt-4">
         <Lost show={lost} className="self-start" />
         {!canOrder && <p className={alert("warning")} role="status">{menu.ordering ? "We are not taking orders right now. Please ask our staff." : "Please order at the counter."}</p>}
-        {guest && <MyOrders code={code} guest={guest} sent={sent} />}
+        {menu.calls && menu.open && <Calls code={code} guest={guest} keepGuest={keepGuest} mine={mine} />}
+        {guest && <MyOrders code={code} guest={guest} mine={mine} sent={sent} />}
       </div>
       <div className="sticky top-0 z-10 mt-2 bg-bg/95 pt-[max(8px,env(safe-area-inset-top))] backdrop-blur-sm">
         <div className="mx-auto max-w-3xl px-4">
@@ -127,8 +131,7 @@ function Menu({ code, menu, lost, refresh }) {
       {choosing && <ConfigureProduct product={choosing} moment={menu} onClose={() => setChoosing(null)} onAdd={(variant, addons, quantity) => add(choosing, variant, addons, quantity)} />}
       {open && (
         <Cart code={code} menu={menu} lines={lines} total={total} canOrder={canOrder} guest={guest} words={words} setWords={setWords} attemptRef={attemptRef} change={change} refresh={refresh} onClose={() => setOpen(false)} onSent={(id) => {
-          write("localStorage", guestKey, { id, at: Date.now() });
-          setGuest(id);
+          keepGuest(id);
           setCart([]);
           setWords((now) => ({ ...now, note: "" }));
           attemptRef.current = null;
@@ -153,6 +156,7 @@ function Product({ product, menu, count, canOrder, onAdd, onLess }) {
       <div className={cx("relative size-20 shrink-0 overflow-hidden rounded-[14px] bg-surface-3", soldOut && "grayscale")}><ProductImage src={product.imageUrl} size={26} fit="cover" tint={product.name} /></div>
       <div className="min-w-0 flex-1">
         <strong className="block text-[15.5px] font-semibold leading-snug wrap-anywhere">{product.name}</strong>
+        {product.labels?.length > 0 && <p className="product-labels my-1 flex flex-wrap gap-1">{product.labels.map((text) => <span key={text} className="rounded-full bg-brand-soft px-2 py-0.5 text-[11.5px] font-semibold text-brand-ink">{text}</span>)}</p>}
         {about && <p className="line-clamp-2 text-[13px] text-fg-2">{about}</p>}
         <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 font-display text-[16px] font-semibold tabular-nums">
           {product.variantsEnabled && product.variants.length > 1 && <small className="font-sans text-[12px] font-medium text-fg-2">from</small>}
@@ -265,9 +269,77 @@ const stages = {
   served: [HandPlatter, "Served", "text-fg-2"],
   paid: [CheckCircle2, "Paid. Thank you!", "text-fg-2"],
   declined: [XCircle, "Not accepted", "text-danger-ink"],
+  cancelled: [Ban, "You cancelled this order", "text-fg-2"],
 };
-function MyOrders({ code, guest, sent }) {
-  const live = useLive(`/table/${encodeURIComponent(code)}?guest=${guest}`, { fast: 6000, slow: 20000 });
+
+const calls = [["STAFF", ConciergeBell, "Call staff", "Our staff are coming"], ["BILL", ReceiptText, "Bring the bill", "The bill is coming"]];
+function Calls({ code, guest, keepGuest, mine }) {
+  const [asking, setAsking] = useState("");
+  const [told, setTold] = useState({});
+  const [error, setError] = useState("");
+  async function call(kind) {
+    if (asking) return;
+    const from = guest || crypto.randomUUID();
+    setAsking(kind);
+    setError("");
+    try {
+      await api(`/table/${encodeURIComponent(code)}`, { method: "POST", body: { call: kind, guest: from } });
+      // Shown as told until the shop's own answer is newer than this one.
+      setTold((now) => ({ ...now, [kind]: { data: mine.data } }));
+      keepGuest(from);
+      mine.refresh();
+    } catch (problem) {
+      setError(problem.message);
+    }
+    setAsking("");
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="table-calls grid grid-cols-2 gap-2.5">
+        {calls.map(([kind, Icon, text, answer]) => {
+          const done = mine.data?.calls?.includes(kind) || (told[kind] && told[kind].data === mine.data);
+          return (
+            <button key={kind} type="button" className={cx(btn(done ? "soft" : "secondary"), "min-h-12 min-w-0 whitespace-normal px-2.5 leading-tight disabled:opacity-100")} disabled={done || Boolean(asking)} onClick={() => call(kind)}>
+              {asking === kind ? <LoaderCircle size={18} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : done ? <Check size={18} className="shrink-0" aria-hidden="true" /> : <Icon size={18} className="shrink-0" aria-hidden="true" />}
+              <span aria-live="polite">{done ? answer : text}</span>
+            </button>
+          );
+        })}
+      </div>
+      {error && <p className={alert("danger")} role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function CancelOrder({ code, guest, order, onDone }) {
+  const [state, setState] = useState("");
+  const [error, setError] = useState("");
+  async function cancel() {
+    setState("sending");
+    setError("");
+    try {
+      await api(`/table/${encodeURIComponent(code)}`, { method: "PATCH", body: { guest, cancel: order._id } });
+    } catch (problem) {
+      setError(problem.message);
+    }
+    await onDone();
+    setState("");
+  }
+  return (
+    <>
+      {error && <p className="text-[13.5px] font-medium text-danger-ink" role="alert">{error}</p>}
+      {order.status === "NEW" && (state ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <span className="w-full text-[14px] font-semibold">Cancel this order?</span>
+          <button type="button" className={btn("secondary")} disabled={state === "sending"} onClick={() => setState("")}>Keep it</button>
+          <button type="button" className={btn("danger")} disabled={state === "sending"} onClick={cancel}>Yes, cancel</button>
+        </div>
+      ) : <button type="button" className="-mb-1.5 min-h-11 text-[14px] font-semibold text-danger-ink" onClick={() => setState("ask")}>Cancel order</button>)}
+    </>
+  );
+}
+
+function MyOrders({ code, guest, mine: live, sent }) {
   const { refresh } = live;
   useEffect(() => { if (sent) refresh(); }, [sent, refresh]);
   const orders = live.data?.orders || [];
@@ -283,6 +355,7 @@ function MyOrders({ code, guest, sent }) {
               <p className={cx("flex items-center gap-2 text-[15px] font-semibold", tone)}><Icon size={18} className="shrink-0" aria-hidden="true" />{words}</p>
               {order.reason && <p className="text-[14px] wrap-anywhere">{order.reason}</p>}
               <p className="mt-0.5 flex justify-between gap-3 text-[13.5px] text-fg-2"><span className="min-w-0 wrap-anywhere">{order.items.map((item) => `${item.quantity} × ${item.name}${item.size ? ` (${item.size})` : ""}`).join(", ")}</span><b className="shrink-0 tabular-nums text-fg">{formatPrice(order.total)}</b></p>
+              <CancelOrder code={code} guest={guest} order={order} onDone={refresh} />
             </li>
           );
         })}

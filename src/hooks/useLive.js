@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "@/lib/client";
 
 const BUSY_FOR = 120000;
@@ -80,6 +80,36 @@ export function useAwake() {
       lock?.release().catch(() => {});
     };
   }, []);
+}
+
+// Says things aloud with the device's own voice. Not every device has one: the
+// Android app does not, Chrome does. Like sound, it needs one tap first.
+const never = () => () => {};
+export function useVoice(name) {
+  const key = `karikku:voice:${name}`;
+  const works = useSyncExternalStore(never, () => "speechSynthesis" in window, () => false);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let saved = false;
+    try { saved = localStorage.getItem(key) === "on"; } catch {}
+    const timer = saved && setTimeout(() => setOn(true));
+    return () => clearTimeout(timer);
+  }, [key]);
+  const speak = useCallback((text) => {
+    const words = new SpeechSynthesisUtterance(text);
+    words.lang = "en-IN";
+    words.rate = 0.9;
+    window.speechSynthesis.speak(words);
+  }, []);
+  function toggle() {
+    const next = !on;
+    setOn(next);
+    try { localStorage.setItem(key, next ? "on" : "off"); } catch {}
+    if (next) speak("Numbers will be said aloud");
+    else window.speechSynthesis.cancel();
+  }
+  const say = useCallback((text) => { if (on && works) speak(text); }, [on, works, speak]);
+  return { works, on, toggle, say };
 }
 
 // A short two-note bell. Browsers allow sound only after a tap, so it starts

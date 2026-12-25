@@ -56,6 +56,7 @@ export function counterState({ items, totals, paying, paid }) {
   if (!items.length) return paid || IDLE;
   const lines = paying?.lines || [
     totals?.discount.amount > 0 && { label: "Discount", amount: -totals.discount.amount },
+    totals?.charge && { label: totals.charge.label, amount: totals.charge.amount },
     totals?.tax.enabled && { label: `GST (${totals.tax.rate}%)`, amount: totals.tax.amount },
   ].filter(Boolean);
   return {

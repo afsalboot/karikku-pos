@@ -43,8 +43,8 @@ export async function settings(request) {
       );
     // A page opened before tiers existed sends none: keep the saved ones.
     if (input.loyalty && !input.loyalty.tiers) input.loyalty.tiers = loyaltyConfig(current).tiers;
-    // The same for the screens.
-    if (input.kitchen) input.kitchen = { ...current.kitchen, ...input.kitchen };
+    // The same for newer switches inside these.
+    for (const key of ["kitchen", "orderTypes", "qrMenu"]) if (input[key]) input[key] = { ...current[key], ...input[key] };
     const next = await saveSettingsData(tx, input);
     if (input.loyalty) await updateTiers(tx, loyaltyConfig(next));
     return next;

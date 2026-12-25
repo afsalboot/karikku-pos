@@ -111,6 +111,7 @@ export function Receipt({ sale, contentRef, loyaltyEnabled = false }) {
       </div>
       <div className={cx("receipt-total", line)}><span>Discount</span><span>{sale.discount?.amount > 0 ? "−" : ""}{formatCurrency(sale.discount?.amount || 0)}</span></div>
       {sale.loyaltyDiscount > 0 && <div className={cx("receipt-total", line)}><span>Rewards discount</span><span>−{formatCurrency(sale.loyaltyDiscount)}</span></div>}
+      {sale.charge && <div className={cx("receipt-total", line)}><span>{sale.charge.label}</span><span>{formatCurrency(sale.charge.amount)}</span></div>}
       {sale.tax?.enabled && <div className={cx("receipt-total", line)}><span>GST ({sale.tax.rate}%)</span><span>{formatCurrency(sale.tax.amount)}</span></div>}
       <div className={cx("receipt-total grand flex items-center justify-between gap-2 rounded-[4px] border-b-[3px] border-solid border-black px-2 py-[5px] font-extrabold print:break-inside-avoid", invert)}>
         <strong>TOTAL</strong>
@@ -229,6 +230,7 @@ export function OrderSlip({ order, business }) {
         ))}
       </div>
       {order.discount?.amount > 0 && <div className={line}><span>Discount</span><span>−{formatCurrency(order.discount.amount)}</span></div>}
+      {order.charge && <div className={line}><span>{order.charge.label}</span><span>{formatCurrency(order.charge.amount)}</span></div>}
       {order.tax?.enabled && <div className={line}><span>GST ({order.tax.rate}%)</span><span>{formatCurrency(order.tax.amount)}</span></div>}
       <div className={cx(line, "text-[1.2em] font-extrabold")}><span>Total</span><span>{formatCurrency(order.total)}</span></div>
       <div className={line}><span>Advance paid</span><span>{formatCurrency(paidOn(order))}</span></div>

@@ -1,4 +1,6 @@
 import { comboNames, comboParts, isCombo } from "./combos.js";
+// The shop's own order from "Arrange menu"; anything not in it goes last, by name.
+const inOrder = (a, b) => (a.sortOrder ?? Infinity) - (b.sortOrder ?? Infinity) || a.name.localeCompare(b.name);
 // Build once per IndexedDB snapshot, not once per keystroke or page change.
 export function catalogSnapshot(products, categories) {
   const categoryMap = new Map(
@@ -15,10 +17,10 @@ export function catalogSnapshot(products, categories) {
     }
   };
   return {
-    categories: [...categoryMap.values()],
+    categories: [...categoryMap.values()].sort(inOrder),
     products: products
       .filter((product) => product.active && product.categoryActive)
-      .sort((a, b) => a.name.localeCompare(b.name))
+      .sort(inOrder)
       .map((product) => ({
         ...product,
         ...inside(product),

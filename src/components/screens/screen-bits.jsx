@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { ArrowLeft, Bell, BellOff, Maximize, MonitorOff, WifiOff } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, Maximize, MonitorOff, Volume2, VolumeX, WifiOff } from "lucide-react";
 import { cx } from "@/components/ui/kit";
 
 const tool = "inline-grid size-11 shrink-0 place-items-center rounded-control transition-colors";
@@ -10,13 +10,18 @@ const tones = {
   light: "border border-line bg-surface text-fg-2 hover:bg-surface-2 hover:text-fg",
 };
 
-export function ScreenTools({ tone = "dark", sound }) {
+export function ScreenTools({ tone = "dark", sound, voice }) {
   const cls = cx(tool, tones[tone]);
   return (
     <div className="flex items-center gap-1.5">
       {sound && (
         <button type="button" className={cls} aria-pressed={sound.on} aria-label={sound.on ? "Turn sound off" : "Turn sound on"} title={sound.on ? "Sound is on" : "Sound is off"} onClick={sound.toggle}>
           {sound.on ? <Bell size={20} /> : <BellOff size={20} />}
+        </button>
+      )}
+      {voice?.works && (
+        <button type="button" className={cls} aria-pressed={voice.on} aria-label={voice.on ? "Stop saying the numbers" : "Say the numbers aloud"} title={voice.on ? "Numbers are said aloud" : "Say the numbers aloud"} onClick={voice.toggle}>
+          {voice.on ? <Volume2 size={20} /> : <VolumeX size={20} />}
         </button>
       )}
       <button

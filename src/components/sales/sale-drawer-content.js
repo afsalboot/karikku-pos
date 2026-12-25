@@ -122,6 +122,7 @@ export default function SaleDrawerContent({ sale: s, onPrint, onAction, onDuplic
               ["Subtotal", s.subtotal],
               ...(s.discount?.amount ? [["Discount", -s.discount.amount]] : []),
               ...(s.loyaltyDiscount ? [["Rewards discount", -s.loyaltyDiscount]] : []),
+              ...(s.charge ? [[s.charge.label, s.charge.amount]] : []),
               ...(s.tax?.enabled ? [[`GST (${s.tax.rate}%)`, s.tax.amount]] : []),
             ].map(([label, value]) => (
               <div className="flex justify-between" key={label}>

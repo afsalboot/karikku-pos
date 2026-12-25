@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarClock, PauseCircle, ShoppingBag, UserRoundPlus, X } from "lucide-react";
+import { CalendarClock, PauseCircle, ShoppingBag, Split, UserRoundPlus, X } from "lucide-react";
 import { formatCurrency, formatPrice } from "@/lib/client";
 import CartItem from "./cart-item";
 import CustomerPicker from "./customer-picker";
@@ -127,6 +127,12 @@ export default function CartPanel({
   onClear,
   onHold,
   onLater,
+  onSplit,
+  rest,
+  onJoin,
+  charge,
+  skipCharge,
+  setSkipCharge,
   orderTypes = [],
   orderType,
   setOrderType,
@@ -142,7 +148,7 @@ export default function CartPanel({
   const [discountOpen, setDiscountOpen] = useState(false);
   const discountUsed = Number(cart.discount?.value) > 0;
   const showDiscount = settings.discountEnabled !== false && (discountOpen || discountUsed);
-  const showSubtotal = showDiscount || totals?.discount.amount > 0 || settings.gstEnabled;
+  const showSubtotal = showDiscount || totals?.discount.amount > 0 || settings.gstEnabled || Boolean(charge);
   return (
     <aside
       id={sheet ? "mobile-current-sale" : "current-sale"}
@@ -219,6 +225,12 @@ export default function CartPanel({
           )}
         </div>
         <div className={cx("pos-cart-footer shrink-0 space-y-2.5 border-t border-line-soft px-4 pt-3.5", sheet ? "pb-[calc(12px+env(safe-area-inset-bottom))]" : "pb-4")}>
+          {rest && (
+            <div className="split-rest flex items-center gap-3 rounded-control bg-info-soft px-3 py-1.5 text-[13px] font-medium text-info">
+              <span className="min-w-0 flex-1">One part of a split bill. {rest.total != null ? `${formatCurrency(rest.total)} is` : "The rest is"} left for the others.</span>
+              <button type="button" className="min-h-10 shrink-0 font-semibold underline underline-offset-4" onClick={onJoin}>Undo split</button>
+            </div>
+          )}
           {showSubtotal && (
             <div className="flex justify-between text-[14px]">
               <span className="text-fg-2">Subtotal</span>
@@ -236,6 +248,15 @@ export default function CartPanel({
             <div className="flex justify-between text-[14px] text-fg-2">
               <span>Discount</span>
               <span>−{formatCurrency(totals.discount.amount)}</span>
+            </div>
+          )}
+          {charge && (
+            <div className="cart-charge -my-1.5 flex items-center justify-between text-[14px] text-fg-2">
+              <span className={cx("min-w-0 truncate", skipCharge && "line-through")}>{charge.label}</span>
+              <span className="flex items-center gap-1">
+                <span className={cx(skipCharge && "line-through")}>{formatCurrency(charge.amount)}</span>
+                <button type="button" className="min-h-11 px-1.5 font-semibold text-brand-fg hover:underline" aria-label={skipCharge ? `Add ${charge.label}` : `Take off ${charge.label}`} onClick={() => setSkipCharge(!skipCharge)}>{skipCharge ? "Add" : "Take off"}</button>
+              </span>
             </div>
           )}
           {settings.gstEnabled && (
@@ -276,10 +297,17 @@ export default function CartPanel({
             {cart.items.length && totals ? `Charge ${formatCurrency(totals.total)}` : "Charge"}
           </button>
           {cart.items.length > 0 && (
-            <button type="button" className="-my-1.5 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-control text-[14px] font-semibold text-brand-fg hover:enabled:bg-surface-2 disabled:text-disabled" disabled={pending || !totals} onClick={onLater}>
-              <CalendarClock size={16} aria-hidden="true" />
-              Order for later
-            </button>
+            <div className="-my-1.5 flex gap-1.5">
+              {[
+                ["Order for later", CalendarClock, onLater],
+                ...(count > 1 ? [["Split bill", Split, onSplit]] : []),
+              ].map(([text, Icon, run]) => (
+                <button key={text} type="button" className="flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-[14px] font-semibold text-brand-fg hover:enabled:bg-surface-2 disabled:text-disabled" disabled={pending || !totals} onClick={run}>
+                  <Icon size={16} aria-hidden="true" />
+                  {text}
+                </button>
+              ))}
+            </div>
           )}
         </div>
       </fieldset>

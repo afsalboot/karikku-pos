@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import Modal from "../modal";
 import ProductImageInput from "../product-image-input";
 import ComboEditor from "./combo-editor";
+import LabelPicker from "./label-picker";
 import { api } from "@/lib/client";
 import {
   alert,
@@ -114,6 +115,7 @@ export default function ProductEditor({
       active: form.active,
       available: form.available !== false,
       special: form.special === true,
+      labels: form.labels || [],
       combo: form.combo?.map(({ productId, variantId, quantity }) => ({ productId, variantId: variantId || null, quantity: Number(quantity) })) || null,
       variantsEnabled: form.variantsEnabled,
       addonsEnabled: form.addonsEnabled,
@@ -350,6 +352,7 @@ export default function ProductEditor({
                   />
                 </label>
               </div>
+              <LabelPicker labels={form.labels || []} onChange={(value) => set("labels", value)} />
             </Section>
             {!form.combo && <Section icon={Layers} title="Sizes and add-ons" hint="Optional choices the cashier picks when adding the item">
               {["variants", "addons"].map((key) => (

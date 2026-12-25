@@ -1,4 +1,5 @@
 import { cents, money } from "./calculations.js";
+import { chargeOn } from "./charges.js";
 import { salePayments } from "./payments.js";
 
 // Returning some items of a paid bill. The bill keeps what is left, with its
@@ -23,8 +24,10 @@ export function refundTotals(sale, picks) {
   const was = cents(sale.subtotal), subtotal = items.reduce((sum, item) => sum + cents(item.lineTotal), 0);
   const share = (value) => (was ? Math.round((cents(value || 0) * subtotal) / was) : 0);
   const discount = share(sale.discount?.amount), loyalty = Math.min(share(sale.loyaltyDiscount), subtotal - discount);
-  const tax = sale.tax?.enabled ? Math.round(((subtotal - discount - loyalty) * sale.tax.rate) / 100) : 0;
-  const total = subtotal - discount - loyalty + tax;
+  // Packing for a returned item goes back too; a charge for the whole bill stays.
+  const charge = chargeOn(sale.charge, items), added = charge ? cents(charge.amount) : 0;
+  const tax = sale.tax?.enabled ? Math.round(((subtotal - discount - loyalty + added) * sale.tax.rate) / 100) : 0;
+  const total = subtotal - discount - loyalty + added + tax;
   return {
     amount: money(Math.max(0, cents(sale.total) - total)),
     returned: [...back].map(([line, quantity]) => {
@@ -36,6 +39,7 @@ export function refundTotals(sale, picks) {
       subtotal: money(subtotal),
       discount: { ...sale.discount, ...(sale.discount?.type === "fixed" ? { value: money(discount) } : {}), amount: money(discount) },
       loyaltyDiscount: money(loyalty),
+      ...(charge ? { charge } : {}),
       tax: { ...sale.tax, amount: money(tax) },
       total: money(total),
     },

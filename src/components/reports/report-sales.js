@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { ResponsiveContainer, BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip } from "recharts";
-import { BarChart3, CalendarClock, ShoppingBag, Flame, ReceiptText, Undo2 } from "lucide-react";
+import { BarChart3, CalendarClock, HandPlatter, ShoppingBag, Flame, ReceiptText, Undo2 } from "lucide-react";
 import { chartAxis, chartTooltip, cx, statGrid } from "@/components/ui/kit";
 import { useChartMotion } from "@/components/ui/use-media";
 import { PartRefundChip, StatusChip } from "@/components/sales/sale-bits";
@@ -13,6 +13,26 @@ const heat = ["bg-heat-1", "bg-heat-2", "bg-heat-3", "bg-heat-4", "bg-heat-5"];
 
 const Chip = ({ status }) => (status === "PARTIAL" ? <PartRefundChip /> : <StatusChip status={status} />);
 const voidKey = (r) => r._id + r.changedAt;
+
+const wait = (seconds) => (seconds == null ? "—" : seconds < 60 ? `${seconds} sec` : `${Math.round(seconds / 60)} min`);
+
+// What each table earned, and how fast its orders were accepted.
+function Tables({ items }) {
+  const answered = items.filter((row) => row.accepted), orders = answered.reduce((sum, row) => sum + row.accepted, 0);
+  const average = orders ? Math.round(answered.reduce((sum, row) => sum + row.acceptSeconds * row.accepted, 0) / orders) : null;
+  return (
+    <Card icon={HandPlatter} title="Tables" sub={average == null ? "Bills made from the tables’ QR codes" : `Orders were accepted in ${wait(average)} on average`} className="report-tables">
+      <DataTable
+        label="Tables"
+        items={items}
+        rowKey={(r) => r.name}
+        numeric={["sales", "bills", "orders", "acceptSeconds", "declined", "cancelled"]}
+        cols={[["Table", "name"], ["Earned", "sales"], ["Bills", "bills"], ["Orders", "orders"], ["Accepted in", "acceptSeconds"], ["Declined", "declined"], ["Cancelled by customer", "cancelled"]]}
+        render={(r, k) => (k === "name" ? <b className="font-semibold">{r.name}</b> : k === "sales" ? <b className="font-semibold">{money(r.sales)}</b> : k === "acceptSeconds" ? wait(r.acceptSeconds) : count(r[k]))}
+      />
+    </Card>
+  );
+}
 
 export default function ReportSales({ data, before, previousLoaded, compareText, compareName, days, today, trend }) {
   const s = data.summary;
@@ -79,10 +99,11 @@ export default function ReportSales({ data, before, previousLoaded, compareText,
         </Card>
       </section>
       {types.some((type) => type._id) && (
-        <Card icon={ShoppingBag} title="Order types" sub="How orders left the shop" className="order-types">
+        <Card icon={ShoppingBag} title="Order types" sub={extras.charges > 0 ? `Includes ${money(extras.charges)} of packing and delivery charges` : "How orders left the shop"} className="order-types">
           <ShareList items={types.map((type) => ({ key: type._id || "none", label: type._id || "Not set", amount: type.sales, value: money(type.sales), note: plural(type.orders, "bill") }))} total={s.sales} empty="No bills in this period." />
         </Card>
       )}
+      {rows(data.tables).length > 0 && <Tables items={rows(data.tables)} />}
       <BusyTimes cells={rows(data.heatmap)} days={days} />
       <Card
         icon={Undo2}

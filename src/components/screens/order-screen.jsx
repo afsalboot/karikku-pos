@@ -1,22 +1,30 @@
 "use client";
 import Image from "next/image";
 import { useEffect, useRef } from "react";
-import { useAwake, useChime, useLive } from "@/hooks/useLive";
+import { useAwake, useChime, useLive, useVoice } from "@/hooks/useLive";
 import { cx } from "@/components/ui/kit";
 import { Lost, ScreenOff, ScreenTools } from "./screen-bits";
+
+// "12" is read as twelve; "AB3" from an offline bill letter by letter.
+const spoken = (token) => (/^\d+$/.test(token) ? token : token.replace(/([A-Z])/g, "$1 "));
 
 // For a TV or tablet facing the customers: which token numbers to collect.
 export default function OrderScreen() {
   useAwake();
   const { data, error } = useLive("/order-board");
   const sound = useChime("orders");
+  const voice = useVoice("orders");
   const seen = useRef(null);
-  const { ring } = sound;
+  const { ring } = sound, { say } = voice;
   useEffect(() => {
     if (!data) return;
-    if (seen.current && data.ready.some((token) => !seen.current.includes(token))) ring();
+    const fresh = seen.current ? data.ready.filter((token) => !seen.current.includes(token)) : [];
     seen.current = data.ready;
-  }, [data, ring]);
+    if (!fresh.length) return;
+    ring();
+    // After the bell. Not stopped by the next update: every number is said.
+    setTimeout(() => fresh.toReversed().forEach((token) => say(`Token ${spoken(token)} is ready`)), 700);
+  }, [data, ring, say]);
   if (data && !data.enabled)
     return <ScreenOff title="The order screen is off" text="It needs Token numbers, the Kitchen screen and the “Order ready” screen turned on in Settings, Checkout." />;
   const ready = data?.ready || [], preparing = data?.preparing || [];
@@ -25,7 +33,7 @@ export default function OrderScreen() {
       <header className="flex items-center gap-4 px-5 py-4 md:px-10 md:py-6">
         <Image src="/logo.png" alt="" width={96} height={96} className="size-12 rounded-full bg-rail-2 object-contain md:size-16" priority />
         <p className="min-w-0 truncate font-display text-[clamp(20px,2.6vw,40px)] font-semibold">{data?.name}</p>
-        <div className="ml-auto flex items-center gap-3"><Lost show={Boolean(error)} /><ScreenTools sound={sound} /></div>
+        <div className="ml-auto flex items-center gap-3"><Lost show={Boolean(error)} /><ScreenTools sound={sound} voice={voice} /></div>
       </header>
       <div className="grid flex-1 grid-cols-1 gap-4 px-4 pb-4 landscape:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:gap-6 md:px-10 md:pb-10">
         <section className="flex min-w-0 flex-col gap-5 rounded-sheet bg-accent p-5 text-on-accent md:p-9" aria-label="Ready to collect">

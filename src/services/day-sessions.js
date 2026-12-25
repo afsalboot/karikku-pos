@@ -10,6 +10,7 @@ import { transaction } from "./settings.js";
 import { paymentTotals, salePaymentRows } from "../lib/sale-payments-sql.js";
 import { historyFilter, denominationTotal, movementCategories, differenceReasons, reconciliationState } from "../lib/day-closing.js";
 import { loyaltyConfig } from "./loyalty.js";
+import { notifyOwners } from "./push.js";
 import { dailyLoyaltyUpkeep } from "./loyalty-upkeep.js";
 function reviewToken(day) {
   return createHash("sha256").update(JSON.stringify([String(day._id), day.openingCash, day.cashSales, day.cashExpenses, day.cashRefunds, day.cashIn, day.cashOut, day.expectedCash, day.totalSales, [...day.paymentBreakdown].sort((a, b) => a._id.localeCompare(b._id)).map(p => [p._id, p.total, p.orders])])).digest("hex");
@@ -218,6 +219,12 @@ export async function daySessions(request) {
     }))} where _id = ${current._id} returning *`;
     return closed;
   });
+  if (input.action === "close" && result.difference)
+    notifyOwners("cash", {
+      title: `Cash ${result.difference < 0 ? "short" : "over"} by ₹${Math.abs(result.difference)}`,
+      text: `${[result.differenceDescription || result.differenceReason, `Counted ₹${result.actualCash}, expected ₹${result.expectedCash}`, user.name].filter(Boolean).join(" · ").slice(0, 300)}`,
+      path: "/day-closing", tag: result._id, by: user._id,
+    });
   return ok(
     result,
     input.action === "open" ? "Business day opened" : input.action === "movement" ? "Cash movement recorded" : "Business day closed",

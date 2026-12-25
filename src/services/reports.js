@@ -202,6 +202,13 @@ async function forecast() {
   return salesForecast({ daily, products });
 }
 
+// What each table earned and how long its customers waited for a yes.
+function tableReport(bills, service) {
+  const rows = new Map();
+  for (const row of [...bills, ...service]) rows.set(row.name, { name: row.name, bills: 0, sales: 0, orders: 0, declined: 0, cancelled: 0, accepted: 0, ...rows.get(row.name), ...row });
+  return [...rows.values()].sort((a, b) => b.sales - a.sales || b.orders - a.orders);
+}
+
 // The Reports page's deeper sections: when the shop is busy, bill sizes,
 // voids, sizes and add-ons, products that did not sell, top customers,
 // where expense money went and each cash-register day.
@@ -211,7 +218,7 @@ async function reportInsights(dates, salesWhere, expensesWhere, lineItems) {
     and coalesce(s.status_changed_at, s.created_at) < ${dates.$lt}`;
   const [
     heatmap, billSizes, [salesExtras], voidTotals, voids, variants, addons, unsold,
-    topCustomers, expensePayments, purchasedItems, largestExpenses, sessions, productProfit, orderTypes,
+    topCustomers, expensePayments, purchasedItems, largestExpenses, sessions, productProfit, orderTypes, tableBills, tableService,
   ] = await Promise.all([
     sql`select extract(isodow from s.created_at at time zone ${IST})::int as day,
           extract(hour from s.created_at at time zone ${IST})::int as hour,
@@ -224,7 +231,8 @@ async function reportInsights(dates, salesWhere, expensesWhere, lineItems) {
     sql`select count(*) filter (where coalesce((s.discount->>'amount')::numeric, 0) > 0) as discount_bills,
           coalesce(sum(s.loyalty_discount), 0) as loyalty_discount,
           count(*) filter (where s.payment_method = 'Split') as split_bills,
-          coalesce(max(s.total), 0) as largest_bill
+          coalesce(max(s.total), 0) as largest_bill,
+          coalesce(sum((s.charge->>'amount')::numeric), 0) as charges
         from pos.sales s ${salesWhere}`,
     sql`select s.status as _id, count(*) as orders, sum(s.total) as amount from pos.sales s ${changedWhere} group by 1
         union all select 'PARTIAL', count(*), sum((r->>'amount')::numeric) from ${itemRefunds(dates)} having count(*) > 0`,
@@ -297,10 +305,17 @@ async function reportInsights(dates, salesWhere, expensesWhere, lineItems) {
         from lines group by 1 order by profit desc, quantity desc limit 500`,
     sql`select coalesce(s.order_type, '') as _id, count(*) as orders, sum(s.total) as sales
         from pos.sales s ${salesWhere} group by 1 order by sales desc`,
+    sql`select s.table_name as name, count(*) as bills, sum(s.total) as sales
+        from pos.sales s ${salesWhere} and s.table_name is not null group by 1`,
+    sql`select table_name as name, count(*) as orders,
+          count(*) filter (where status = 'DECLINED') as declined, count(*) filter (where status = 'CANCELLED') as cancelled,
+          round(avg(extract(epoch from accepted_at - created_at)))::int as accept_seconds,
+          count(accepted_at) as accepted
+        from pos.table_orders where created_at >= ${dates.$gte} and created_at < ${dates.$lt} group by 1`,
   ]);
   return {
     heatmap, billSizes, salesExtras, voidTotals, voids, variants, addons, unsold,
-    topCustomers, expensePayments, purchasedItems, largestExpenses, sessions, productProfit, orderTypes,
+    topCustomers, expensePayments, purchasedItems, largestExpenses, sessions, productProfit, orderTypes, tables: tableReport(tableBills, tableService),
   };
 }
 

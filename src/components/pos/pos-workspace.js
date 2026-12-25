@@ -29,9 +29,11 @@ import { clearCustomer, counterState, showCustomer } from "@/lib/customer-displa
 import { tokenOf } from "@/lib/offline-sale";
 import { customerSchema } from "@/lib/validation";
 import { cx } from "@/components/ui/kit";
+import SplitBillModal from "./split-picker";
+import { chargeFor } from "@/lib/charges";
 import HeldBillsModal, { billName } from "./held-bills-modal";
 import { useHeldBills } from "@/hooks/useHeldBills";
-import { billSnapshot, readDraft, refreshItems, refreshMessage, saveDraft } from "@/lib/held-bills";
+import { billSnapshot, joinBills, readDraft, refreshItems, refreshMessage, saveDraft, splitBill } from "@/lib/held-bills";
 import { holdBill, menuProducts, removeHeldBill, takeHeldBill } from "@/lib/offline/held-bills";
 // Past this, a payment counts as not delivered and the bill is saved offline.
 const CHECKOUT_TIMEOUT = 15000;
@@ -47,7 +49,10 @@ function Pos({ duplicateId }) {
   const { checkout: preferences, kitchen, happyHour } = useMemo(() => settingsWithDefaults(settings), [settings]);
   const router = useRouter();
   const orderTypes = orderTypesOf(settings);
-  const [chosenType, setOrderType] = useState("");
+  const [chosenType, chooseType] = useState("");
+  // The packing or delivery charge was taken off this bill.
+  const [skipCharge, setSkipCharge] = useState(false);
+  const setOrderType = (type) => { chooseType(type); setSkipCharge(false); };
   const orderType = orderTypes.includes(chosenType) ? chosenType : orderTypes[0] || "";
   const [laterOpen, setLaterOpen] = useState(false);
   const dueOrders = useData("/advance-orders?view=due").data;
@@ -93,15 +98,13 @@ function Pos({ duplicateId }) {
   const categories = products.categories;
   let totals = null,
     calculationError = "";
+  const charge = chargeFor(settings, orderType, cart.items);
+  const totalsOf = (items, discount, skip = skipCharge) => calculateTotals(
+    items.map((item) => ({ lineTotal: money(cents(item.unitTotal) * item.quantity) })),
+    discount, settings, user, 0, chargeFor(settings, orderType, items, skip),
+  );
   try {
-    totals = calculateTotals(
-      cart.items.map((item) => ({
-        lineTotal: money(cents(item.unitTotal) * item.quantity),
-      })),
-      cart.discount,
-      settings,
-      user,
-    );
+    totals = totalsOf(cart.items, cart.discount);
   } catch (error) {
     calculationError = error.message;
   }
@@ -157,6 +160,8 @@ function Pos({ duplicateId }) {
   // saving, so an empty first render does not wipe it.
   const { items: draftItems, discount: draftDiscount, setDiscount: restoreDiscount } = cart;
   const [restored, setRestored] = useState(false);
+  // While one of several friends pays: the held bill with everyone else's part.
+  const [restId, setRestId] = useState(null);
   const userId = user._id;
   useEffect(() => {
     let active = true;
@@ -173,7 +178,9 @@ function Pos({ duplicateId }) {
           restoreDiscount(draft.discount);
           setCustomer((now) => (now.name || now.phone ? now : draft.customer));
           requestId.current = draft.requestId;
-          setOrderType((now) => now || draft.orderType || "");
+          chooseType((now) => now || draft.orderType || "");
+          setSkipCharge(Boolean(draft.skipCharge));
+          setRestId(draft.restId || null);
         }
         const message = refreshMessage(changes);
         if (message) toast.info(message);
@@ -186,8 +193,8 @@ function Pos({ duplicateId }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
   useEffect(() => {
-    if (restored) saveDraft(userId, billSnapshot({ items: draftItems, discount: draftDiscount, customer, requestId: requestId.current, orderType }));
-  }, [restored, userId, draftItems, draftDiscount, customer, orderType]);
+    if (restored) saveDraft(userId, billSnapshot({ items: draftItems, discount: draftDiscount, customer, requestId: requestId.current, orderType, skipCharge, restId }));
+  }, [restored, userId, draftItems, draftDiscount, customer, orderType, skipCharge, restId]);
 
   const held = useHeldBills();
   const [heldOpen, setHeldOpen] = useState(false);
@@ -195,7 +202,7 @@ function Pos({ duplicateId }) {
   const currentBill = () => ({
     id: crypto.randomUUID(),
     heldBy: user.name,
-    ...billSnapshot({ items: cart.items, discount: cart.discount, customer, requestId: requestId.current, orderType, total: totals?.total ?? cart.calculateSubtotal() }),
+    ...billSnapshot({ items: cart.items, discount: cart.discount, customer, requestId: requestId.current, orderType, skipCharge, restId, total: totals?.total ?? cart.calculateSubtotal() }),
   });
   async function hold() {
     if (holding || !cart.items.length) return;
@@ -209,6 +216,61 @@ function Pos({ duplicateId }) {
       toast.error("This device could not save the bill. The sale is still open.");
     } finally {
       setHolding(false);
+    }
+  }
+  function loadBill(bill, items) {
+    cart.loadCart({ items, discount: bill.discount });
+    setCustomerError("");
+    setPaymentError("");
+    setCustomer(bill.customer);
+    requestId.current = bill.requestId;
+    chooseType(bill.orderType || "");
+    setSkipCharge(Boolean(bill.skipCharge));
+    setRestId(bill.restId || null);
+  }
+  const [splitOpen, setSplitOpen] = useState(false);
+  const rest = restId && held.find((bill) => bill.id === restId);
+  // Everyone else's part goes on hold, so it is safe if the page closes.
+  async function split(quantities) {
+    if (holding) return;
+    setHolding(true);
+    try {
+      const parts = splitBill(cart, quantities), id = crypto.randomUUID();
+      // A charge for the whole bill is paid once, by the first person.
+      const skip = skipCharge || charge?.per === "BILL";
+      await holdBill({ id, heldBy: user.name, rest: true, ...billSnapshot({ ...parts.rest, customer: { name: "", phone: "" }, requestId: null, orderType, skipCharge: skip, restId, total: totalsOf(parts.rest.items, parts.rest.discount, skip).total }) });
+      cart.loadCart(parts.mine);
+      setRestId(id);
+      setSplitOpen(false);
+    } catch {
+      toast.error("This device could not split the bill. Nothing has changed.");
+    } finally {
+      setHolding(false);
+    }
+  }
+  async function joinRest() {
+    if (holding || !rest) return;
+    setHolding(true);
+    try {
+      if (!(await takeHeldBill(rest.id))) return;
+      cart.loadCart(joinBills(cart, rest));
+      setRestId(rest.restId || null);
+    } catch {
+      toast.error("The other part could not be opened. It is under Bills on hold.");
+    } finally {
+      setHolding(false);
+    }
+  }
+  // One friend has paid: the others' part is next.
+  async function openRest() {
+    if (!rest) return;
+    try {
+      const { items, ...changes } = refreshItems(rest.items, await menuProducts(), moment);
+      if (!items.length || !(await takeHeldBill(rest.id))) return;
+      loadBill(rest, items);
+      if (refreshMessage(changes)) toast.info(refreshMessage(changes));
+    } catch {
+      toast.error("The rest of the bill could not be opened. It is under Bills on hold.");
     }
   }
   async function openHeld(bill) {
@@ -225,12 +287,7 @@ function Pos({ duplicateId }) {
         toast.error("This bill was already opened in another tab");
         return;
       }
-      cart.loadCart({ items, discount: bill.discount });
-      setCustomerError("");
-      setPaymentError("");
-      setCustomer(bill.customer);
-      requestId.current = bill.requestId;
-      setOrderType(bill.orderType || "");
+      loadBill(bill, items);
       setHeldOpen(false);
       const message = [parked && "The other sale is now on hold.", refreshMessage(changes)].filter(Boolean).join(" ");
       if (message) toast.info(message);
@@ -283,6 +340,7 @@ function Pos({ duplicateId }) {
     items: cart.items.map(({ productId, variantId, addonIds, quantity, note }) => ({ productId, variantId, addonIds, quantity, note })),
     discount: cart.discount,
     ...(orderType ? { orderType } : {}),
+    ...(skipCharge && charge ? { skipCharge: true } : {}),
     pricedAt: new Date(pricedAt).toISOString(),
   });
   async function orderForLater() {
@@ -304,7 +362,7 @@ function Pos({ duplicateId }) {
     setPending(true);
     setPaymentError("");
     requestId.current ||= crypto.randomUUID();
-    saveDraft(userId, billSnapshot({ items: cart.items, discount: cart.discount, customer, requestId: requestId.current, orderType }));
+    saveDraft(userId, billSnapshot({ items: cart.items, discount: cart.discount, customer, requestId: requestId.current, orderType, skipCharge, restId }));
     const input = {
       requestId: requestId.current,
       ...billLines(),
@@ -334,6 +392,7 @@ function Pos({ duplicateId }) {
         if(preferences.autoPrint || autoTicket) setPrintSale(sale);
         if(preferences.returnToNewSale) reset();
         else setCustomer({name:"",phone:""});
+        openRest();
       }
       setOrderType("");
       cart.clearCart();
@@ -356,10 +415,12 @@ function Pos({ duplicateId }) {
 
     setCustomer({ name: "", phone: "" });
     setOrderType("");
+    setRestId(null);
     setPaymentOpen(false);
     setPaymentError("");
     requestId.current = null;
   }
+  const parts = { onSplit: () => setSplitOpen(true), rest, onJoin: joinRest, charge, skipCharge, setSkipCharge };
   const itemCount = cart.items.reduce((sum, item) => sum + item.quantity, 0);
   return (
     <div className="pos-workspace w-full min-w-0 max-w-full pb-[calc(88px+env(safe-area-inset-bottom))] lg:pb-0">
@@ -406,6 +467,7 @@ function Pos({ duplicateId }) {
           onClear={() => setClearing(true)}
           onHold={hold}
           onLater={orderForLater}
+          {...parts}
           orderTypes={orderTypes}
           orderType={orderType}
           setOrderType={setOrderType}
@@ -435,6 +497,7 @@ function Pos({ duplicateId }) {
         onClear: () => setClearing(true),
         onHold: hold,
         onLater: orderForLater,
+        ...parts,
         orderTypes, orderType, setOrderType,
         customer, setCustomer: changeCustomer, customerPrompt: preferences.customerPrompt, customerError,
       }} />}
@@ -446,6 +509,16 @@ function Pos({ duplicateId }) {
           onOpen={openHeld}
           onRemove={removeHeld}
           onClose={() => setHeldOpen(false)}
+        />
+      )}
+      {splitOpen && cart.items.length > 0 && (
+        <SplitBillModal
+          items={cart.items}
+          by={preferences.allowCustomQuantity === false ? preferences.defaultQuantity : 1}
+          busy={holding}
+          totalOf={(quantities) => { const { mine } = splitBill(cart, quantities); return totalsOf(mine.items, mine.discount).total; }}
+          onSplit={split}
+          onClose={() => setSplitOpen(false)}
         />
       )}
       {configure && (
@@ -519,7 +592,7 @@ function Pos({ duplicateId }) {
           }}
         />
       )}
-      {success && <ReceiptModal success sale={success} autoPrint={preferences.autoPrint} autoTicket={autoTicket} onClose={()=>{if(preferences.returnToNewSale)reset();else {setSuccess(null);setCustomer({name:"",phone:""});}}} />}
+      {success && <ReceiptModal success sale={success} doneLabel={rest ? "Next person" : undefined} autoPrint={preferences.autoPrint} autoTicket={autoTicket} onClose={()=>{if(preferences.returnToNewSale)reset();else {setSuccess(null);setCustomer({name:"",phone:""});}openRest();}} />}
       {printSale && <AutomaticReceiptPrint sale={printSale} receipt={preferences.autoPrint} ticket={autoTicket} onDone={()=>setPrintSale(null)}/>}
       {clearing && (
         <ConfirmModal
@@ -530,6 +603,7 @@ function Pos({ duplicateId }) {
           onConfirm={() => {
             cart.clearCart();
             setOrderType("");
+            setRestId(null);
             requestId.current = null;
             setClearing(false);
           }}

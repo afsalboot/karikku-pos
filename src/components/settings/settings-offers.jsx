@@ -7,7 +7,7 @@ import { btn, control, cx, fieldError, iconBtn, label, pill } from "@/components
 
 export function OrderTypeSettings() {
   const { draft, set, errors } = useSettingsDraft();
-  const { enabled, types } = draft.orderTypes;
+  const { enabled, types, charges = [] } = draft.orderTypes;
   const [name, setName] = useState("");
   const change = (next) => set("orderTypes.types", next);
   const taken = types.some((type) => type.trim().toLowerCase() === name.trim().toLowerCase());
@@ -16,6 +16,10 @@ export function OrderTypeSettings() {
     change([...types, name.trim()]);
     setName("");
   }
+  // A charge follows its order type when that is renamed, and goes with it.
+  const rename = (i, value) => set("orderTypes", { ...draft.orderTypes, types: types.map((type, at) => (at === i ? value : type)), charges: charges.map((charge) => (charge.type === types[i] ? { ...charge, type: value } : charge)) });
+  const remove = (i) => set("orderTypes", { ...draft.orderTypes, types: types.filter((_, at) => at !== i), charges: charges.filter((charge) => charge.type !== types[i]) });
+  const setCharge = (type, changes) => set("orderTypes.charges", changes === null ? charges.filter((charge) => charge.type !== type) : charges.some((charge) => charge.type === type) ? charges.map((charge) => (charge.type === type ? { ...charge, ...changes } : charge)) : [...charges, { type, label: /deliver/i.test(type) ? "Delivery charge" : "Packing charge", amount: "", per: "BILL" }]);
   const problem = errors["orderTypes.types"] || types.map((_, i) => errors[`orderTypes.types.${i}`]).find(Boolean);
   return (
     <Card title="Order type" description="How an order leaves the shop. Type your own names.">
@@ -23,10 +27,13 @@ export function OrderTypeSettings() {
       {enabled && (
         <div className="flex flex-col gap-2.5 pt-3" data-setting="orderTypes.types">
           {types.map((type, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <input className={control} aria-label={`Order type ${i + 1}`} maxLength={30} value={type} onChange={(event) => change(types.map((value, at) => (at === i ? event.target.value : value)))} />
-              {i === 0 && <span className="shrink-0 text-[12.5px] text-fg-2">Chosen first</span>}
-              <button type="button" className={iconBtn} aria-label={`Remove ${type || `order type ${i + 1}`}`} onClick={() => change(types.filter((_, at) => at !== i))}><Trash2 size={17} /></button>
+            <div key={i} className="order-type flex flex-col gap-1.5">
+              <div className="flex items-center gap-2">
+                <input className={control} aria-label={`Order type ${i + 1}`} maxLength={30} value={type} onChange={(event) => rename(i, event.target.value)} />
+                {i === 0 && <span className="shrink-0 text-[12.5px] text-fg-2">Chosen first</span>}
+                <button type="button" className={iconBtn} aria-label={`Remove ${type || `order type ${i + 1}`}`} onClick={() => remove(i)}><Trash2 size={17} /></button>
+              </div>
+              <Charge type={type} at={charges.findIndex((charge) => charge.type === type)} charges={charges} errors={errors} onChange={(changes) => setCharge(type, changes)} />
             </div>
           ))}
           {types.length < 12 && (
@@ -40,6 +47,25 @@ export function OrderTypeSettings() {
         </div>
       )}
     </Card>
+  );
+}
+
+// Added to the bill by itself when this order type is chosen.
+function Charge({ type, at, charges, errors, onChange }) {
+  const charge = charges[at], error = (key) => errors[`orderTypes.charges.${at}.${key}`];
+  if (!charge) return type.trim() ? <button type="button" className="min-h-10 self-start px-1 text-[13px] font-semibold text-brand-fg hover:underline" onClick={() => onChange({})}>Add a charge for {type}</button> : null;
+  return (
+    <div className="flex flex-col gap-2.5 rounded-control bg-surface-2 p-3">
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        <label className={label}>Name on the bill<input className={control} maxLength={30} aria-invalid={Boolean(error("label"))} value={charge.label} onChange={(event) => onChange({ label: event.target.value })} /></label>
+        <label className={label}>Amount in ₹<input className={control} type="number" inputMode="decimal" min="0" step="0.01" placeholder="10" aria-label={`Charge for ${type}`} aria-invalid={Boolean(error("amount"))} value={charge.amount} onChange={(event) => onChange({ amount: event.target.value === "" ? "" : Number(event.target.value) })} /></label>
+      </div>
+      {(error("label") || error("amount")) && <p className={fieldError}>{error("label") || "Enter the charge"}</p>}
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`How ${charge.label} is added`}>
+        {[["BILL", "Once for each bill"], ["ITEM", "For each item"]].map(([per, text]) => <button key={per} type="button" className={pill} aria-pressed={charge.per === per} onClick={() => onChange({ per })}>{text}</button>)}
+        <button type="button" className={cx(btn("dangerText"), "ml-auto")} onClick={() => onChange(null)}>Remove charge</button>
+      </div>
+    </div>
   );
 }
 

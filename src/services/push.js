@@ -1,8 +1,10 @@
+import { after } from "next/server";
 import { SignJWT, importPKCS8 } from "jose";
 import { sql } from "../lib/db.js";
 import { requireUser } from "../lib/auth.js";
 import { body, ok } from "../lib/http.js";
 import { pushDeviceSchema } from "../lib/validation.js";
+import { ownerAlertDefaults } from "../lib/settings-config.js";
 
 // Notifications go through Firebase Cloud Messaging. FIREBASE_SERVICE_ACCOUNT
 // holds the service account's JSON key, as it is or in base64. Without it
@@ -45,13 +47,31 @@ export async function pushDevices(request) {
 
 // To every phone where a staff member is still signed in. Runs after the
 // customer has their answer, and a failure here never touches the order.
-export async function notifyStaff({ title, text, path, tag }) {
+export const notifyStaff = (message) => send(message, "table-orders", sql``);
+
+// To the admins' phones, if Settings asks for this kind of news ("refunds" or
+// "cash"). Not to the person who just did it. The tag starts with "owner-", so
+// opening the Tables page does not clear it.
+export function notifyOwners(kind, { tag, by, ...message }) {
+  if (!pushReady()) return;
+  after(async () => {
+    try {
+      const [row] = await sql`select data->'ownerAlerts' as alerts from pos.settings where _id = 'shop'`;
+      if ({ ...ownerAlertDefaults, ...row?.alerts }[kind])
+        await send({ ...message, tag: `owner-${tag}` }, "owner-alerts", sql`and u.role = 'ADMIN' and u._id <> ${String(by)}`);
+    } catch (error) {
+      console.error("Owner notification failed:", error.message);
+    }
+  });
+}
+
+async function send({ title, text, path, tag }, channel, only) {
   const key = account();
   if (!key) return;
   try {
     const devices = await sql`
       select d.token from pos.push_devices d join pos.users u on u._id = d.user_id
-      where u.active and u.token_version = d.token_version and d.updated_at > now() - interval '60 days' limit 200`;
+      where u.active and u.token_version = d.token_version and d.updated_at > now() - interval '60 days' ${only} limit 200`;
     if (!devices.length) return;
     const bearer = await accessToken(key), gone = [], failed = [];
     await Promise.all(devices.map(async ({ token }) => {
@@ -62,7 +82,7 @@ export async function notifyStaff({ title, text, path, tag }) {
           headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
           body: JSON.stringify({ message: {
             token, notification: { title, body: text }, data: { path },
-            android: { priority: "HIGH", ttl: "900s", notification: { channel_id: "table-orders", tag, sound: "default" } },
+            android: { priority: "HIGH", ttl: channel === "table-orders" ? "900s" : "86400s", notification: { channel_id: channel, tag, sound: "default" } },
           } }),
         });
         if (response.ok) return;
@@ -76,8 +96,8 @@ export async function notifyStaff({ title, text, path, tag }) {
       }
     }));
     if (gone.length) await sql`delete from pos.push_devices where token = any(${gone}::text[])`;
-    if (failed.length) console.error(`Table order notification not sent to ${failed.length} of ${devices.length} phones: ${[...new Set(failed)].join(", ")}`);
+    if (failed.length) console.error(`Notification (${channel}) not sent to ${failed.length} of ${devices.length} phones: ${[...new Set(failed)].join(", ")}`);
   } catch (error) {
-    console.error("Table order notification failed:", error.message);
+    console.error(`Notification (${channel}) failed:`, error.message);
   }
 }

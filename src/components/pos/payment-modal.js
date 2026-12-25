@@ -64,6 +64,7 @@ export default function PaymentModal({
     totals?.discount.amount > 0 && ["Discount", -totals.discount.amount],
     preview.data?.promotional > 0 && ["Loyalty reward", -preview.data.promotional],
     preview.data?.wallet > 0 && ["Wallet used", -preview.data.wallet],
+    totals?.charge && [totals.charge.label, totals.charge.amount],
     totals?.tax.enabled && [`GST (${totals.tax.rate}%)`, checkoutTotals.tax.amount],
   ].filter(Boolean);
   const showCustomer = checkoutSettings.customerPrompt !== "NEVER";

@@ -2,7 +2,9 @@ import { businessDate } from "./dates.js";
 import { comboNames, comboParts, isCombo } from "./combos.js";
 export const cents = (value) => Math.round(value * 100);
 export const money = (value) => Math.round(value) / 100;
-export function calculateTotals(items, discount, settings, _user, loyaltyDiscount = 0) {
+// `charge` is packing or delivery (see charges.js): added after discounts and
+// rewards, with GST like the rest of the bill.
+export function calculateTotals(items, discount, settings, _user, loyaltyDiscount = 0, charge = null) {
   const subtotalCents = items.reduce(
     (sum, item) => sum + cents(item.lineTotal),
     0,
@@ -34,8 +36,9 @@ export function calculateTotals(items, discount, settings, _user, loyaltyDiscoun
   const loyaltyCents = cents(loyaltyDiscount);
   if (loyaltyCents < 0 || loyaltyCents > subtotalCents - discountCents)
     throw new Error("Invalid loyalty redemption");
+  const chargeCents = charge ? cents(charge.amount) : 0;
   const taxCents = settings.gstEnabled
-    ? Math.round(((subtotalCents - discountCents - loyaltyCents) * settings.taxRate) / 100)
+    ? Math.round(((subtotalCents - discountCents - loyaltyCents + chargeCents) * settings.taxRate) / 100)
     : 0;
   return {
     subtotal: money(subtotalCents),
@@ -46,7 +49,8 @@ export function calculateTotals(items, discount, settings, _user, loyaltyDiscoun
       amount: money(taxCents),
     },
     loyaltyDiscount: money(loyaltyCents),
-    total: money(subtotalCents - discountCents - loyaltyCents + taxCents),
+    ...(charge ? { charge } : {}),
+    total: money(subtotalCents - discountCents - loyaltyCents + chargeCents + taxCents),
   };
 }
 // A product's own discount (set on the product form): a percentage or a

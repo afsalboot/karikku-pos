@@ -2,7 +2,7 @@ import { sql, contains, newId, defined } from "../lib/db.js";
 import { allow, fail, requireUser } from "../lib/auth.js";
 import { can } from "../lib/permissions.js";
 import { body, ok, pagination } from "../lib/http.js";
-import { id, categorySchema, productSchema, productBulkSchema } from "../lib/validation.js";
+import { id, categorySchema, menuOrderSchema, productSchema, productBulkSchema } from "../lib/validation.js";
 import { transaction } from "./settings.js";
 import { timed } from "../lib/request-timing.js";
 
@@ -37,7 +37,7 @@ export async function categories(request, recordId, expense = false) {
     return ok(
       await sql`select * from ${table}
         ${manage ? sql`` : sql`where active`}
-        order by name limit 500`,
+        order by ${expense ? sql`name` : sql`sort_order nulls last, name`} limit 500`,
     );
   }
   // Anyone recording expenses may add a missing category while saving one.
@@ -76,8 +76,24 @@ async function checkCombo(tx, combo, recordId) {
   if (inside) fail(400, `This product is in the combo ${inside.name}, so it cannot be a combo itself`);
 }
 
+// The order New sale and the customers' menu follow. Anything added later goes
+// after it, by name.
+async function arrangeMenu(request) {
+  const input = menuOrderSchema.parse(await body(request));
+  await transaction(async (tx) => {
+    for (const [table, ids] of [["pos.categories", input.categories], ["pos.products", input.products]])
+      await tx`update ${tx(table)} t set sort_order = o.place from unnest(${ids}::text[]) with ordinality o(_id, place) where t._id = o._id and t.sort_order is distinct from o.place`;
+  });
+  return ok(null, "Menu order saved");
+}
+
 export async function products(request, recordId) {
   const user = await requireUser();
+  if (recordId === "order") {
+    allow(user, "products");
+    if (request.method !== "PATCH") fail(405, "Method not allowed");
+    return arrangeMenu(request);
+  }
   if (recordId === "bulk") {
     allow(user, "products");
     if (request.method !== "PATCH") fail(405, "Method not allowed");
@@ -136,12 +152,12 @@ export async function products(request, recordId) {
     const [items, [{ total }], counts] = await Promise.all([
       timed("products_page", () => sql`
         select ${posCatalog
-          ? sql`p._id, p.name, p.category_id, p.base_price, p.image_url, p.active, p.available, p.special, p.variants_enabled, p.addons_enabled, p.variants, p.addons, p.discount, p.combo`
+          ? sql`p._id, p.name, p.category_id, p.base_price, p.image_url, p.active, p.available, p.special, p.variants_enabled, p.addons_enabled, p.variants, p.addons, p.discount, p.combo, p.sort_order`
           : sql`p.*`},
           json_build_object('_id', c._id, 'name', c.name, 'active', c.active) as category
         from pos.products p left join pos.categories c on c._id = p.category_id
         ${where}
-        order by p.name, p._id offset ${skip} limit ${limit}`),
+        order by ${posCatalog ? sql`p.sort_order nulls last,` : sql``} p.name, p._id offset ${skip} limit ${limit}`),
       timed("products_count", () => sql`select count(*) as total from pos.products p ${where}`),
       includeSummary
         ? sql`select count(*) as total, count(*) filter (where active) as active,

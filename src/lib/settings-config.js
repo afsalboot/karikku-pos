@@ -4,12 +4,19 @@ export const discountDefaults = { types: ["percentage", "fixed"], maximumPercent
 // Order tokens and the ticket for whoever makes the drinks; both off until chosen.
 export const kitchenDefaults = { tokens: false, ticket: false, autoPrint: true, screen: false, orderScreen: false, customerDisplay: false };
 // The shop's own names for how an order leaves: typed in Settings.
-export const orderTypeDefaults = { enabled: false, types: ["Counter", "Takeaway", "Delivery"] };
+// `charges`: packing or delivery added by itself, [{ type, label, amount, per: "BILL" | "ITEM" }].
+export const orderTypeDefaults = { enabled: false, types: ["Counter", "Takeaway", "Delivery"], charges: [] };
 export const happyHourDefaults = { enabled: false, rules: [] };
-// A QR code on each table opens the menu; `ordering` lets customers order from it.
-export const qrMenuDefaults = { enabled: false, ordering: true, tables: [] };
+// A QR code on each table opens the menu; `ordering` lets customers order from it
+// and `calls` lets them ask for staff or the bill.
+export const qrMenuDefaults = { enabled: false, ordering: true, calls: false, tables: [] };
+// What an admin's phone is told about.
+export const ownerAlertDefaults = { refunds: false, cash: false };
+export const ownerAlertsOn = (settings) => Object.values({ ...ownerAlertDefaults, ...settings?.ownerAlerts }).some(Boolean);
 export const qrMenuOf = (settings) => ({ ...qrMenuDefaults, ...settings?.qrMenu });
 export const tableOrdersOn = (settings) => { const { enabled, ordering } = qrMenuOf(settings); return enabled && ordering; };
+// Anything for staff to answer on the Tables page.
+export const tablesOn = (settings) => { const { enabled, ordering, calls } = qrMenuOf(settings); return enabled && (ordering || calls); };
 export const orderTypesOf = (settings) => (settings?.orderTypes?.enabled ? settings.orderTypes.types : []);
 // Which extra screens work now. "Order ready" calls token numbers that the
 // kitchen screen marks as ready, so it needs both.
@@ -31,7 +38,7 @@ export const businessSnapshot = (settings) => ({
   receipt: settings.receipt,
 });
 export function settingsWithDefaults(settings) {
-  return { ...settings, upiId: settings.upiId || "", dailyTarget: Number(settings.dailyTarget) || 0, checkout: { ...checkoutDefaults, ...settings.checkout }, receipt: { ...receiptDefaults, ...settings.receipt }, discounts: { ...discountDefaults, ...settings.discounts }, kitchen: { ...kitchenDefaults, ...settings.kitchen }, orderTypes: { ...orderTypeDefaults, ...settings.orderTypes }, happyHour: { ...happyHourDefaults, ...settings.happyHour }, qrMenu: qrMenuOf(settings) };
+  return { ...settings, upiId: settings.upiId || "", dailyTarget: Number(settings.dailyTarget) || 0, checkout: { ...checkoutDefaults, ...settings.checkout }, receipt: { ...receiptDefaults, ...settings.receipt }, discounts: { ...discountDefaults, ...settings.discounts }, kitchen: { ...kitchenDefaults, ...settings.kitchen }, orderTypes: { ...orderTypeDefaults, ...settings.orderTypes }, happyHour: { ...happyHourDefaults, ...settings.happyHour }, qrMenu: qrMenuOf(settings), ownerAlerts: { ...ownerAlertDefaults, ...settings.ownerAlerts } };
 }
 export function validateCheckoutSettings(input, settings) {
   const { checkout } = settingsWithDefaults(settings);

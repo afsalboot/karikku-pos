@@ -80,6 +80,7 @@ export default function OrderDetails({ id, user, settings, onChanged, onBilled }
           </ul>
           <dl className="m-0 flex flex-col gap-1.5 border-t border-line-soft bg-surface-2/60 px-4 py-3 text-[14px] text-fg-2 [&>div]:flex [&>div]:justify-between [&_dd]:m-0 [&_dd]:tabular-nums">
             {order.discount?.amount > 0 && <div><dt>Discount</dt><dd>−{formatCurrency(order.discount.amount)}</dd></div>}
+            {order.charge && <div><dt>{order.charge.label}</dt><dd>{formatCurrency(order.charge.amount)}</dd></div>}
             {order.tax?.enabled && <div><dt>GST ({order.tax.rate}%)</dt><dd>{formatCurrency(order.tax.amount)}</dd></div>}
             <div className="text-[16px] font-bold text-fg"><dt>Total</dt><dd>{formatCurrency(order.total)}</dd></div>
             {order.payments.map((payment) => (

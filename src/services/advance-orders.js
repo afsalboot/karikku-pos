@@ -3,6 +3,7 @@ import { allow, fail, requireUser } from "../lib/auth.js";
 import { body, ok, pagination } from "../lib/http.js";
 import { advanceOrderActionSchema, advanceOrderSchema, id } from "../lib/validation.js";
 import { buildSaleItems, calculateTotals, cents, money } from "../lib/calculations.js";
+import { chargeFor, chargeOn } from "../lib/charges.js";
 import { priceMoment, pricedTime } from "../lib/happy-hour.js";
 import { normalizePayment } from "../lib/payments.js";
 import { orderTypesOf } from "../lib/settings-config.js";
@@ -104,7 +105,7 @@ async function createOrder(request, user) {
     try {
       const { today, happy } = priceMoment(settings.happyHour, pricedTime(input.pricedAt));
       items = withCosts(buildSaleItems(input.items, products, categories, today, happy), input.items, products);
-      totals = calculateTotals(items, input.discount, settings);
+      totals = calculateTotals(items, input.discount, settings, null, 0, chargeFor(settings, input.orderType, items, input.skipCharge));
     } catch (error) {
       fail(400, error.message);
     }
@@ -143,13 +144,16 @@ async function updateOrder({ tx, settings, order, input }) {
   if (!items.length) fail(400, "Keep at least one item, or cancel the order");
   const subtotal = items.reduce((sum, item) => sum + cents(item.lineTotal), 0);
   const { type, value, reason } = order.discount;
+  // The agreed charge stays, unless the order now leaves another way.
+  const charge = (input.orderType ?? null) === (order.orderType ?? null) ? chargeOn(order.charge, items) : chargeFor(settings, input.orderType, items);
   const { loyaltyDiscount: _none, ...totals } = calculateTotals(
     items,
     defined({ type, value: type === "fixed" ? Math.min(value, money(subtotal)) : value, reason }),
     { gstEnabled: order.tax.enabled, taxRate: order.tax.rate },
+    null, 0, charge,
   );
   if (cents(totals.total) < cents(paidOn(order))) fail(400, "The customer has already paid more than the new total. Cancel this order and take a new one");
-  return { order: await save(tx, order, { items, ...totals, dueAt: new Date(input.dueAt), customer: input.customer, orderType: input.orderType ?? null, note: input.note }) };
+  return { order: await save(tx, order, { items, ...totals, charge, dueAt: new Date(input.dueAt), customer: input.customer, orderType: input.orderType ?? null, note: input.note }) };
 }
 
 async function payAdvance({ tx, settings, order, input, user }) {
@@ -178,7 +182,7 @@ async function billOrder({ tx, settings, order, input, user }) {
   const sale = await createSale({
     tx, settings, day, actor: user, cashier: user, customer,
     items: order.items,
-    totals: { subtotal: order.subtotal, discount: order.discount, tax: order.tax, loyaltyDiscount: 0, total: order.total },
+    totals: { subtotal: order.subtotal, discount: order.discount, tax: order.tax, loyaltyDiscount: 0, ...(order.charge ? { charge: order.charge } : {}), total: order.total },
     payment: { ...paid, payments, paymentMethod: payments.length > 1 ? "Split" : payments[0].method },
     fields: {
       requestId: order.requestId,
