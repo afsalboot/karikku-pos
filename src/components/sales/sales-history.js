@@ -318,6 +318,7 @@ export default function SalesWorkspace() {
                               <span>{saleDate(s.createdAt, true)}</span>
                               <span>{s.invoiceNumber}</span>
                               {tokenOf(s) && <span className="sale-token-tag font-medium">Token {tokenOf(s)}</span>}
+                              {s.tableName && <span>{s.tableName}</span>}
                               {s.orderType && <span>{s.orderType}</span>}
                             </span>
                           </span>
@@ -384,7 +385,7 @@ export default function SalesWorkspace() {
                               </td>
                               <td className={cx(td, "text-fg-2 max-xl:hidden")}>
                                 {count} {count === 1 ? "item" : "items"}
-                                {s.orderType && <small className="block text-[12px]">{s.orderType}</small>}
+                                {(s.tableName || s.orderType) && <small className="block text-[12px]">{[s.tableName, s.orderType].filter(Boolean).join(" · ")}</small>}
                               </td>
                               <td className={td}>
                                 <PayChip method={s.paymentMethod} />

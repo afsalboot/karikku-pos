@@ -2,7 +2,7 @@ import { sql } from "../lib/db.js";
 import { fail, requireUser } from "../lib/auth.js";
 import { body, ok } from "../lib/http.js";
 import { counterDisplaySchema, id, kitchenActionSchema, kitchenStateSchema } from "../lib/validation.js";
-import { screensOn } from "../lib/settings-config.js";
+import { screensOn, tableOrdersOn } from "../lib/settings-config.js";
 import { tokenOf } from "../lib/offline-sale.js";
 import { comboLine } from "../lib/combos.js";
 
@@ -16,9 +16,9 @@ const LATE_MINUTES = 30;
 
 async function shop() {
   const [row] = await sql`
-    select data->'kitchen' as kitchen, data->>'businessName' as name, data->>'upiId' as upi_id
+    select data->'kitchen' as kitchen, data->>'businessName' as name, data->>'upiId' as upi_id, data->'qrMenu' as qr_menu
     from pos.settings where _id = 'shop'`;
-  return { name: row?.name || "", upiId: row?.upiId || "", on: screensOn(row?.kitchen) };
+  return { name: row?.name || "", upiId: row?.upiId || "", on: screensOn(row?.kitchen), tables: tableOrdersOn(row) };
 }
 
 const openOrders = () => sql`
@@ -46,15 +46,27 @@ const kitchenOrder = (sale) => ({
   })),
 });
 
+// Orders from the tables' QR codes: from when staff accept them until served,
+// paid or not. A bill that was cancelled takes them off.
+const tableRows = () => sql`
+  select o._id, o.table_name, o.accepted_at as created_at, o.ready_at, o.items, o.note, o.customer_name from pos.table_orders o
+  where o.status in ('ACCEPTED', 'BILLED') and o.collected_at is null
+    and o.accepted_at > now() - make_interval(hours => ${ORDER_HOURS})
+    and (o.ready_at is null or o.ready_at > now() - make_interval(mins => ${READY_MINUTES}))
+    and not exists (select 1 from pos.sales s where s._id = o.sale_id and s.status <> 'COMPLETED')
+  limit 200`;
+const tableOrder = ({ tableName, note, ...order }) => ({ ...kitchenOrder({ ...order, invoiceNumber: tableName }), token: "", table: true, note: note || "" });
+
 export async function kitchen(request, recordId) {
   await requireUser();
-  const { on } = await shop();
+  const { on, tables } = await shop();
   if (request.method === "GET") {
     if (!on.kitchen) return ok({ enabled: false, orders: [] });
-    const orders = await sql`
+    const [orders, fromTables] = await Promise.all([sql`
       select s._id, s.invoice_number, s.token_number, s.offline, s.created_at, s.ready_at, s.items, s.order_type, s.customer->>'name' as customer_name
-      from pos.sales s where ${openOrders()} order by s.created_at, s._id limit 200`;
-    return ok({ enabled: true, orderScreen: on.orders, now: Date.now(), orders: orders.map(kitchenOrder) });
+      from pos.sales s where ${openOrders()} order by s.created_at, s._id limit 200`, tables ? tableRows() : []]);
+    const all = [...orders.map(kitchenOrder), ...fromTables.map(tableOrder)].sort((a, b) => a.createdAt - b.createdAt);
+    return ok({ enabled: true, orderScreen: on.orders, now: Date.now(), orders: all });
   }
   if (!on.kitchen) fail(409, "The kitchen screen is turned off in Settings");
   if (!recordId) {
@@ -62,14 +74,17 @@ export async function kitchen(request, recordId) {
     const { ids } = kitchenActionSchema.parse(await body(request));
     await sql`update pos.sales set ready_at = coalesce(ready_at, now()), collected_at = now()
       where _id = any(${ids}::text[]) and status = 'COMPLETED' and collected_at is null`;
+    if (tables) await sql`update pos.table_orders set ready_at = coalesce(ready_at, now()), collected_at = now()
+      where _id = any(${ids}::text[]) and status in ('ACCEPTED', 'BILLED') and collected_at is null`;
     return ok(null, "Orders cleared");
   }
   const { state } = kitchenStateSchema.parse(await body(request));
-  const [order] = await sql`
-    update pos.sales set
+  id.parse(recordId);
+  const change = () => sql`
       ready_at = ${state === "waiting" ? null : sql`coalesce(ready_at, now())`},
-      collected_at = ${state === "collected" ? sql`now()` : null}
-    where _id = ${id.parse(recordId)} and status = 'COMPLETED' returning _id`;
+      collected_at = ${state === "collected" ? sql`now()` : null}`;
+  let [order] = await sql`update pos.sales set ${change()} where _id = ${recordId} and status = 'COMPLETED' returning _id`;
+  if (!order && tables) [order] = await sql`update pos.table_orders set ${change()} where _id = ${recordId} and status in ('ACCEPTED', 'BILLED') returning _id`;
   if (!order) fail(409, "This order was cancelled or refunded");
   return ok(null, "Order updated");
 }

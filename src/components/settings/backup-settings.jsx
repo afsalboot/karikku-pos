@@ -11,7 +11,7 @@ import { offlineDb } from "@/lib/offline/db";
 import "./backup-settings.css";
 import { alert, btn, cx, modalBody, modalFooter } from "@/components/ui/kit";
 
-const labels = { sales: "Sales & receipts", expenses: "Expenses", customers: "Customers & balances", day_sessions: "Day sessions", cash_movements: "Cash movements", loyalty_transactions: "Loyalty transactions", advance_orders: "Advance orders" };
+const labels = { sales: "Sales & receipts", expenses: "Expenses", customers: "Customers & balances", day_sessions: "Day sessions", cash_movements: "Cash movements", loyalty_transactions: "Loyalty transactions", advance_orders: "Advance orders", table_orders: "Table orders" };
 export default function BackupSettings() {
   const result = useData("/backups"), config = result.data;
   const [password, setPassword] = useState(""), [repeat, setRepeat] = useState(""), [destination, setDestination] = useState("local");

@@ -44,6 +44,7 @@ try {
   const [fixtureSale] = await insertRows(sql, "sales", { invoiceNumber: randomUUID(), requestId: randomUUID(), daySessionId: day._id, subtotal: 1, total: 1, paymentMethod: "Cash", payments: [{ method: "Cash", amount: 1 }], cashier: by, customerId: fixtureCustomer._id });
   await insertRows(sql, "loyalty_transactions", { customerId: fixtureCustomer._id, saleId: fixtureSale._id, transactionType: "EARN", programType: "WALLET", description: "Fixture" });
   await insertRows(sql, "advance_orders", { orderNumber: 1, requestId: randomUUID(), dueAt: new Date(), customer: { name: "Fixture", phone: "9000000001" }, items: [], subtotal: 1, total: 1, discount: { type: "fixed", value: 0, amount: 0 }, tax: { enabled: false, rate: 0, amount: 0 }, payments: [], saleId: fixtureSale._id, status: "COMPLETED", createdBy: by });
+  await insertRows(sql, "table_orders", { requestId: randomUUID(), guestId: randomUUID(), tableId: "table001", tableName: "Table 1", items: [], total: 1, status: "BILLED", saleId: fixtureSale._id });
   const countRows = async name => (await sql`select count(*) as count from ${sql(`pos.${name}`)}`)[0].count;
   const before = await call("/backups");
   check(Object.values(before.data.counts).every(n => n === 1), "Preview counts all operational records");

@@ -36,7 +36,7 @@ export default function SaleDrawerContent({ sale: s, onPrint, onAction, onDuplic
               <p className="text-[12px] font-medium text-fg-2">{s.invoiceNumber}{token && ` · Token ${token}`}</p>
               <strong className={cx("figure block text-[32px] font-bold leading-tight tabular-nums text-fg", !paid && "line-through decoration-2 opacity-70")}>{formatCurrency(s.total)}</strong>
               <p className="text-[13px] text-fg-2">
-                {saleDay(s.createdAt)}, {saleDate(s.createdAt, true)} · {count} {count === 1 ? "item" : "items"}{s.orderType && ` · ${s.orderType}`}
+                {saleDay(s.createdAt)}, {saleDate(s.createdAt, true)} · {count} {count === 1 ? "item" : "items"}{s.tableName && ` · ${s.tableName}`}{s.orderType && ` · ${s.orderType}`}
               </p>
             </div>
             {paid && s.refunds?.length ? <PartRefundChip /> : <StatusChip status={s.status} />}

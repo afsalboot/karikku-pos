@@ -71,6 +71,20 @@ export async function printThermalReceipt(iframe) {
   win.print();
 }
 
+// Ordinary paper (the tables' QR codes), not the receipt roll.
+export async function printPages(iframe) {
+  const doc = iframe.contentDocument, style = doc.createElement("style");
+  style.textContent = "@page { size: A4; margin: 12mm; } html, body { margin: 0 !important; padding: 0 !important; background: white !important; }";
+  doc.head.appendChild(style);
+  if (Capacitor.isNativePlatform()) {
+    const { Printer } = await import("@capgo/capacitor-printer");
+    await Printer.printHtml({ name: doc.title, html: standaloneHtml(doc) });
+    return;
+  }
+  iframe.contentWindow.focus();
+  iframe.contentWindow.print();
+}
+
 // The print iframe's styles inlined, so the native printer needs no network.
 function standaloneHtml(doc) {
   const css = [...doc.styleSheets]

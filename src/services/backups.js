@@ -16,7 +16,7 @@ function signingKey() {
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) fail(503, "Configure JWT_SECRET before using backups");
   return new TextEncoder().encode(process.env.JWT_SECRET);
 }
-const countOrder = ["sales", "expenses", "customers", "day_sessions", "cash_movements", "loyalty_transactions", "advance_orders"];
+const countOrder = ["sales", "expenses", "customers", "day_sessions", "cash_movements", "loyalty_transactions", "advance_orders", "table_orders"];
 const table = (name) => sql(`pos.${name}`);
 async function tableCounts(tx = sql) {
   const counts = {};

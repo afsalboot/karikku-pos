@@ -82,7 +82,7 @@ export default function KitchenScreen() {
             return (
               <li key={order._id} className={cx("kitchen-order flex flex-col overflow-hidden rounded-card border-2 bg-surface animate-fade-in", minutes >= LATE ? "border-danger" : minutes >= SLOW ? "border-warning" : "border-line")}>
                 <div className="flex items-center justify-between gap-3 border-b border-line-soft px-4 py-3">
-                  <strong className={cx("min-w-0 break-words font-display font-bold leading-none", order.token ? "text-[44px]" : "text-[22px]")}>{label(order)}</strong>
+                  <strong className={cx("min-w-0 break-words font-display font-bold leading-none", order.token ? "text-[44px]" : order.table ? "text-[30px]" : "text-[22px]")}>{label(order)}</strong>
                   <span className="flex min-w-0 flex-col items-end gap-0.5 text-right">
                     <b className={cx("whitespace-nowrap text-[16px]", minutes >= LATE ? "text-danger-ink" : minutes >= SLOW ? "text-warning" : "text-fg-2")}>{ago(minutes)}</b>
                     {order.orderType && <span className="line-clamp-1 text-[14px] font-semibold text-fg">{order.orderType}</span>}
@@ -102,6 +102,7 @@ export default function KitchenScreen() {
                     </li>
                   ))}
                 </ul>
+                {order.note && <p className="mx-4 mb-3 rounded-lg bg-warning-soft px-2.5 py-1 text-[16px] font-semibold text-warning [overflow-wrap:anywhere]">{order.note}</p>}
                 <div className="px-4 pb-4 pt-1">
                   <button type="button" className={cx(btn("primary", "lg"), "w-full")} disabled={busy[order._id]} aria-label={`Order ${label(order)} is ready`} onClick={() => mark(order, "ready")}>
                     <Check size={22} aria-hidden="true" />Ready

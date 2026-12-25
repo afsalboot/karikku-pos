@@ -103,6 +103,7 @@ export function clientSettings(settings, user) {
     kitchen: value.kitchen,
     orderTypes: value.orderTypes,
     happyHour: value.happyHour,
+    qrMenu: { ...value.qrMenu, tables: [] },
     checkout: value.checkout,
     receipt: value.receipt,
     discounts: value.discounts,

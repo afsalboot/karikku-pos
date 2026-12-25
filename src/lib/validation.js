@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { checkoutSettingsSchema, receiptSettingsSchema, discountSettingsSchema, kitchenSettingsSchema, loyaltySettingsSchema, orderTypeSettingsSchema, happyHourSettingsSchema } from "./settings-validation.js";
+import { checkoutSettingsSchema, receiptSettingsSchema, discountSettingsSchema, kitchenSettingsSchema, loyaltySettingsSchema, orderTypeSettingsSchema, happyHourSettingsSchema, qrMenuSettingsSchema } from "./settings-validation.js";
 import { normalizePhone } from "./customer.js";
 import { businessDate } from "./dates.js";
 import { PERMISSION_KEYS } from "./permissions.js";
@@ -302,6 +302,7 @@ export const settingSchema = z
     kitchen: kitchenSettingsSchema.optional(),
     orderTypes: orderTypeSettingsSchema.optional(),
     happyHour: happyHourSettingsSchema.optional(),
+    qrMenu: qrMenuSettingsSchema.optional(),
     loyalty: loyaltySettingsSchema.optional(),
     upiId: z.string().trim().max(100).refine(v=>!v||/^[\w.\-]+@[\w.\-]+$/.test(v), "Enter a valid UPI ID").optional(),
     dailyTarget: z.number().int().min(0).max(100000000).optional(),
@@ -408,6 +409,34 @@ export const advanceOrderActionSchema = z.discriminatedUnion("action", [
   }).strict(),
   z.object({ action: z.literal("cancel"), reason: text(300), keepAdvance: z.boolean() }).strict(),
 ]);
+// From a customer's phone, which is not signed in: small limits.
+export const tableOrderSchema = z
+  .object({
+    requestId: z.string().uuid(),
+    guest: z.string().uuid(),
+    name: z.string().trim().max(60).default(""),
+    note: z.string().trim().max(200).default(""),
+    shownTotal: billAmount,
+    items: cartItems.max(40),
+  })
+  .strict();
+export const tableActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.enum(["accept", "ready", "served"]) }).strict(),
+  z.object({ action: z.literal("decline"), reason: text(200) }).strict(),
+  z.object({ action: z.literal("update"), quantities: z.array(z.number().int().min(0).max(999)).min(1).max(100) }).strict(),
+]);
+export const tableBillSchema = z
+  .object({
+    requestId: z.string().uuid(),
+    ids: z.array(id).min(1).max(100),
+    shownTotal: billAmount,
+    orderType,
+    customer: customerSchema.optional(),
+    paymentMethod: z.enum(["Cash", "UPI", "Card", "Split"]),
+    payments: z.array(z.object({ method: z.enum(["Cash", "UPI", "Card"]), amount: billAmount }).strict()).min(2).max(3).optional(),
+    cashReceived: billAmount.optional(),
+  })
+  .strict();
 export const itemRefundSchema = z
   .object({
     requestId: z.string().uuid(),

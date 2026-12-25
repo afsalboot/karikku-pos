@@ -6,6 +6,10 @@ export const kitchenDefaults = { tokens: false, ticket: false, autoPrint: true, 
 // The shop's own names for how an order leaves: typed in Settings.
 export const orderTypeDefaults = { enabled: false, types: ["Counter", "Takeaway", "Delivery"] };
 export const happyHourDefaults = { enabled: false, rules: [] };
+// A QR code on each table opens the menu; `ordering` lets customers order from it.
+export const qrMenuDefaults = { enabled: false, ordering: true, tables: [] };
+export const qrMenuOf = (settings) => ({ ...qrMenuDefaults, ...settings?.qrMenu });
+export const tableOrdersOn = (settings) => { const { enabled, ordering } = qrMenuOf(settings); return enabled && ordering; };
 export const orderTypesOf = (settings) => (settings?.orderTypes?.enabled ? settings.orderTypes.types : []);
 // Which extra screens work now. "Order ready" calls token numbers that the
 // kitchen screen marks as ready, so it needs both.
@@ -27,7 +31,7 @@ export const businessSnapshot = (settings) => ({
   receipt: settings.receipt,
 });
 export function settingsWithDefaults(settings) {
-  return { ...settings, upiId: settings.upiId || "", dailyTarget: Number(settings.dailyTarget) || 0, checkout: { ...checkoutDefaults, ...settings.checkout }, receipt: { ...receiptDefaults, ...settings.receipt }, discounts: { ...discountDefaults, ...settings.discounts }, kitchen: { ...kitchenDefaults, ...settings.kitchen }, orderTypes: { ...orderTypeDefaults, ...settings.orderTypes }, happyHour: { ...happyHourDefaults, ...settings.happyHour } };
+  return { ...settings, upiId: settings.upiId || "", dailyTarget: Number(settings.dailyTarget) || 0, checkout: { ...checkoutDefaults, ...settings.checkout }, receipt: { ...receiptDefaults, ...settings.receipt }, discounts: { ...discountDefaults, ...settings.discounts }, kitchen: { ...kitchenDefaults, ...settings.kitchen }, orderTypes: { ...orderTypeDefaults, ...settings.orderTypes }, happyHour: { ...happyHourDefaults, ...settings.happyHour }, qrMenu: qrMenuOf(settings) };
 }
 export function validateCheckoutSettings(input, settings) {
   const { checkout } = settingsWithDefaults(settings);

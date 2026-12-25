@@ -7,6 +7,7 @@ import UsersManagement from "@/components/users-management";
 import SettingsWorkspace from "@/components/settings-workspace";
 import CustomersWorkspace from "@/components/customers-workspace";
 import OrdersWorkspace from "@/components/orders/orders-workspace";
+import TablesWorkspace from "@/components/tables/tables-workspace";
 import { canAccessSection } from "@/lib/navigation";
 export default async function WorkspacePage({ params, searchParams }) {
   const { section } = await params;
@@ -19,6 +20,7 @@ export default async function WorkspacePage({ params, searchParams }) {
       "settings",
       "customers",
       "orders",
+      "tables",
     ].includes(section)
   )
     notFound();
@@ -27,6 +29,7 @@ export default async function WorkspacePage({ params, searchParams }) {
   const views = {
     customers: CustomersWorkspace,
     orders: OrdersWorkspace,
+    tables: TablesWorkspace,
     products: ProductsWorkspace,
     expenses: ExpensesWorkspace,
     "day-closing": DayWorkspace,

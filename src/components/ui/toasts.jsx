@@ -23,7 +23,7 @@ export default function Toasts({ theme }) {
       position={wide ? "bottom-right" : "bottom-center"}
       duration={4000}
       offset={wide ? 24 : { bottom: "calc(92px + env(safe-area-inset-bottom))" }}
-      mobileOffset={{ bottom: "calc(92px + env(safe-area-inset-bottom))" }}
+      mobileOffset={{ top: "calc(12px + env(safe-area-inset-top))", bottom: "calc(92px + env(safe-area-inset-bottom))" }}
       toastOptions={{
         classNames: {
           toast:

@@ -16,6 +16,9 @@ export const happyHourSettingsSchema = z.object({ enabled: z.boolean(), rules: z
   if (rule.from === rule.to) ctx.addIssue({ code: "custom", path: ["to"], message: "Choose a different end time" });
   if (rule.type === "percentage" && rule.value > 100) ctx.addIssue({ code: "custom", path: ["value"], message: "A percentage cannot be more than 100" });
 })).max(10) }).strict();
+export const qrMenuSettingsSchema = z.object({ enabled: z.boolean(), ordering: z.boolean(), tables: z.array(z.object({
+  id: z.string().regex(/^[a-z0-9]{8}$/), name: z.string().trim().min(1, "Type a name, or remove this table").max(30), code: z.string().regex(/^[a-z0-9]{12}$/),
+}).strict()).max(100).refine(v => unique(v.map(t => t.name.trim())), "Each table needs its own name").refine(v => new Set(v.map(t => t.id)).size === v.length && new Set(v.map(t => t.code)).size === v.length, "Remove the last table and add it again") }).strict().refine(v => !v.enabled || v.tables.length > 0, { message: "Add at least one table", path: ["tables"] });
 export const loyaltySettingsSchema = z.object({
   enabled: z.boolean(), allowRewardStacking: z.boolean(),
   wallet: z.object({ enabled: z.boolean(), cashbackPercentage: percent, minimumBillAmount: amount, maximumCashbackPerSale: amount, minimumRedemption: amount, maximumRedemptionPercent: percent, allowWithOtherRewards: z.boolean(), expiryMonths: z.number().int().min(0).max(120) }).strict(),

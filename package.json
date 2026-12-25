@@ -16,6 +16,7 @@
     "setup:supabase": "node scripts/setup-supabase.mjs",
     "test:screens": "node scripts/test-screens.mjs",
     "test:orders": "node scripts/test-orders.mjs",
+    "test:tables": "node scripts/test-tables.mjs",
     "test:held-bills": "node scripts/test-held-bills.mjs",
     "test:offline": "node scripts/test-offline-tokens-profit.mjs",
     "test:loyalty-expiry": "node scripts/test-loyalty-expiry.mjs",

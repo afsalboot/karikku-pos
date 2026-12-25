@@ -32,6 +32,7 @@ export const CustomersIcon = makeIcon(
 );
 export const ExpensesIcon = makeIcon("M3 7h18v12H3zM3 7l3-3h12l3 3M16 13h2", "ExpensesIcon");
 export const ReportsIcon = makeIcon("M4 20V10M10 20V4M16 20v-7M2 20h20", "ReportsIcon");
+export const TablesIcon = makeIcon("M3 9h18M5 9l1-4h12l1 4M7 9v10M17 9v10M7 14h10", "TablesIcon");
 export const ScreenIcon = makeIcon("M3 5h18v11H3zM8 20h8M12 16v4", "ScreenIcon");
 export const HomeIcon = makeIcon("M4 11l8-7 8 7v9h-5v-6H9v6H4z", "HomeIcon");
 export const MenuIcon = makeIcon("M4 7h16M4 12h16M4 17h16", "MenuIcon");

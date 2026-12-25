@@ -24,6 +24,7 @@ import {
   SalesIcon,
   ScreenIcon,
   SettingsIcon,
+  TablesIcon,
 } from "@/components/ui/nav-icons";
 import { toast } from "sonner";
 import { api } from "@/lib/client";
@@ -32,22 +33,24 @@ import { settleOfflineSales } from "@/lib/offline/offline-sales";
 import { clearSavedPage } from "@/lib/offline/page-cache";
 import { canAccessSection } from "@/lib/navigation";
 import { homePath } from "@/lib/permissions";
-import { screensOn } from "@/lib/settings-config";
+import { screensOn, tableOrdersOn } from "@/lib/settings-config";
 import { tidyCustomer } from "@/lib/customer-display";
 import { watchKeyboard } from "./keyboard-watch";
 import NetworkStatus from "@/components/offline/network-status";
 import ThemeToggle, { setTheme, useTheme } from "@/components/ui/theme-toggle";
+import { TableAlertsProvider, WaitingBadge } from "@/components/tables/table-alerts";
 import Toasts from "@/components/ui/toasts";
 import { cx, iconBtn, overline } from "@/components/ui/kit";
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
 
-// Rail order: Dashboard, Sales, Products, Customers, a gap, Expenses, Reports.
+// Rail order: Dashboard, Sales, Tables (when customers can order there), Orders, Products, Customers, a gap, Expenses, Reports.
 const railGroups = [
   [
     ["Dashboard", "/dashboard", DashboardIcon],
     ["Sales", "/sales", SalesIcon],
+    ["Tables", "/tables", TablesIcon],
     ["Orders", "/orders", OrdersIcon],
     ["Products", "/products", ProductsIcon],
     ["Customers", "/customers", CustomersIcon],
@@ -59,6 +62,7 @@ const railGroups = [
 ];
 // Phone "More": the screens without a bottom-bar tab, then the account group.
 const moreLinks = [
+  ["Table orders", "/tables", TablesIcon, "Sent from the QR code on a table"],
   ["Advance orders", "/orders", OrdersIcon, "Orders for a later day"],
   ["Customers", "/customers", CustomersIcon, "Buyers and their history"],
   ["Expenses", "/expenses", ExpensesIcon, "Money going out"],
@@ -143,7 +147,8 @@ export default function AppShell({ user, settings, children }) {
       document.removeEventListener("keydown", dismiss);
     };
   }, []);
-  const permitted = ([, path]) => canAccessSection(user, path.slice(1));
+  const tablesOn = tableOrdersOn(settings);
+  const permitted = ([, path]) => canAccessSection(user, path.slice(1)) && (path !== "/tables" || tablesOn);
   const groups = railGroups
     .map((items) => items.filter(permitted))
     .filter((items) => items.length);
@@ -178,6 +183,7 @@ export default function AppShell({ user, settings, children }) {
   };
   return (
     <AuthContext.Provider value={{ user, settings }}>
+     <TableAlertsProvider on={tablesOn}>
       <MotionConfig reducedMotion="user">
         <Toasts theme={theme} />
         <div className="pos-app group/app flex min-h-dvh bg-bg">
@@ -244,6 +250,7 @@ export default function AppShell({ user, settings, children }) {
                           className="relative shrink-0"
                         />
                         <span className="relative max-w-full truncate">{label}</span>
+                        {href === "/tables" && <WaitingBadge className="absolute right-2 top-1" />}
                       </Link>
                     );
                   })}
@@ -360,6 +367,7 @@ export default function AppShell({ user, settings, children }) {
           />
         </div>
       </MotionConfig>
+     </TableAlertsProvider>
     </AuthContext.Provider>
   );
 }
@@ -445,6 +453,7 @@ function BottomBar({ pathname, permitted, moreOpen, onMore, onTab }) {
         {moreOpen && pill}
         {icon(MenuIcon, moreOpen)}
         More
+        {!moreOpen && <WaitingBadge className="absolute right-2 top-0.5" />}
       </button>
     </nav>
   );
@@ -487,6 +496,7 @@ function MorePanel({ user, screens, role, initial, theme, permitted, pathname, p
           <span className="block text-[15px] font-semibold">{label}</span>
           <span className="block text-[13px] text-fg-2">{hint}</span>
         </span>
+        {href === "/tables" && <WaitingBadge />}
         <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-fg-2" />
       </Link>
     ));

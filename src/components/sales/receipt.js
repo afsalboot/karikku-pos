@@ -75,6 +75,7 @@ export function Receipt({ sale, contentRef, loyaltyEnabled = false }) {
       {sale.status !== "COMPLETED" && <p className="receipt-status border-2 border-solid border-black py-0.5 text-center text-[1.1em] font-extrabold">{sale.status}</p>}
       <dl className="receipt-date grid grid-cols-[auto_1fr] gap-x-[2.5mm] text-[0.95em] [&_dd]:m-0">
         <dt>Date</dt><dd>{when}</dd>
+        {sale.tableName && <><dt>Served at</dt><dd className="receipt-table font-bold">{sale.tableName}</dd></>}
         {sale.orderType && <><dt>Order</dt><dd className="receipt-order-type font-bold">{sale.orderType}</dd></>}
         {preferences.showCashier && sale.cashier?.name && <><dt>Cashier</dt><dd>{sale.cashier.name}</dd></>}
         {customer && <><dt>Customer</dt><dd className="font-bold">{sale.customer.name}</dd></>}
@@ -180,6 +181,7 @@ export function KitchenTicket({ sale }) {
           ? <p className="kitchen-token text-[3.4em] font-extrabold leading-none">{token}</p>
           : <p className="text-[1.6em] font-extrabold leading-tight">{sale.invoiceNumber}</p>}
       </header>
+      {sale.tableName && <p className="text-center text-[1.5em] font-extrabold leading-tight">{sale.tableName}</p>}
       {sale.orderType && <p className="kitchen-order-type text-center text-[1.5em] font-extrabold leading-tight">{sale.orderType}</p>}
       <p className="border-b-2 border-solid border-black pb-1 text-center text-[0.85em]">{token && `${sale.invoiceNumber} · `}{printedAt(sale.createdAt)}</p>
       {sale.items.map((item, index) => (
@@ -193,6 +195,7 @@ export function KitchenTicket({ sale }) {
           </div>
         </section>
       ))}
+      {sale.note && <p className="border-2 border-solid border-black px-1.5 font-bold">{sale.note}</p>}
       <p className="flex justify-between gap-2 font-bold"><span>{count} {count === 1 ? "item" : "items"}</span>{sale.customer?.name && <span className="truncate">{sale.customer.name}</span>}</p>
       <div className="flex h-[10mm] min-h-[10mm] w-full items-end justify-center" aria-hidden="true"><span className="receipt-end-mark block w-[4mm] border-b-[0.25mm] border-solid border-black" /></div>
     </article>

@@ -203,8 +203,8 @@ export async function sales(request, recordId) {
   return ok(publicSale(result), "Sale completed successfully", 201);
 }
 
-export const pricesChanged = () => {
-  throw Object.assign(new Error("Prices changed while this sale was open. Check the new total and try again"), { status: 409, reason: "PRICES_CHANGED" });
+export const pricesChanged = (message = "Prices changed while this sale was open. Check the new total and try again") => {
+  throw Object.assign(new Error(message), { status: 409, reason: "PRICES_CHANGED" });
 };
 
 // The products on a bill, with everything inside its combos.

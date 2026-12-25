@@ -83,7 +83,8 @@ export function useAwake() {
 
 // A short two-note bell. Browsers allow sound only after a tap, so it starts
 // with the page's sound button, or the first tap when it was left on.
-export function useChime(name) {
+// `usual` is what a device that never chose does.
+export function useChime(name, usual = false) {
   const key = `karikku:sound:${name}`;
   const [on, setOn] = useState(false);
   const audio = useRef(null);
@@ -108,8 +109,8 @@ export function useChime(name) {
     await audio.current.resume().catch(() => {});
   }, []);
   useEffect(() => {
-    let saved = false;
-    try { saved = localStorage.getItem(key) === "on"; } catch {}
+    let saved = usual;
+    try { saved = (localStorage.getItem(key) || (usual ? "on" : "off")) === "on"; } catch {}
     if (!saved) return;
     const first = () => start();
     // After this render: the server cannot know what this device chose.
@@ -119,7 +120,7 @@ export function useChime(name) {
       clearTimeout(timer);
       document.removeEventListener("pointerdown", first);
     };
-  }, [key, start]);
+  }, [key, usual, start]);
   useEffect(() => () => { audio.current?.close().catch(() => {}); audio.current = null; }, []);
   async function toggle() {
     const next = !on;
