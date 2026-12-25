@@ -56,6 +56,14 @@ export async function tableMenu(request, code) {
     ]);
     return ok({ orders: orders.map(guestOrder), calls: calls.map((call) => call.kind), payFirst: shop.qr.payFirst });
   }
+  return ok({
+    shop: shop.name, table: shop.table.name, ordering: shop.qr.ordering, calls: shop.qr.calls, payFirst: shop.qr.payFirst, open: shop.open, notes: shop.notes, gst: shop.gst,
+    ...(await customerMenu(shop.happyHour)),
+  });
+}
+
+// The menu as customers see it: on their phone and in the menu book.
+export async function customerMenu(happyHour) {
   const [categories, products] = await Promise.all([
     sql`select _id, name from pos.categories where active order by sort_order nulls last, name`,
     sql`select _id, name, category_id, base_price, image_url, available, special, variants_enabled, addons_enabled, variants, addons, discount, combo, labels, active
@@ -72,11 +80,7 @@ export async function tableMenu(request, code) {
     const plain = (options) => options.map(({ _id, name, price }) => ({ _id, name, price }));
     return { ...product, ...inside, variants: plain(product.variants), addons: plain(product.addons), categoryId: named.get(product.categoryId) };
   });
-  const { today, happy } = priceMoment(shop.happyHour);
-  return ok({
-    shop: shop.name, table: shop.table.name, ordering: shop.qr.ordering, calls: shop.qr.calls, payFirst: shop.qr.payFirst, open: shop.open, notes: shop.notes, gst: shop.gst,
-    today, happy, categories: categories.filter((category) => shown.some((product) => product.categoryId._id === category._id)), products: shown,
-  });
+  return { ...priceMoment(happyHour), categories: categories.filter((category) => shown.some((product) => product.categoryId._id === category._id)), products: shown };
 }
 
 // Only what this phone sent, and only while nobody has started on it.

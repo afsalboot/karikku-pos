@@ -46,7 +46,7 @@ test("quick cash offers notes a customer would hand over", () => {
   assert.deepEqual(quickAmounts(20), [50, 100, 200, 500]);
 });
 test("the order screen needs tokens and the kitchen screen", () => {
-  assert.deepEqual(screensOn(undefined), { kitchen: false, orders: false, customer: false });
+  assert.deepEqual(screensOn(undefined), { kitchen: false, orders: false, customer: false, menu: false });
   assert.equal(screensOn({ orderScreen: true, screen: true }).orders, false);
   assert.equal(screensOn({ orderScreen: true, screen: true, tokens: true }).orders, true);
 });

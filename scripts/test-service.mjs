@@ -450,6 +450,14 @@ try {
   await api(anu, `/kitchen/${token._id}`, "PATCH", { state: "ready" });
   await screen.waitForFunction((n) => window.said.includes(`Token ${n} is ready`), token.tokenNumber);
   check((await screen.evaluate(() => window.said)).length, 2, "Said once");
+  await screen.getByRole("button", { name: `Call token ${token.tokenNumber} again` }).click();
+  await screen.waitForFunction(() => window.said.length === 3);
+  await saveSettings({ kitchen: { tokens: true, ticket: false, autoPrint: false, screen: true, orderScreen: true, sayTimes: 3 } });
+  const { data: thrice } = await sell({ shownTotal: 160 });
+  await screen.getByText(String(thrice.tokenNumber), { exact: true }).first().waitFor();
+  await api(anu, `/kitchen/${thrice._id}`, "PATCH", { state: "ready" });
+  await screen.waitForFunction(() => window.said.length >= 6);
+  check((await screen.evaluate(() => window.said)).slice(3), Array(3).fill(`Token ${thrice.tokenNumber} is ready`), "Said three times when chosen");
   await shot("screen", "service-voice");
   // Paid first, on the Tables page and the customer's phone
   await saveSettings({ qrMenu: qr({ payFirst: true }), kitchen: { ...kitchenOn, screen: false } });

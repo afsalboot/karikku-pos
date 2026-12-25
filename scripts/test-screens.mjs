@@ -57,7 +57,7 @@ try {
   check((await api(tv, "/order-board")).enabled, false, "No token numbers, no order screen");
   check((await api(tv, "/kitchen")).orders[0].token, "", "Works with bill numbers too");
   await saveSettings({ kitchen: { tokens: true, ticket: false, autoPrint: true } });
-  check((await api(owner, "/settings")).kitchen, { tokens: true, ticket: false, autoPrint: true, screen: true, orderScreen: true, customerDisplay: true }, "An older Settings page keeps the screens");
+  check((await api(owner, "/settings")).kitchen, { tokens: true, ticket: false, autoPrint: true, screen: true, orderScreen: true, customerDisplay: true, sayTimes: 1, menuBook: false, menuTheme: "standard" }, "An older Settings page keeps the screens");
   await api(tv, "/kitchen", "POST", { ids: (await api(tv, "/kitchen")).orders.map((o) => o._id) });
   check((await api(tv, "/kitchen")).orders, []);
 
@@ -72,7 +72,7 @@ try {
   ok(!/9876543210|total|price|payment/i.test(JSON.stringify(orders)), "No prices or phone numbers in the kitchen");
   const state = (sale, value) => send(tv, `/kitchen/${sale._id}`, "PATCH", { state: value });
   check((await state(one, "ready")).status, 200);
-  check(await api(tv, "/order-board"), { enabled: true, name: "Karikku Juice Shop", preparing: ["2"], ready: ["1"] });
+  check(await api(tv, "/order-board"), { enabled: true, name: "Karikku Juice Shop", sayTimes: 1, preparing: ["2"], ready: ["1"] });
   await state(two, "ready");
   check((await api(tv, "/order-board")).ready, ["2", "1"], "Newest first");
   await state(one, "waiting");

@@ -15,7 +15,7 @@ const sections = new Set([
   "account",
 ]);
 // Full-screen pages outside the workspace: a second tablet or a TV.
-const screens = new Set(["kitchen", "orders-ready", "customer-display"]);
+const screens = new Set(["kitchen", "orders-ready", "customer-display", "menu-book"]);
 
 // True when the first segment of a path is a page of the signed-in
 // workspace. Anything else (such as the removed /help) is a 404.

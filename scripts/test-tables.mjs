@@ -282,7 +282,7 @@ try {
   const panel = admin.locator("#more-panel"), backToMore = admin.getByRole("button", { name: "Back to More" });
   check(await panel.evaluate((element) => element.scrollHeight <= element.clientHeight), true, "Everything in More without scrolling");
   // The new-order message lies over the top of the page for its 20 seconds.
-  const quiet = await admin.addStyleTag({ content: "[data-sonner-toaster] { display: none; }" });
+  await admin.addStyleTag({ content: "[data-sonner-toaster] { display: none; }" });
   await shot("admin", "more-phone");
   await panel.getByRole("button", { name: "Close More" }).click();
   await panel.waitFor({ state: "detached" });
@@ -306,7 +306,40 @@ try {
     await panel.waitFor({ state: "detached" });
     await backToMore.click();
   }
-  await quiet.evaluate((style) => style.remove());
+  // The phone's Back button returns to the menu, not to the page before it.
+  await admin.goto(`${base}/dashboard`);
+  await admin.addStyleTag({ content: "[data-sonner-toaster] { display: none; }" });
+  const openMore = () => admin.locator(".bottom-bar").getByRole("button", { name: "More" }).click();
+  for (const [name, path] of [["Products", "products"], ["Advance orders", "orders"], ["Customers", "customers"], ["Cash register", "day-closing"], ["Expenses", "expenses"], ["Reports", "reports"], ["Settings", "settings"], ["Users and roles", "users"], ["Your account", "account"]]) {
+    if (!(await panel.count())) await openMore();
+    await panel.getByRole("link", { name }).click();
+    await admin.waitForURL(`**/${path}`);
+    await panel.waitFor({ state: "detached" });
+    await admin.goBack();
+    await admin.waitForURL("**/dashboard");
+    await panel.waitFor({ timeout: 5000 }).catch(() => assert.fail(`Back from ${name} did not open More`));
+    checks += 1;
+  }
+  // Two pages from the menu, one after the other, with a refresh: one Back is enough.
+  await panel.getByRole("link", { name: "Customers" }).click();
+  await admin.waitForURL("**/customers");
+  await backToMore.click();
+  await panel.getByRole("link", { name: "Expenses" }).click();
+  await admin.waitForURL("**/expenses");
+  await admin.reload();
+  await admin.addStyleTag({ content: "[data-sonner-toaster] { display: none; }" });
+  await backToMore.waitFor();
+  await admin.goBack();
+  await admin.waitForURL("**/dashboard");
+  await panel.waitFor();
+  await panel.getByRole("button", { name: "Close More" }).click();
+  // A page opened another way goes back the usual way.
+  await admin.locator(".bottom-bar a[href='/sales']").click();
+  await admin.waitForURL("**/sales");
+  await admin.goBack();
+  await admin.waitForURL("**/dashboard");
+  check(await panel.count(), 0);
+  await openMore();
   await admin.locator("#more-panel").getByRole("link", { name: "Products" }).click();
   await admin.waitForURL("**/products");
   await admin.locator(".bottom-bar a[href='/tables']").click();

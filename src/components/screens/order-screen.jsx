@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useAwake, useChime, useLive, useVoice } from "@/hooks/useLive";
 import { cx } from "@/components/ui/kit";
 import { Lost, ScreenOff, ScreenTools } from "./screen-bits";
@@ -15,16 +15,18 @@ export default function OrderScreen() {
   const sound = useChime("orders");
   const voice = useVoice("orders");
   const seen = useRef(null);
-  const { ring } = sound, { say } = voice;
+  const { ring } = sound, { say } = voice, times = data?.sayTimes || 1;
+  // After the bell. Not stopped by the next update: every number is said.
+  const call = useCallback((tokens) => {
+    ring();
+    setTimeout(() => tokens.forEach((token) => { for (let i = 0; i < times; i += 1) say(`Token ${spoken(token)} is ready`); }), 700);
+  }, [ring, say, times]);
   useEffect(() => {
     if (!data) return;
     const fresh = seen.current ? data.ready.filter((token) => !seen.current.includes(token)) : [];
     seen.current = data.ready;
-    if (!fresh.length) return;
-    ring();
-    // After the bell. Not stopped by the next update: every number is said.
-    setTimeout(() => fresh.toReversed().forEach((token) => say(`Token ${spoken(token)} is ready`)), 700);
-  }, [data, ring, say]);
+    if (fresh.length) call(fresh.toReversed());
+  }, [data, call]);
   if (data && !data.enabled)
     return <ScreenOff title="The order screen is off" text="It needs Token numbers, the Kitchen screen and the “Order ready” screen turned on in Settings, under Tokens and kitchen and Extra screens." />;
   const ready = data?.ready || [], preparing = data?.preparing || [];
@@ -41,7 +43,8 @@ export default function OrderScreen() {
           {ready.length ? (
             <ul className="m-0 flex list-none flex-wrap content-start items-start gap-3 p-0 md:gap-5" aria-live="polite">
               {ready.map((token, i) => (
-                <li key={token} className={cx("min-w-[2ch] rounded-[20px] bg-white/45 px-5 py-2 text-center font-display font-bold leading-none tabular-nums animate-pop-in md:px-8 md:py-4", i === 0 ? "text-[clamp(72px,13vw,220px)]" : "text-[clamp(48px,7vw,120px)]")}>{token}</li>
+                // Tapped by staff when nobody came: the same call again.
+                <li key={token} className="flex"><button type="button" aria-label={`Call token ${token} again`} title="Tap to call this number again" onClick={() => call([token])} className={cx("cursor-pointer transition-transform active:scale-95 min-w-[2ch] rounded-[20px] bg-white/45 px-5 py-2 text-center font-display font-bold leading-none tabular-nums animate-pop-in md:px-8 md:py-4", i === 0 ? "text-[clamp(72px,13vw,220px)]" : "text-[clamp(48px,7vw,120px)]")}>{token}</button></li>
               ))}
             </ul>
           ) : <p className="text-[clamp(18px,2vw,32px)]">Your number shows here when your order is ready.</p>}

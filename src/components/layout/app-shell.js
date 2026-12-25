@@ -6,7 +6,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { MotionConfig, motion } from "framer-motion";
 import { ChevronDown, ChevronLeft, ChevronRight, Moon, Plus, Sun, X } from "lucide-react";
 import {
@@ -88,6 +88,7 @@ function screenLinks(settings) {
     on.kitchen && ["Kitchen screen", "/kitchen", ScreenIcon, "Orders to make"],
     on.orders && ["Order ready screen", "/orders-ready", ScreenIcon, "Token numbers to collect"],
     on.customer && ["Customer display", "/customer-display", ScreenIcon, "Items, total and QR code"],
+    on.menu && ["Menu book", "/menu-book", ScreenIcon, "The menu as a book to turn"],
   ].filter(Boolean);
 }
 // Profile menu (tablet and desktop): Your account, Settings, Cash register.
@@ -105,6 +106,10 @@ const titles = [
   ["Settings", "/settings"],
   ...railGroups.flat(),
 ];
+// The page last opened from More, kept through a refresh.
+const FROM_MORE = "karikku:from-more";
+const rememberMore = (href) => { try { sessionStorage.setItem(FROM_MORE, href); } catch {} };
+const openedFromMore = () => { try { return sessionStorage.getItem(FROM_MORE); } catch { return null; } };
 const isActive = (pathname, href) =>
   pathname === href || pathname.startsWith(`${href}/`);
 
@@ -129,11 +134,26 @@ export default function AppShell({ user, settings, push = false, children }) {
   }, [section]);
   useEffect(() => watchKeyboard(), []);
   useEffect(() => { if (section !== "pos") tidyCustomer(); }, [section]);
-  // Any navigation closes the More panel.
+  // Any navigation closes the More panel, except Back from a page that was
+  // opened there: that returns to the menu, over the page it was opened on.
+  const [backToMore, setBackToMore] = useState(false);
   if (moreAt !== pathname) {
     setMoreAt(pathname);
-    setMoreOpen(false);
+    setMoreOpen(backToMore);
+    setBackToMore(false);
   }
+  const onBack = useEffectEvent(() => {
+    if (location.pathname === pathname || !matchMedia("(width < 768px)").matches) return;
+    setBackToMore(openedFromMore() === pathname);
+  });
+  useEffect(() => {
+    // Added once: Next shows the other page in the middle of this event, and a
+    // listener swapped for a new one at that moment is never called. Capture,
+    // so it runs before Next's own.
+    const back = () => onBack();
+    window.addEventListener("popstate", back, true);
+    return () => window.removeEventListener("popstate", back, true);
+  }, []);
   useEffect(() => {
     function dismiss(event) {
       const profile = profileRef.current;
@@ -501,6 +521,10 @@ function MorePanel({ user, screens, role, initial, theme, permitted, tablesOn, p
   }, [onClose]);
   // Advance orders for today, so they are not forgotten behind this menu.
   const due = useData("/advance-orders?view=due").data?.today || 0;
+  // From one More page to another: the second takes the first one's place, so
+  // Back always goes to the menu and not through every page looked at.
+  const replace = morePaths.includes(pathname) && openedFromMore() === pathname;
+  const open = (href) => (isActive(pathname, href) ? onClose() : rememberMore(href));
   const groups = [...moreGroups, ["Extra screens", screens]]
     .map(([name, links]) => [name, links.filter((link) => permitted(link) && (link[1] !== "/products" || tablesOn))])
     .filter(([, links]) => links.length);
@@ -526,7 +550,8 @@ function MorePanel({ user, screens, role, initial, theme, permitted, tablesOn, p
                 <Link
                   key={href}
                   href={href}
-                  onClick={() => isActive(pathname, href) && onClose()}
+                  replace={replace}
+                  onClick={() => open(href)}
                   className="relative flex min-h-[80px] flex-col items-center justify-center gap-1.5 rounded-card border border-line bg-surface px-1.5 py-2 text-center text-fg transition-transform hover:text-fg active:scale-[.96] aria-[current=page]:border-brand aria-[current=page]:bg-brand-soft"
                   aria-current={isActive(pathname, href) ? "page" : undefined}
                 >
@@ -539,7 +564,7 @@ function MorePanel({ user, screens, role, initial, theme, permitted, tablesOn, p
           </section>
         ))}
         <section aria-label="You" className="mt-1 overflow-hidden rounded-card border border-line bg-surface">
-          <Link href="/account" onClick={() => isActive(pathname, "/account") && onClose()} aria-label="Your account" aria-current={isActive(pathname, "/account") ? "page" : undefined} className="flex min-h-16 items-center gap-3 px-3.5 text-fg hover:text-fg aria-[current=page]:bg-brand-soft">
+          <Link href="/account" replace={replace} onClick={() => open("/account")} aria-label="Your account" aria-current={isActive(pathname, "/account") ? "page" : undefined} className="flex min-h-16 items-center gap-3 px-3.5 text-fg hover:text-fg aria-[current=page]:bg-brand-soft">
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand font-semibold text-on-brand">{initial}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[15px] font-semibold">{user.name} <span className="font-normal text-fg-2">({role})</span></span>
