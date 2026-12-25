@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { sql, defined } from "../lib/db.js";
 import { fail, requireUser } from "../lib/auth.js";
 import { body, ok } from "../lib/http.js";
@@ -10,6 +11,7 @@ import { orderTypesOf, qrMenuOf, screensOn, settingsWithDefaults } from "../lib/
 import { CODE_LENGTH, mergeItems } from "../lib/table-orders.js";
 import { createSale, menuFor, openDay, pricesChanged, publicSale, saveCustomer, withCosts } from "./sales.js";
 import { transaction } from "./settings.js";
+import { notifyStaff } from "./push.js";
 
 const WAITING_LIMIT = 5, HOURLY_LIMIT = 30, UNITS_LIMIT = 60;
 
@@ -72,6 +74,7 @@ async function placeOrder(request, shop) {
   const input = tableOrderSchema.parse(await body(request)), { table } = shop;
   if (!shop.qr.ordering) fail(409, "Please order at the counter");
   if (input.items.reduce((sum, item) => sum + item.quantity, 0) > UNITS_LIMIT) fail(400, "That is a big order! Please order it at the counter");
+  let fresh = false;
   const order = await sql.begin(async (tx) => {
     // One order at a time for each table, so the limits below hold.
     await tx`select pg_advisory_xact_lock(hashtext(${`table:${table.id}`}))`;
@@ -98,8 +101,16 @@ async function placeOrder(request, shop) {
     const [created] = await tx`insert into pos.table_orders ${tx({
       requestId: input.requestId, guestId: input.guest, tableId: table.id, tableName: table.name, customerName: input.name, note: input.note, items, total,
     })} returning *`;
+    fresh = true;
     return created;
   });
+  if (fresh)
+    after(() => notifyStaff({
+      title: `New order from ${order.tableName}`,
+      text: `${order.items.map((item) => `${item.quantity} × ${item.productName}`).join(", ").slice(0, 160)} · ₹${order.total}`,
+      path: "/tables",
+      tag: order._id,
+    }));
   return ok(guestOrder(order), "Order sent", 201);
 }
 const totalOf = (items) => money(items.reduce((sum, item) => sum + cents(item.lineTotal), 0));

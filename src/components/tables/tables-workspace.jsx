@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Bell, BellOff, Check, HandPlatter, LoaderCircle, Minus, Pencil, Plus, Printer, QrCode, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import Modal from "@/components/modal";
@@ -13,6 +13,7 @@ import { EmptyState, ErrorBanner, Notice, PageHeading } from "@/components/ui/sh
 import { alert, badge, btn, checkbox, control, cx, iconBtn, label, modalBody, modalFooter, pageStack, pill } from "@/components/ui/kit";
 import { useAuth } from "@/components/layout/app-shell";
 import { useLive, useNow } from "@/hooks/useLive";
+import { clearNotifications } from "@/hooks/usePush";
 import { calculateTotals, cents, money } from "@/lib/calculations";
 import { api, formatCurrency } from "@/lib/client";
 import { comboLine } from "@/lib/combos";
@@ -45,6 +46,8 @@ export default function TablesWorkspace() {
 function Tables({ settings }) {
   const live = useLive("/table-orders");
   const alerts = useTableAlerts();
+  // This page shows them all, so the phone's list can be emptied.
+  useEffect(() => { clearNotifications(); }, [alerts.waiting]);
   const now = useNow() + live.clock;
   const [busy, setBusy] = useState({});
   const [error, setError] = useState("");
@@ -78,6 +81,7 @@ function Tables({ settings }) {
         {sound && <button type="button" className={btn("secondary")} aria-pressed={sound.on} onClick={sound.toggle}>{sound.on ? <Bell size={17} aria-hidden="true" /> : <BellOff size={17} aria-hidden="true" />}{sound.on ? "Sound on" : "Sound off"}</button>}
       </PageHeading>
       {live.data && <Lost show={Boolean(live.error)} className="self-start" />}
+      {alerts.blocked && <p className={alert("warning")}>Notifications are off on this phone. To be told about new orders with the app closed, turn them on in Android’s Settings, Apps, Karikku POS.</p>}
       {error && <p className={alert("danger")} role="alert">{error}</p>}
       {!live.data && (live.error ? <ErrorBanner message={live.error} retry={live.refresh} /> : <Notice loading />)}
       {live.data && !groups.length && (

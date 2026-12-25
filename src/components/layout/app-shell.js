@@ -100,7 +100,7 @@ const titles = [
 const isActive = (pathname, href) =>
   pathname === href || pathname.startsWith(`${href}/`);
 
-export default function AppShell({ user, settings, children }) {
+export default function AppShell({ user, settings, push = false, children }) {
   const pathname = usePathname();
   const router = useRouter();
   const theme = useTheme();
@@ -183,7 +183,7 @@ export default function AppShell({ user, settings, children }) {
   };
   return (
     <AuthContext.Provider value={{ user, settings }}>
-     <TableAlertsProvider on={tablesOn}>
+     <TableAlertsProvider on={tablesOn} push={push}>
       <MotionConfig reducedMotion="user">
         <Toasts theme={theme} />
         <div className="pos-app group/app flex min-h-dvh bg-bg">

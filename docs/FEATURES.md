@@ -23,6 +23,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Order type, from names the shop types itself, like Counter, Takeaway or Swiggy (off until turned on in Settings, Checkout)
 - ✅ Advance orders for a later day: customer, note, advance payments, a printed slip, a list of what is due, and billing the rest on collection
 - ✅ QR menu: a QR code for each table. Customers scan it, see the menu and send an order with the table's name from their phone; the codes come as cards with the logo and table name, to download; staff accept it on the Tables page, the kitchen gets it, and one bill covers the table's orders, paid at the counter (off until turned on in Settings, Checkout). Bill discounts and rewards can't be used on these bills yet
+- ✅ Phone notification for a new table order in the Android app, also when it is closed; a tap opens the Tables page (needs Firebase set up, and app version 1.2)
 - ✅ Cash (with quick note buttons and change to return), UPI, card and split payments
 - ✅ UPI QR code at checkout, with tap to enlarge
 - ✅ Customer lookup in the cart

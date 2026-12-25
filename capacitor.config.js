@@ -46,6 +46,10 @@ const config = {
       // opts into edge-to-edge with viewport-fit=cover.
       insetsHandling: "native",
     },
+    // With the app open, its own alert and sound tell about a new order.
+    PushNotifications: {
+      presentationOptions: [],
+    },
     Keyboard: {
       resizeOnFullScreen: true,
     },

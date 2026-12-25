@@ -420,6 +420,7 @@ export const tableOrderSchema = z
     items: cartItems.max(40),
   })
   .strict();
+export const pushDeviceSchema = z.object({ token: z.string().regex(/^[\w:.\-]{20,4096}$/) }).strict();
 export const tableActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.enum(["accept", "ready", "served"]) }).strict(),
   z.object({ action: z.literal("decline"), reason: text(200) }).strict(),

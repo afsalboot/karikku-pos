@@ -3,13 +3,27 @@
 // needs a production build (NEXT_DIST_DIR).
 import { startTestDatabase, insertRows } from "./test-db.mjs";
 import bcrypt from "bcryptjs";
-import { randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 
 const port = 3135, base = `http://localhost:${port}`;
+// Stands in for Google: hands out an access token and keeps what was sent.
+const pushes = [], google = createServer((request, response) => {
+  let text = "";
+  request.on("data", (part) => (text += part)).on("end", () => {
+    response.setHeader("Content-Type", "application/json");
+    if (request.url === "/token") return response.end(JSON.stringify({ access_token: "test-access", expires_in: 3600 }));
+    const { message } = JSON.parse(text);
+    pushes.push({ ...message, url: request.url, bearer: request.headers.authorization });
+    if (!message.token.startsWith("gone")) return response.end("{}");
+    response.statusCode = 404;
+    response.end(JSON.stringify({ error: { status: "NOT_FOUND", details: [{ errorCode: "UNREGISTERED" }] } }));
+  });
+});
 let database, server, browser, checks = 0;
 const check = (actual, expected, message) => { assert.deepEqual(actual, expected, message); checks += 1; };
 const ok = (value, message) => { assert.ok(value, message); checks += 1; };
@@ -19,13 +33,14 @@ async function send(cookie, path, method = "GET", body) {
 }
 const pages = {};
 try {
+  await new Promise((done) => google.listen(3136, done));
   database = await startTestDatabase();
   const { sql } = database, password = randomUUID().slice(0, 12), passwordHash = await bcrypt.hash(password, 10);
   await insertRows(sql, "users", [
     { name: "Owner", username: "owner", passwordHash, role: "ADMIN", active: true },
     { name: "Anu", username: "anu", passwordHash, role: "CASHIER", active: true },
   ]);
-  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--port", String(port)], { windowsHide: true, stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, DATABASE_URL: database.url, JWT_SECRET: randomUUID().repeat(2) } });
+  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--port", String(port)], { windowsHide: true, stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, DATABASE_URL: database.url, JWT_SECRET: randomUUID().repeat(2), FCM_ENDPOINT: "http://localhost:3136", FIREBASE_SERVICE_ACCOUNT: JSON.stringify({ project_id: "shop-test", client_email: "push@shop-test", token_uri: "http://localhost:3136/token", private_key: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }) }) } });
   for (let i = 0; i < 80 && !(await fetch(`${base}/login`).then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 250));
   const login = async (username) => (await send(null, "/auth/login", "POST", { username, password })).headers.get("set-cookie").split(";")[0];
   const [owner, anu] = await Promise.all(["owner", "anu"].map(login));
@@ -63,8 +78,22 @@ try {
   const place = (body, table = one) => send(null, `/table/${table.code}`, "POST", body);
   check((await place(order())).status, 409, "The register is closed");
   await api(owner, "/day-sessions", "POST", { action: "open", openingCash: 1000 });
+  // Two phones are signed in, one of them no longer has the app
+  const phoneA = "phone-a:".padEnd(60, "x"), phoneGone = "gone-b:".padEnd(60, "y");
+  check((await send(null, "/push-devices", "POST", { token: phoneA })).status, 401);
+  check((await send(anu, "/push-devices", "POST", { token: "short" })).status, 400);
+  await api(anu, "/push-devices", "POST", { token: phoneA });
+  await api(anu, "/push-devices", "POST", { token: phoneA });
+  await api(owner, "/push-devices", "POST", { token: phoneGone });
   const same = order(), [a, b] = await Promise.all([place(same), place(same)]);
   check([a.data._id === b.data._id, a.data.total, a.data.status], [true, 310, "NEW"], "Sent twice, taken once");
+  for (let i = 0; i < 40 && (pushes.length < 2 || (await sql`select 1 from pos.push_devices`).length > 1); i++) await new Promise((r) => setTimeout(r, 100));
+  const pushed = pushes.find((message) => message.token === phoneA);
+  check([pushes.length, pushed.notification, pushed.data, pushed.android.priority, pushed.url, pushed.bearer], [2, { title: "New order from Table 1", body: "2 × Karikku, 1 × Mango shake · ₹310" }, { path: "/tables" }, "HIGH", "/v1/projects/shop-test/messages:send", "Bearer test-access"], "One notification for each phone, though the order came twice");
+  check((await sql`select token from pos.push_devices`).map((row) => row.token), [phoneA], "A phone without the app is forgotten");
+  // Signed out: no more notifications there.
+  await sql`update pos.push_devices set token_version = token_version - 1`;
+  pushes.length = 0;
   check((await place({ ...same, guest: other })).status, 409);
   const wrong = await place(order({ shownTotal: 1 }));
   check([wrong.status, wrong.reason], [409, "PRICES_CHANGED"], "Never another price than was shown");
@@ -77,6 +106,8 @@ try {
   const small = (changes) => order({ items: [{ productId: karikku._id, quantity: 1 }], shownTotal: 80, ...changes });
   const many = await Promise.all(Array.from({ length: 7 }, () => place(small(), two)));
   check(many.map((r) => r.status).sort(), [201, 201, 201, 201, 201, 429, 429], "At most five waiting for each table");
+  await new Promise((r) => setTimeout(r, 300));
+  check(pushes.length, 0, "Nothing to a signed-out phone");
   await sql`delete from pos.table_orders where table_id = ${two.id}`;
 
   // ---- Staff ----
@@ -282,5 +313,6 @@ try {
 } finally {
   await browser?.close();
   server?.kill();
+  google.close();
   await database?.stop();
 }

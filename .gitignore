@@ -53,3 +53,7 @@ capacitor/www/server.js
 
 # supabase cli
 /supabase/.temp/
+
+# Firebase keys: the server key is a secret, the app file stays on this computer
+*firebase-adminsdk*.json
+/android/app/google-services.json

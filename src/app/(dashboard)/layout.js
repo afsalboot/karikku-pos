@@ -1,5 +1,6 @@
 import { publicUser } from "@/lib/auth";
 import { getSettings, clientSettings } from "@/services/settings";
+import { pushReady } from "@/services/push";
 import AppShell from "@/components/layout/app-shell";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -16,6 +17,7 @@ export default async function DashboardLayout({ children }) {
   return (
     <AppShell
       user={publicUser(user)}
+      push={pushReady()}
       settings={JSON.parse(JSON.stringify(clientSettings(settings, user)))}
     >
       {children}

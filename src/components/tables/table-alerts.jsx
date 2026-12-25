@@ -3,13 +3,15 @@ import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useChime, useLive } from "@/hooks/useLive";
+import { usePush } from "@/hooks/usePush";
 
 const TableAlerts = createContext({ waiting: 0, sound: null });
 export const useTableAlerts = () => useContext(TableAlerts);
 
 // Watches for orders sent from the tables on every page, so nobody has to
 // keep the Tables page open. Only runs while table ordering is on.
-export function TableAlertsProvider({ on, children }) {
+export function TableAlertsProvider({ on, push, children }) {
+  const blocked = usePush(on && push);
   // One shape on or off: switching it in Settings must not rebuild the page.
   const live = useLive(on ? "/table-orders?view=waiting" : null, { fast: 8000, slow: 15000 });
   const sound = useChime("tables", on);
@@ -34,7 +36,7 @@ export function TableAlertsProvider({ on, children }) {
     });
   }, [live.data, ring, pathname, router]);
   const waiting = live.data?.orders.length || 0, { refresh } = live;
-  const value = useMemo(() => ({ waiting, sound, refresh }), [waiting, sound, refresh]);
+  const value = useMemo(() => ({ waiting, sound, refresh, blocked }), [waiting, sound, refresh, blocked]);
   return <TableAlerts.Provider value={value}>{children}</TableAlerts.Provider>;
 }
 

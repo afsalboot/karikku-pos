@@ -2,7 +2,7 @@
 // Native behaviour for the Android app (Capacitor). Renders nothing, and does
 // nothing in a normal browser: every plugin is loaded only inside the app.
 import { useEffect } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 
 // Native helper in android/app/src/main/java/com/karikku/pos/ShellColorPlugin.java.
@@ -70,7 +70,20 @@ async function saveFile(blob, filename) {
 let syncBars = () => {};
 
 export default function NativeBridge() {
-  const pathname = usePathname();
+  const pathname = usePathname(), router = useRouter();
+  // Tapping a notification opens its page, also when the tap started the app.
+  // Signed out, that page asks to sign in first and then opens.
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable("PushNotifications")) return;
+    let handle, stopped = false;
+    import("@capacitor/push-notifications")
+      .then(({ PushNotifications }) => PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
+        if (notification.data?.path === "/tables") router.push("/tables");
+      }))
+      .then((added) => { if (stopped) added.remove(); else handle = added; })
+      .catch(() => {});
+    return () => { stopped = true; handle?.remove(); };
+  }, [router]);
   useEffect(() => {
     syncBars();
   }, [pathname]);
