@@ -32,6 +32,11 @@ try {
       const bad = await page.evaluate(audit);
       const uniq = [...new Map(bad.map(b => [b.label + b.w + b.h, b])).values()];
       for (const b of uniq) failures.push(`${p} @${vp.width}px: "${b.label}" is ${b.w}x${b.h}`);
+      if (p === "customers" && tag === "m") {
+        await page.locator(".bottom-bar").getByRole("button", { name: "More" }).click();
+        await page.waitForTimeout(300);
+        for (const b of await page.evaluate(audit)) failures.push(`More @${vp.width}px: "${b.label}" is ${b.w}x${b.h}`);
+      }
       if (p === "pos") {
         await page.getByRole("button", { name: /Mango Juice/ }).first().click();
         await page.waitForTimeout(300);

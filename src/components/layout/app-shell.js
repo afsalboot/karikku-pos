@@ -8,7 +8,7 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { MotionConfig, motion } from "framer-motion";
-import { ChevronDown, ChevronRight, Moon, Plus, Sun } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Moon, Plus, Sun, X } from "lucide-react";
 import {
   AccountIcon,
   CustomersIcon,
@@ -24,10 +24,12 @@ import {
   SalesIcon,
   ScreenIcon,
   SettingsIcon,
+  ShieldUserIcon,
   TablesIcon,
 } from "@/components/ui/nav-icons";
 import { toast } from "sonner";
 import { api } from "@/lib/client";
+import { useData } from "@/hooks/useData";
 import { useOnline } from "@/hooks/useOnline";
 import { settleOfflineSales } from "@/lib/offline/offline-sales";
 import { clearSavedPage } from "@/lib/offline/page-cache";
@@ -60,20 +62,25 @@ const railGroups = [
     ["Reports", "/reports", ReportsIcon],
   ],
 ];
-// Phone "More": the screens without a bottom-bar tab, then the account group.
+// Phone "More": every page without a bottom-bar tab, as tiles in groups.
 // Products is here only while Tables has its place in the bottom bar.
-const moreLinks = [
-  ["Products", "/products", ProductsIcon, "Items, prices and what is sold out"],
-  ["Advance orders", "/orders", OrdersIcon, "Orders for a later day"],
-  ["Customers", "/customers", CustomersIcon, "Buyers and their history"],
-  ["Expenses", "/expenses", ExpensesIcon, "Money going out"],
-  ["Reports", "/reports", ReportsIcon, "Sales, expenses and profit"],
-  ["Cash register", "/day-closing", DayClosingIcon, "Start, track and close the day"],
+const moreGroups = [
+  ["Shop", [
+    ["Products", "/products", ProductsIcon],
+    ["Advance orders", "/orders", OrdersIcon],
+    ["Customers", "/customers", CustomersIcon],
+  ]],
+  ["Money", [
+    ["Cash register", "/day-closing", DayClosingIcon],
+    ["Expenses", "/expenses", ExpensesIcon],
+    ["Reports", "/reports", ReportsIcon],
+  ]],
+  ["Manage", [
+    ["Settings", "/settings", SettingsIcon],
+    ["Users and roles", "/users", ShieldUserIcon],
+  ]],
 ];
-const accountLinks = [
-  ["Your account", "/account", AccountIcon, "Name and password"],
-  ["Settings", "/settings", SettingsIcon, "Billing, payments, rewards, users and roles"],
-];
+const morePaths = [...moreGroups.flatMap(([, links]) => links.map(([, href]) => href)), "/account"];
 // The extra screens that are turned on in Settings.
 function screenLinks(settings) {
   const on = screensOn(settings.kitchen);
@@ -85,9 +92,9 @@ function screenLinks(settings) {
 }
 // Profile menu (tablet and desktop): Your account, Settings, Cash register.
 const profileLinks = [
-  accountLinks[0],
+  ["Your account", "/account", AccountIcon, "Name and password"],
   ["Settings", "/settings", SettingsIcon, "Billing, payments, rewards, users"],
-  moreLinks.find(([, href]) => href === "/day-closing"),
+  ["Cash register", "/day-closing", DayClosingIcon, "Start, track and close the day"],
 ];
 // Breadcrumb titles.
 const titles = [
@@ -175,6 +182,8 @@ export default function AppShell({ user, settings, push = false, children }) {
       setPending(false);
     }
   }
+  // Pages opened from More get a way back to it. Users and roles has its own.
+  const fromMore = morePaths.includes(pathname) && pathname !== "/users" && (pathname !== "/products" || tablesOn);
   const title =
     titles.find(([, path]) => isActive(pathname, path))?.[0] || "Karikku POS";
   const role = user.role === "ADMIN" ? "Admin" : user.roleName || "Staff";
@@ -343,7 +352,16 @@ export default function AppShell({ user, settings, push = false, children }) {
                 </details>
               </div>
             </header>
-            <div ref={pageRef} className="app-page lg:has-[.pos-workspace]:max-w-none lg:has-[.pos-workspace]:pr-[calc(var(--gutter)+386px)]" inert={moreOpen ? true : undefined}>{children}</div>
+            <div ref={pageRef} className="app-page group/page lg:has-[.pos-workspace]:max-w-none lg:has-[.pos-workspace]:pr-[calc(var(--gutter)+386px)]" inert={moreOpen ? true : undefined}>
+              {fromMore && (
+                // An open settings section shows its own way back instead.
+                <button type="button" className="more-back -ml-2 -mt-2 mb-1 flex min-h-11 items-center gap-0.5 rounded-control pl-1 pr-3 text-[15px] font-semibold text-brand-fg group-has-[.sm-phone-head]/page:hidden md:hidden" aria-label="Back to More" onClick={() => setMoreOpen(true)}>
+                  <ChevronLeft size={21} aria-hidden="true" />
+                  More
+                </button>
+              )}
+              {children}
+            </div>
           </div>
           {moreOpen && (
             <MorePanel
@@ -386,9 +404,7 @@ function BottomBar({ pathname, permitted, tablesOn, moreOpen, onMore, onTab }) {
     ["New sale", "/pos", Plus],
     tablesOn ? ["Tables", "/tables", TablesIcon] : ["Products", "/products", ProductsIcon],
   ].filter(permitted);
-  const inMore = [...moreLinks, ...accountLinks, ["", "/users"]].some(([, href]) =>
-    isActive(pathname, href) && !tabs.some(([, path]) => path === href),
-  );
+  const inMore = !moreOpen && morePaths.some((href) => isActive(pathname, href) && !tabs.some(([, path]) => path === href));
   const tab =
     "relative isolate flex min-h-14 flex-1 flex-col items-center justify-center gap-[3px] rounded-[16px] text-[11px] font-medium leading-none text-fg-2 transition-colors hover:text-fg aria-[current=page]:font-bold aria-[current=page]:text-brand-fg aria-expanded:font-bold aria-expanded:text-brand-fg";
   const pill = (
@@ -450,13 +466,13 @@ function BottomBar({ pathname, permitted, tablesOn, moreOpen, onMore, onTab }) {
       })}
       <button
         type="button"
-        className={cx(tab, inMore && !moreOpen && "font-bold text-brand-fg")}
+        className={cx(tab, inMore && "font-bold text-brand-fg")}
         aria-expanded={moreOpen}
         aria-controls="more-panel"
         onClick={onMore}
       >
-        {moreOpen && pill}
-        {icon(MenuIcon, moreOpen)}
+        {(moreOpen || inMore) && pill}
+        {icon(MenuIcon, moreOpen || inMore)}
         More
       </button>
     </nav>
@@ -483,27 +499,11 @@ function MorePanel({ user, screens, role, initial, theme, permitted, tablesOn, p
       if (trigger instanceof HTMLElement) trigger.focus();
     };
   }, [onClose]);
-  const row =
-    "flex min-h-16 items-center gap-3.5 px-4 text-fg hover:bg-surface-2 hover:text-fg aria-[current=page]:bg-brand-soft [&+&]:border-t [&+&]:border-line-soft";
-  const group = (links, tile) =>
-    links.filter(permitted).map(([label, href, Icon, hint]) => (
-      <Link
-        key={href}
-        href={href}
-        className={row}
-        aria-current={isActive(pathname, href) ? "page" : undefined}
-      >
-        <span className={cx("grid size-10 shrink-0 place-items-center rounded-control", tile)}>
-          <Icon size={20} aria-hidden="true" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-semibold">{label}</span>
-          <span className="block text-[13px] text-fg-2">{hint}</span>
-        </span>
-        <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-fg-2" />
-      </Link>
-    ));
-  const main = group(moreLinks.filter(([, href]) => href !== "/products" || tablesOn), "bg-brand-soft text-brand-fg");
+  // Advance orders for today, so they are not forgotten behind this menu.
+  const due = useData("/advance-orders?view=due").data?.today || 0;
+  const groups = [...moreGroups, ["Extra screens", screens]]
+    .map(([name, links]) => [name, links.filter((link) => permitted(link) && (link[1] !== "/products" || tablesOn))])
+    .filter(([, links]) => links.length);
   return (
     <div
       id="more-panel"
@@ -511,49 +511,54 @@ function MorePanel({ user, screens, role, initial, theme, permitted, tablesOn, p
       role="dialog"
       aria-modal="true"
       aria-labelledby="more-title"
-      className="fixed inset-0 z-30 overflow-y-auto overscroll-contain bg-bg px-4 pb-[calc(102px+env(safe-area-inset-bottom))] pt-[calc(14px+env(safe-area-inset-top))] animate-fade-in md:hidden"
+      className="fixed inset-0 z-30 overflow-y-auto overscroll-contain bg-bg px-4 pb-[calc(96px+env(safe-area-inset-bottom))] pt-[calc(10px+env(safe-area-inset-top))] animate-fade-in md:hidden"
     >
-      <h1 id="more-title" className="pb-2.5 font-display text-[24px] font-semibold">More</h1>
-      <div className="flex flex-col gap-3.5">
-        <div className="flex items-center gap-3 rounded-card border border-line bg-surface p-3.5">
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand font-semibold text-on-brand">
-            {initial}
-          </span>
-          <div className="min-w-0 flex-1 break-words">
-            <div className="text-[15px] font-semibold">{user.name}</div>
-            <div className="text-[13px] text-fg-2">
-              {role} · {online ? "Online" : "Offline"}
+      <header className="flex items-center justify-between pb-1.5">
+        <h1 id="more-title" className="font-display text-[24px] font-semibold">More</h1>
+        <button type="button" className={cx(iconBtn, "-mr-2")} aria-label="Close More" onClick={onClose}><X size={22} aria-hidden="true" /></button>
+      </header>
+      <nav aria-label="More pages" className="flex flex-col gap-3.5">
+        {groups.map(([name, links]) => (
+          <section key={name} aria-label={name}>
+            <h2 className={cx(overline, "px-1 pb-1.5")}>{name}</h2>
+            <div className="grid grid-cols-3 gap-2.5">
+              {links.map(([label, href, Icon]) => (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={() => isActive(pathname, href) && onClose()}
+                  className="relative flex min-h-[80px] flex-col items-center justify-center gap-1.5 rounded-card border border-line bg-surface px-1.5 py-2 text-center text-fg transition-transform hover:text-fg active:scale-[.96] aria-[current=page]:border-brand aria-[current=page]:bg-brand-soft"
+                  aria-current={isActive(pathname, href) ? "page" : undefined}
+                >
+                  <Icon size={24} aria-hidden="true" className="shrink-0 text-brand-fg" />
+                  <span className="text-[13px] font-semibold leading-[1.2]">{label}</span>
+                  {href === "/orders" && due > 0 && <span className="absolute right-2 top-2 grid h-5.5 min-w-5.5 place-items-center rounded-full bg-accent px-1.5 text-[12px] font-bold leading-none text-on-accent" aria-label={`${due} due today`}>{due}</span>}
+                </Link>
+              ))}
             </div>
+          </section>
+        ))}
+        <section aria-label="You" className="mt-1 overflow-hidden rounded-card border border-line bg-surface">
+          <Link href="/account" onClick={() => isActive(pathname, "/account") && onClose()} aria-label="Your account" aria-current={isActive(pathname, "/account") ? "page" : undefined} className="flex min-h-16 items-center gap-3 px-3.5 text-fg hover:text-fg aria-[current=page]:bg-brand-soft">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand font-semibold text-on-brand">{initial}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] font-semibold">{user.name} <span className="font-normal text-fg-2">({role})</span></span>
+              <span className="block truncate text-[13px] text-fg-2">Your account · {online ? "Online" : "Offline"}</span>
+            </span>
+            <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-fg-2" />
+          </Link>
+          <div className="grid grid-cols-2 divide-x divide-line-soft border-t border-line-soft">
+            <button type="button" className="flex min-h-12 items-center justify-center gap-2 text-[14px] font-semibold" onClick={(event) => setTheme(theme === "dark" ? "light" : "dark", event)}>
+              {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+              {theme === "dark" ? "Light theme" : "Dark theme"}
+            </button>
+            <button type="button" className="flex min-h-12 items-center justify-center gap-2 text-[14px] font-semibold text-danger-ink disabled:cursor-wait" disabled={pending} onClick={onLogout}>
+              <LogOutIcon size={18} aria-hidden="true" />
+              {pending ? "Signing out…" : "Log out"}
+            </button>
           </div>
-          <button
-            type="button"
-            className={cx(iconBtn, "border border-line bg-surface text-fg")}
-            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-            onClick={(event) => setTheme(theme === "dark" ? "light" : "dark", event)}
-          >
-            {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
-          </button>
-        </div>
-        {main.length > 0 && (
-          <div className="overflow-hidden rounded-card border border-line bg-surface">{main}</div>
-        )}
-        {screens.length > 0 && <>
-          <div className={cx(overline, "px-1 pt-1")}>Screens</div>
-          <div className="overflow-hidden rounded-card border border-line bg-surface">{group(screens, "bg-surface-3 text-fg")}</div>
-        </>}
-        <div className={cx(overline, "px-1 pt-1")}>Account</div>
-        <div className="overflow-hidden rounded-card border border-line bg-surface">
-          {group(accountLinks, "bg-surface-3 text-fg")}
-        </div>
-        <button
-          type="button"
-          className="min-h-12 rounded-control border border-line bg-surface text-[15px] font-semibold text-danger-ink hover:bg-danger-soft disabled:cursor-wait"
-          disabled={pending}
-          onClick={onLogout}
-        >
-          {pending ? "Signing out…" : "Log out"}
-        </button>
-      </div>
+        </section>
+      </nav>
     </div>
   );
 }

@@ -279,6 +279,34 @@ try {
   check([links[0], links.includes("/tables")], ["/products", false], "Products moves to More");
   await fits("admin", "the bottom bar and More");
   await shot("admin", "tables-more-phone");
+  const panel = admin.locator("#more-panel"), backToMore = admin.getByRole("button", { name: "Back to More" });
+  check(await panel.evaluate((element) => element.scrollHeight <= element.clientHeight), true, "Everything in More without scrolling");
+  // The new-order message lies over the top of the page for its 20 seconds.
+  const quiet = await admin.addStyleTag({ content: "[data-sonner-toaster] { display: none; }" });
+  await shot("admin", "more-phone");
+  await panel.getByRole("button", { name: "Close More" }).click();
+  await panel.waitFor({ state: "detached" });
+  await admin.locator(".bottom-bar").getByRole("button", { name: "More" }).click();
+  for (const [name, path] of [["Customers", "customers"], ["Your account", "account"], ["Settings", "settings"]]) {
+    await panel.getByRole("link", { name }).click();
+    await admin.waitForURL(`**/${path}`);
+    await panel.waitFor({ state: "detached" });
+    await backToMore.waitFor();
+    await fits("admin", `${name} with its way back`);
+    if (name === "Customers") await shot("admin", "more-back-phone");
+    if (name === "Settings") {
+      await admin.getByRole("button", { name: "Checkout", exact: true }).click();
+      await backToMore.waitFor({ state: "hidden" });
+      await admin.getByRole("button", { name: "All settings" }).click();
+    }
+    await backToMore.click();
+    await panel.locator("[aria-current=page]").waitFor();
+    // The page already underneath: tapping it just closes More.
+    await panel.locator("[aria-current=page]").click();
+    await panel.waitFor({ state: "detached" });
+    await backToMore.click();
+  }
+  await quiet.evaluate((style) => style.remove());
   await admin.locator("#more-panel").getByRole("link", { name: "Products" }).click();
   await admin.waitForURL("**/products");
   await admin.locator(".bottom-bar a[href='/tables']").click();
