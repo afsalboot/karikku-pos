@@ -2,7 +2,7 @@
 // App frame (DESIGN.md 6). Tablet and desktop: a 96px rail and a white top
 // bar whose profile menu holds Your account, Settings, Cash register, theme and
 // Log out. Phone (< 768px): no rail or top bar; a bottom bar (Home, Sales,
-// New sale, Tables or Products, More) and a More panel for everything else.
+// New sale, Orders, More) and a More panel for everything else.
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
@@ -25,11 +25,9 @@ import {
   ScreenIcon,
   SettingsIcon,
   ShieldUserIcon,
-  TablesIcon,
 } from "@/components/ui/nav-icons";
 import { toast } from "sonner";
 import { api } from "@/lib/client";
-import { useData } from "@/hooks/useData";
 import { useOnline } from "@/hooks/useOnline";
 import { settleOfflineSales } from "@/lib/offline/offline-sales";
 import { clearSavedPage } from "@/lib/offline/page-cache";
@@ -47,12 +45,11 @@ import { cx, iconBtn, overline } from "@/components/ui/kit";
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
 
-// Rail order: Dashboard, Sales, Tables (when customers can order there), Orders, Products, Customers, a gap, Expenses, Reports.
+// Rail order: Dashboard, Sales, Orders, Products, Customers, a gap, Expenses, Reports.
 const railGroups = [
   [
     ["Dashboard", "/dashboard", DashboardIcon],
     ["Sales", "/sales", SalesIcon],
-    ["Tables", "/tables", TablesIcon],
     ["Orders", "/orders", OrdersIcon],
     ["Products", "/products", ProductsIcon],
     ["Customers", "/customers", CustomersIcon],
@@ -63,11 +60,9 @@ const railGroups = [
   ],
 ];
 // Phone "More": every page without a bottom-bar tab, as tiles in groups.
-// Products is here only while Tables has its place in the bottom bar.
 const moreGroups = [
   ["Shop", [
     ["Products", "/products", ProductsIcon],
-    ["Advance orders", "/orders", OrdersIcon],
     ["Customers", "/customers", CustomersIcon],
   ]],
   ["Money", [
@@ -176,7 +171,7 @@ export default function AppShell({ user, settings, push = false, children }) {
     };
   }, []);
   const tablesOn = tablesAreOn(settings);
-  const permitted = ([, path]) => canAccessSection(user, path.slice(1)) && (path !== "/tables" || tablesOn);
+  const permitted = ([, path]) => canAccessSection(user, path.slice(1));
   const groups = railGroups
     .map((items) => items.filter(permitted))
     .filter((items) => items.length);
@@ -203,7 +198,7 @@ export default function AppShell({ user, settings, push = false, children }) {
     }
   }
   // Pages opened from More get a way back to it. Users and roles has its own.
-  const fromMore = morePaths.includes(pathname) && pathname !== "/users" && (pathname !== "/products" || tablesOn);
+  const fromMore = morePaths.includes(pathname) && pathname !== "/users";
   const title =
     titles.find(([, path]) => isActive(pathname, path))?.[0] || "Karikku POS";
   const role = user.role === "ADMIN" ? "Admin" : user.roleName || "Staff";
@@ -280,7 +275,7 @@ export default function AppShell({ user, settings, push = false, children }) {
                           className="relative shrink-0"
                         />
                         <span className="relative max-w-full truncate">{label}</span>
-                        {href === "/tables" && <WaitingBadge className="absolute right-2 top-1" />}
+                        {href === "/orders" && <WaitingBadge className="absolute right-2 top-1" />}
                       </Link>
                     );
                   })}
@@ -391,7 +386,6 @@ export default function AppShell({ user, settings, push = false, children }) {
               initial={initial}
               theme={theme}
               permitted={permitted}
-              tablesOn={tablesOn}
               pathname={pathname}
               pending={pending}
               onLogout={logout}
@@ -401,7 +395,6 @@ export default function AppShell({ user, settings, push = false, children }) {
           <BottomBar
             pathname={pathname}
             permitted={permitted}
-            tablesOn={tablesOn}
             moreOpen={moreOpen}
             onMore={() => setMoreOpen((open) => !open)}
             onTab={() => setMoreOpen(false)}
@@ -414,15 +407,14 @@ export default function AppShell({ user, settings, push = false, children }) {
 }
 
 // Phone bottom bar: a 68px pill floating 10px above the screen edge with Home,
-// Sales, New sale (a mango button raised out of the bar), Tables and More.
-// Products takes the place of Tables while customers cannot order from a table.
+// Sales, New sale (a mango button raised out of the bar), Orders and More.
 // The current tab sits on a soft pill that slides across when the tab changes.
-function BottomBar({ pathname, permitted, tablesOn, moreOpen, onMore, onTab }) {
+function BottomBar({ pathname, permitted, moreOpen, onMore, onTab }) {
   const tabs = [
     ["Home", "/dashboard", HomeIcon],
     ["Sales", "/sales", SalesIcon],
     ["New sale", "/pos", Plus],
-    tablesOn ? ["Tables", "/tables", TablesIcon] : ["Products", "/products", ProductsIcon],
+    ["Orders", "/orders", OrdersIcon],
   ].filter(permitted);
   const inMore = !moreOpen && morePaths.some((href) => isActive(pathname, href) && !tabs.some(([, path]) => path === href));
   const tab =
@@ -480,7 +472,7 @@ function BottomBar({ pathname, permitted, tablesOn, moreOpen, onMore, onTab }) {
             {current && pill}
             {icon(Icon, current)}
             {label}
-            {href === "/tables" && <WaitingBadge className="absolute right-2 top-0.5" />}
+            {href === "/orders" && <WaitingBadge className="absolute right-2 top-0.5" />}
           </Link>
         );
       })}
@@ -499,7 +491,7 @@ function BottomBar({ pathname, permitted, tablesOn, moreOpen, onMore, onTab }) {
   );
 }
 
-function MorePanel({ user, screens, role, initial, theme, permitted, tablesOn, pathname, pending, onLogout, onClose }) {
+function MorePanel({ user, screens, role, initial, theme, permitted, pathname, pending, onLogout, onClose }) {
   const online = useOnline();
   const panel = useRef(null);
   useEffect(() => {
@@ -519,14 +511,12 @@ function MorePanel({ user, screens, role, initial, theme, permitted, tablesOn, p
       if (trigger instanceof HTMLElement) trigger.focus();
     };
   }, [onClose]);
-  // Advance orders for today, so they are not forgotten behind this menu.
-  const due = useData("/advance-orders?view=due").data?.today || 0;
   // From one More page to another: the second takes the first one's place, so
   // Back always goes to the menu and not through every page looked at.
   const replace = morePaths.includes(pathname) && openedFromMore() === pathname;
   const open = (href) => (isActive(pathname, href) ? onClose() : rememberMore(href));
   const groups = [...moreGroups, ["Extra screens", screens]]
-    .map(([name, links]) => [name, links.filter((link) => permitted(link) && (link[1] !== "/products" || tablesOn))])
+    .map(([name, links]) => [name, links.filter(permitted)])
     .filter(([, links]) => links.length);
   return (
     <div
@@ -557,7 +547,6 @@ function MorePanel({ user, screens, role, initial, theme, permitted, tablesOn, p
                 >
                   <Icon size={24} aria-hidden="true" className="shrink-0 text-brand-fg" />
                   <span className="text-[13px] font-semibold leading-[1.2]">{label}</span>
-                  {href === "/orders" && due > 0 && <span className="absolute right-2 top-2 grid h-5.5 min-w-5.5 place-items-center rounded-full bg-accent px-1.5 text-[12px] font-bold leading-none text-on-accent" aria-label={`${due} due today`}>{due}</span>}
                 </Link>
               ))}
             </div>

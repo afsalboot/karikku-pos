@@ -229,6 +229,7 @@ try {
   await shot("pos", "orders-complete");
   await done.getByRole("button", { name: "Done" }).click();
   await pos.locator(".order-row", { hasText: "Beena" }).waitFor({ state: "detached" });
+  await pos.getByRole("button", { name: /^Advance/ }).click();
   await pos.getByRole("button", { name: "Billed" }).click();
   await pos.locator(".order-row", { hasText: "Beena" }).waitFor();
 

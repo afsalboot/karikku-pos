@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowRightLeft, Bell, BellOff, Check, ConciergeBell, HandPlatter, LoaderCircle, Minus, Pencil, Plus, Printer, QrCode, ReceiptText, Split, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -9,19 +8,16 @@ import CheckoutPayment, { rememberPaymentMethod, usePaymentDraft } from "@/compo
 import { SplitPicker } from "@/components/pos/split-picker";
 import { OrderTypePills } from "@/components/pos/advance-order-modal";
 import { AutomaticReceiptPrint, KitchenTicketModal, ReceiptModal } from "@/components/sales/receipt";
-import { Lost } from "@/components/screens/screen-bits";
 import { EmptyState, ErrorBanner, Notice, PageHeading } from "@/components/ui/shared";
 import { alert, badge, btn, checkbox, control, cx, iconBtn, label, modalBody, modalFooter, pageStack, pill } from "@/components/ui/kit";
 import { useAuth } from "@/components/layout/app-shell";
 import { useLive, useNow } from "@/hooks/useLive";
-import { clearNotifications } from "@/hooks/usePush";
 import { calculateTotals, cents, money } from "@/lib/calculations";
 import { chargeFor } from "@/lib/charges";
 import { api, formatCurrency } from "@/lib/client";
 import { comboLine } from "@/lib/combos";
-import { isAdmin } from "@/lib/permissions";
 import { businessSnapshot, orderTypesOf, settingsWithDefaults, tablesOn } from "@/lib/settings-config";
-import { mergeItems, ofQuantity, placeName, unpaid } from "@/lib/table-orders";
+import { atCounter, mergeItems, ofQuantity, placeName, unpaid } from "@/lib/table-orders";
 import { customerSchema } from "@/lib/validation";
 import { useTableAlerts } from "./table-alerts";
 
@@ -30,26 +26,10 @@ const itemName = (item) => `${item.productName}${item.variant ? ` (${item.varian
 // What the kitchen ticket prints: the order, under the table's name.
 const ticketOf = (order, settings) => ({ invoiceNumber: order.tableName, business: businessSnapshot(settingsWithDefaults(settings)), items: order.items, createdAt: order.acceptedAt || order.createdAt, note: order.note, customer: order.customerName ? { name: order.customerName } : undefined, unsent: true });
 
-export default function TablesWorkspace() {
-  const { user, settings } = useAuth();
-  if (tablesOn(settings)) return <Tables settings={settings} />;
-  return (
-    <div className={pageStack}>
-      <PageHeading title="Tables" description="Orders customers send from the QR code on their table or from the menu book." />
-      <section className="rounded-card border border-line bg-surface">
-        <EmptyState icon={QrCode} message="Table ordering is off" description="An admin can turn it on in Settings, QR menu and tables.">
-          {isAdmin(user) && <Link className={btn("primary")} href="/settings?section=tables">Open Settings</Link>}
-        </EmptyState>
-      </section>
-    </div>
-  );
-}
-
-function Tables({ settings }) {
-  const live = useLive("/table-orders");
+// The cards for the tables, or for the menu book's orders without a table
+// (`counter`). `live` is the page's own copy of /table-orders.
+export default function TablesBoard({ live, settings, counter = false }) {
   const alerts = useTableAlerts();
-  // This page shows them all, so the phone's list can be emptied.
-  useEffect(() => { clearNotifications(); }, [alerts.waiting]);
   const now = useNow() + live.clock;
   const [busy, setBusy] = useState({});
   const [error, setError] = useState("");
@@ -81,8 +61,9 @@ function Tables({ settings }) {
   }
   const tables = new Map();
   const group = (row) => tables.get(row.tableId) || tables.set(row.tableId, { id: row.tableId, name: row.tableName, orders: [], calls: [] }).get(row.tableId);
-  for (const call of live.data?.calls || []) group(call).calls.push(call);
-  for (const order of live.data?.orders || []) { const table = group(order); table.orders.push(order); table.name = placeName(order); }
+  const here = (row) => atCounter(row) === counter;
+  for (const call of (live.data?.calls || []).filter(here)) group(call).calls.push(call);
+  for (const order of (live.data?.orders || []).filter(here)) { const table = group(order); table.orders.push(order); table.name = placeName(order); }
   // Someone waiting for a person, then tables with something to accept.
   const urgency = ({ calls, orders }) => (calls.length ? 2 : orders.some((order) => order.status === "NEW") ? 1 : 0);
   const groups = [...tables.values()].sort((a, b) => urgency(b) - urgency(a));
@@ -92,20 +73,10 @@ function Tables({ settings }) {
     setSale(null);
     if (left.length) setStep({ kind: "bill", orders: left, waiting: table.orders.filter((order) => order.status === "NEW").length, split: true });
   }
-  const { sound } = alerts;
   return (
-    <div className={cx(pageStack, "tables-page")}>
-      <PageHeading title="Tables" description="Orders and calls customers send from their table or the menu book.">
-        {sound && <button type="button" className={btn("secondary")} aria-pressed={sound.on} onClick={sound.toggle}>{sound.on ? <Bell size={17} aria-hidden="true" /> : <BellOff size={17} aria-hidden="true" />}{sound.on ? "Sound on" : "Sound off"}</button>}
-      </PageHeading>
-      {live.data && <Lost show={Boolean(live.error)} className="self-start" />}
-      {alerts.blocked && <p className={alert("warning")}>Notifications are off on this phone. To be told about new orders with the app closed, turn them on in Android’s Settings, Apps, Karikku POS.</p>}
+    <>
       {error && <p className={alert("danger")} role="alert">{error}</p>}
-      {!live.data && (live.error ? <ErrorBanner message={live.error} retry={live.refresh} /> : <Notice loading />)}
-      {live.data && !groups.length && (
-        <section className="rounded-card border border-line bg-surface"><EmptyState icon={HandPlatter} message="Nothing from the tables" description="New ones show here by themselves, with a sound." /></section>
-      )}
-      <div className="grid items-start gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">
+      {groups.length > 0 && <div className="grid items-start gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">
         {groups.map((table) => {
           const { id, name, orders, calls } = table;
           const accepted = orders.filter((order) => order.status === "ACCEPTED"), fresh = orders.filter((order) => order.status === "NEW").length, due = money(accepted.reduce((sum, order) => sum + cents(unpaid(order).total), 0));
@@ -136,7 +107,7 @@ function Tables({ settings }) {
             </section>
           );
         })}
-      </div>
+      </div>}
       {step?.kind === "decline" && <Decline order={step.order} onClose={close} onDone={() => { close(); refresh(); }} />}
       {step?.kind === "change" && <Change order={step.order} onClose={close} onDone={() => { close(); refresh(); }} />}
       {step?.kind === "ticket" && <KitchenTicketModal sale={ticketOf(step.order, settings)} onClose={close} />}
@@ -144,7 +115,7 @@ function Tables({ settings }) {
       {step?.kind === "bill" && <Bill orders={step.orders} waiting={step.waiting} startSplit={step.split} settings={settings} onClose={close} onBilled={(bill, more) => { close(); refresh(); setSale({ ...bill, ...(more ? { splitTable: step.orders[0].tableId } : {}) }); }} />}
       {tickets[0] && <AutomaticReceiptPrint key={tickets[0]._id} sale={ticketOf(tickets[0], settings)} receipt={false} ticket onDone={() => setTickets((list) => list.slice(1))} />}
       {sale && <ReceiptModal sale={sale} success doneLabel={sale.splitTable ? "Next person" : "Done"} onClose={nextPerson} />}
-    </div>
+    </>
   );
 }
 

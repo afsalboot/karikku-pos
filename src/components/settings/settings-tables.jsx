@@ -47,11 +47,11 @@ export function QrMenuSettings() {
     <>
     <Card title="QR menu" description="Customers scan the code on their table with the phone’s camera. They don’t install anything.">
       <ToggleRow path="qrMenu.enabled" label="QR menu" description="Customers see your menu, with prices and what is sold out." />
-      <ToggleRow path="qrMenu.ordering" label="Order from the table" description="Customers send an order from their phone. Staff accept it on the Tables page, and the customer pays at the counter. Works while the register is open." disabled={!enabled} why={first} />
+      <ToggleRow path="qrMenu.ordering" label="Order from the table" description="Customers send an order from their phone. Staff accept it on the Orders page, and the customer pays at the counter. Works while the register is open." disabled={!enabled} why={first} />
       {enabled && draft.qrMenu.ordering && (
         <ChoiceCards path="qrMenu.payFirst" label="When do customers pay?" choices={[[false, "After serving", "They get the order first, and pay before they leave."], [true, "Before serving", "They pay first. Staff can tap Served only when the bill is paid."]]} />
       )}
-      <ToggleRow path="qrMenu.calls" label="Call staff buttons" description="Customers can tap “Call staff” or “Bring the bill”. Staff get a sound on the Tables page and a notification in the Android app. Works while the register is open." disabled={!enabled} why={first} />
+      <ToggleRow path="qrMenu.calls" label="Call staff buttons" description="Customers can tap “Call staff” or “Bring the bill”. Staff get a sound on the Orders page and a notification in the Android app. Works while the register is open." disabled={!enabled} why={first} />
     </Card>
     {enabled && (
       <Card title="Your tables" description="Each table has its own QR code. Print it and put it on the table.">

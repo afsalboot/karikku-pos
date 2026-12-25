@@ -133,7 +133,7 @@ async function callStaff(value, shop) {
     after(() => notifyStaff({
       title: kind === "BILL" ? `${table.name} wants the bill` : `${table.name} is calling`,
       text: kind === "BILL" ? "Please bring the bill to the table" : "Please go to the table",
-      path: "/tables",
+      path: "/orders",
       tag: fresh._id,
     }, CALL_HOURS));
   return ok({ kind }, "Our staff know", 201);
@@ -177,7 +177,7 @@ async function placeOrder(value, shop) {
     after(() => notifyStaff({
       title: `New order from ${order.tableName}`,
       text: `${order.items.map((item) => `${item.quantity} × ${item.productName}`).join(", ").slice(0, 160)} · ₹${order.total}`,
-      path: "/tables",
+      path: "/orders",
       tag: order._id,
     }));
   return ok(guestOrder(order), "Order sent", 201);

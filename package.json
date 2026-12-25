@@ -16,6 +16,7 @@
     "setup:supabase": "node scripts/setup-supabase.mjs",
     "test:screens": "node scripts/test-screens.mjs",
     "test:orders": "node scripts/test-orders.mjs",
+    "test:all-orders": "node scripts/test-all-orders.mjs",
     "test:tables": "node scripts/test-tables.mjs",
     "test:service": "node scripts/test-service.mjs",
     "test:held-bills": "node scripts/test-held-bills.mjs",

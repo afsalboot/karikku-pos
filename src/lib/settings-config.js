@@ -17,7 +17,7 @@ export const qrMenuOf = (settings) => ({ ...qrMenuDefaults, ...settings?.qrMenu 
 // Customers can choose in the menu book and send it to the same place.
 export const bookOrdersOn = (settings) => { const { menuBook, menuOrder } = { ...kitchenDefaults, ...settings?.kitchen }; return menuBook && menuOrder; };
 export const tableOrdersOn = (settings) => { const { enabled, ordering } = qrMenuOf(settings); return (enabled && ordering) || bookOrdersOn(settings); };
-// Anything for staff to answer on the Tables page.
+// Anything for staff to answer on the Orders page.
 export const tablesOn = (settings) => { const { enabled, ordering, calls } = qrMenuOf(settings); return (enabled && (ordering || calls)) || bookOrdersOn(settings); };
 export const orderTypesOf = (settings) => (settings?.orderTypes?.enabled ? settings.orderTypes.types : []);
 // Which extra screens work now. "Order ready" calls token numbers that the

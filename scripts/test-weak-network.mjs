@@ -130,7 +130,7 @@ try {
   busy = 2;
   const first = await order();
   await until(() => pushes.length === 1, "Sent once Google answers");
-  check([pushes[0].data.id, pushes[0].data.path, pushes[0].android.ttl, pushes[0].android.priority], [first._id, "/tables", "14400s", "HIGH"]);
+  check([pushes[0].data.id, pushes[0].data.path, pushes[0].android.ttl, pushes[0].android.priority], [first._id, "/orders", "14400s", "HIGH"]);
 
   // The page cannot reach the server, but the notification gets through
   await page.getByText("New order from Table 1").waitFor();
@@ -182,7 +182,7 @@ try {
   // ---- Slow, but working ----
   signal = "slow";
   started = Date.now();
-  await page.goto(`${base}/tables`);
+  await page.goto(`${base}/orders`);
   await page.locator(".table-card").waitFor();
   check(await page.locator(".table-card").getByRole("button", { name: "Accept" }).count(), 2, `Both orders are there (${Date.now() - started} ms)`);
   ok(second._id);

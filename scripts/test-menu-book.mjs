@@ -233,7 +233,7 @@ try {
   const waiting = (await api(tv, "/table-orders")).orders;
   check(waiting.map((order) => [order.tableName, order.customerName, order.total]), [["Counter", "Fathima", 180], ["Counter", "Ravi", 40]]);
   ok(waiting[0].tableId !== waiting[1].tableId, "Two customers never share a bill");
-  const staff = await open(owner, "/tables", { width: 1180, height: 820 });
+  const staff = await open(owner, "/orders", { width: 1180, height: 820 });
   const card = staff.getByRole("region", { name: "Counter · Fathima" });
   await card.getByRole("button", { name: /^Accept/ }).click();
   await card.getByRole("button", { name: /^Bill Counter · Fathima/ }).waitFor();

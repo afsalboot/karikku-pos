@@ -28,6 +28,29 @@ export const orderLines = (order) => order.items.map((item) => ({
   unitTotal: money(cents(item.unitPrice) + cents(item.addonTotal || 0)),
 }));
 
+export function UnpaidOrder({ order, now, kitchen, onPay, onTicket, onCancel, children }) {
+  const name = orderName(order);
+  const state = order.collectedAt ? ["neutral", "Served"] : order.readyAt ? ["success", "Ready"] : kitchen.screen ? ["info", "Being made"] : null;
+  return (
+    <li className="unpaid-order rounded-card border border-line bg-surface p-3.5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <strong className="block truncate font-display text-[20px] font-semibold leading-tight">{name}</strong>
+          <small className="block text-[12.5px] text-fg-2 wrap-anywhere">{[order.tokenNumber && order.customer?.name, order.orderType, ago(Math.max(0, Math.floor((now - Date.parse(order.createdAt)) / 60000))), `by ${order.createdBy.name}`].filter(Boolean).join(" · ")}</small>
+        </div>
+        {state && <span className={cx(badge(state[0]), "shrink-0")}>{state[1]}</span>}
+      </div>
+      <p className="mt-2 text-[13.5px] text-fg-2 wrap-anywhere">{order.items.map((item) => `${item.quantity} × ${itemName(item)}`).join(", ")}</p>
+      {children}
+      <div className="mt-3 flex items-center gap-2">
+        <button type="button" className={cx(btn("primary"), "min-w-0 flex-1")} aria-label={`Take payment for ${name}, ${formatCurrency(order.total)}`} onClick={() => onPay(order)}>Take payment · {formatCurrency(order.total)}</button>
+        {kitchen.ticket && <button type="button" className={iconBtn} aria-label={`Print kitchen ticket for ${name}`} title="Print kitchen ticket" onClick={() => onTicket(order)}><Printer size={18} aria-hidden="true" /></button>}
+        <button type="button" className={cx(iconBtn, "hover:enabled:text-danger-ink")} aria-label={`Cancel ${name}`} title="Cancel this order" onClick={() => onCancel(order)}><X size={18} aria-hidden="true" /></button>
+      </div>
+    </li>
+  );
+}
+
 export function UnpaidOrdersModal({ orders, clock, settings, onPay, onChanged, onClose }) {
   const now = useNow() + clock;
   const { kitchen } = settingsWithDefaults(settings);
@@ -40,27 +63,7 @@ export function UnpaidOrdersModal({ orders, clock, settings, onPay, onChanged, o
       <div className={modalBody}>
         {orders.length ? (
           <ul className="unpaid-list m-0 flex list-none flex-col gap-3 p-0">
-            {orders.map((order) => {
-              const name = orderName(order);
-              const state = order.collectedAt ? ["neutral", "Served"] : order.readyAt ? ["success", "Ready"] : kitchen.screen ? ["info", "Being made"] : null;
-              return (
-                <li key={order._id} className="rounded-card border border-line p-3.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <strong className="block truncate font-display text-[20px] font-semibold leading-tight">{name}</strong>
-                      <small className="block text-[12.5px] text-fg-2 wrap-anywhere">{[order.tokenNumber && order.customer?.name, order.orderType, ago(Math.max(0, Math.floor((now - Date.parse(order.createdAt)) / 60000))), `by ${order.createdBy.name}`].filter(Boolean).join(" · ")}</small>
-                    </div>
-                    {state && <span className={cx(badge(state[0]), "shrink-0")}>{state[1]}</span>}
-                  </div>
-                  <p className="mt-2 text-[13.5px] text-fg-2 wrap-anywhere">{order.items.map((item) => `${item.quantity} × ${itemName(item)}`).join(", ")}</p>
-                  <div className="mt-3 flex items-center gap-2">
-                    <button type="button" className={cx(btn("primary"), "min-w-0 flex-1")} aria-label={`Take payment for ${name}, ${formatCurrency(order.total)}`} onClick={() => onPay(order)}>Take payment · {formatCurrency(order.total)}</button>
-                    {kitchen.ticket && <button type="button" className={iconBtn} aria-label={`Print kitchen ticket for ${name}`} title="Print kitchen ticket" onClick={() => setTicket(order)}><Printer size={18} aria-hidden="true" /></button>}
-                    <button type="button" className={cx(iconBtn, "hover:enabled:text-danger-ink")} aria-label={`Cancel ${name}`} title="Cancel this order" onClick={() => setCancelling(order)}><X size={18} aria-hidden="true" /></button>
-                  </div>
-                </li>
-              );
-            })}
+            {orders.map((order) => <UnpaidOrder key={order._id} order={order} now={now} kitchen={kitchen} onPay={onPay} onTicket={setTicket} onCancel={setCancelling} />)}
           </ul>
         ) : (
           <div className={emptyState}>
@@ -75,7 +78,7 @@ export function UnpaidOrdersModal({ orders, clock, settings, onPay, onChanged, o
 }
 
 const reasons = ["Customer left", "Customer changed their mind", "Wrong order"];
-function CancelOrder({ order, onDone, onClose }) {
+export function CancelOrder({ order, onDone, onClose }) {
   const formId = useId();
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
@@ -164,7 +167,7 @@ export function SentModal({ order, settings, onClose }) {
         {order.tokenNumber ? (
           <p><span className="block text-[14px] text-fg-2">Tell the customer their token</span><strong className="sent-token block font-display text-[64px] font-bold leading-none tabular-nums">{order.tokenNumber}</strong></p>
         ) : <strong className="font-display text-[22px] font-semibold">{orderName(order)}</strong>}
-        <p className="text-[15px]"><b className="tabular-nums">{formatCurrency(order.total)}</b> to pay later. Open <b>Not paid</b> on New sale to take the payment.</p>
+        <p className="text-[15px]"><b className="tabular-nums">{formatCurrency(order.total)}</b> to pay later. Open <b>Orders</b>, or <b>Not paid</b> on New sale, to take the payment.</p>
       </div>
       <footer className={modalFooter}>
         {kitchen.ticket && <button type="button" className={btn("secondary")} onClick={() => setTicket(true)}><Printer size={17} aria-hidden="true" />Kitchen ticket</button>}

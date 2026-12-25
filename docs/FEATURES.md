@@ -22,14 +22,15 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Combos: several products sold together at one price
 - ✅ Order type, from names the shop types itself, like Counter, Takeaway or Swiggy (off until turned on in Settings, Order type and charges)
 - ✅ Advance orders for a later day: customer, note, advance payments, a printed slip, a list of what is due, and billing the rest on collection
-- ✅ QR menu: a QR code for each table. Customers scan it, see the menu and send an order with the table's name from their phone; the codes come as cards with the logo and table name, to download; staff accept it on the Tables page, the kitchen gets it, and one bill covers the table's orders, paid at the counter (off until turned on in Settings, QR menu and tables). Bill discounts and rewards can't be used on these bills yet
-- ✅ Table orders paid before or after serving, as the shop chooses. When paid first, staff can mark an order served only after its bill is paid, and it stays on the Tables page until then (Settings, QR menu and tables)
+- ✅ Orders page: every order that is not finished in one place, with a filter for tables, counter and advance orders. Table orders and calls, pay-later counter orders, and with the kitchen screen on, paid orders still being made
+- ✅ QR menu: a QR code for each table. Customers scan it, see the menu and send an order with the table's name from their phone; the codes come as cards with the logo and table name, to download; staff accept it on the Orders page, the kitchen gets it, and one bill covers the table's orders, paid at the counter (off until turned on in Settings, QR menu and tables). Bill discounts and rewards can't be used on these bills yet
+- ✅ Table orders paid before or after serving, as the shop chooses. When paid first, staff can mark an order served only after its bill is paid, and it stays on the Orders page until then (Settings, QR menu and tables)
 - ✅ A customer can cancel their own table order until staff accept it
-- ✅ "Call staff" and "Bring the bill" buttons on the QR menu, shown on the Tables page with a sound and a phone notification (off until turned on in Settings, QR menu and tables)
+- ✅ "Call staff" and "Bring the bill" buttons on the QR menu, shown on the Orders page with a sound and a phone notification (off until turned on in Settings, QR menu and tables)
 - ✅ Move a table's orders to another table, or join two tables for one bill
 - ✅ Split a bill between friends: each pays for their own items, in New sale and on a table's bill
 - ✅ Packing and delivery charge, for each bill or each item, added by itself for the order types you choose; the cashier can take it off (Settings, Order type and charges)
-- ✅ Phone notification for a new table order in the Android app, also when it is closed; a tap opens the Tables page (needs Firebase set up, and app version 1.2). A phone without a connection gets it when it is back, up to four hours later, and it also shows with the app open
+- ✅ Phone notification for a new table order in the Android app, also when it is closed; a tap opens the Orders page (needs Firebase set up, and app version 1.2). A phone without a connection gets it when it is back, up to four hours later, and it also shows with the app open
 - ✅ Cash (with quick note buttons and change to return), UPI, card and split payments
 - ✅ UPI QR code at checkout, with tap to enlarge
 - ✅ Customer lookup in the cart
@@ -52,7 +53,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Kitchen screen: new orders on a second tablet, with a sound, waiting time and a Ready button (off until turned on in Settings, Extra screens)
 - ✅ "Order ready" screen: token numbers being made and ready to collect, for a TV or tablet (needs tokens and the kitchen screen). It can say "Token 12 is ready" aloud, in a browser such as Chrome; not in the Android app. Each number can be said once, twice or three times, and tapping a number calls it again
 - ✅ Customer display: items, total, UPI QR code and token number on a screen facing the customer
-- ✅ Menu book: the menu as a full-screen book on a tablet or phone, with pages that bend and turn under the finger. In the shop's green and mango, with a button that leaves only the book on the screen. Customers tap items, then send the order for their table or to collect at the counter; staff accept it on the Tables page (off until turned on in Settings, Extra screens)
+- ✅ Menu book: the menu as a full-screen book on a tablet or phone, with pages that bend and turn under the finger. In the shop's green and mango, with a button that leaves only the book on the screen. Customers tap items, then send the order for their table or to collect at the counter; staff accept it on the Orders page (off until turned on in Settings, Extra screens)
 - ✅ Shop logo, footer and invoice number format
 - ✅ Optional GST at one rate for the whole shop
 

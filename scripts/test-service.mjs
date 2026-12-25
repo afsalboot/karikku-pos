@@ -334,7 +334,7 @@ try {
 
   // The customer's phone: call, order, cancel
   const staff = await open("staff", anu, "/pos", desk);
-  await staff.getByRole("link", { name: "Tables" }).waitFor();
+  await staff.getByRole("link", { name: "Orders" }).first().waitFor();
   const phone = await open("phone", null, `/t/${one.code}`, hand);
   await phone.locator(".product-labels", { hasText: "Bestseller" }).waitFor();
   await phone.getByRole("button", { name: "Bring the bill" }).click();
@@ -358,7 +358,7 @@ try {
   await phone.getByRole("button", { name: "Yes, cancel" }).click();
   await phone.locator(".table-order", { hasText: "You cancelled this order" }).waitFor();
   await send1(3);
-  await staff.goto(`${base}/tables`);
+  await staff.goto(`${base}/orders`);
   const card = staff.locator(".table-card", { hasText: "Table 1" });
   await card.getByText("Wants the bill").waitFor();
   await shot("staff", "service-tables");
@@ -390,7 +390,7 @@ try {
   await box.getByLabel("Delivery charge").uncheck();
   await box.getByRole("button", { name: "Complete sale · ₹80.00" }).click();
   await staff.getByRole("button", { name: "Done" }).click();
-  await staff.getByText("Nothing from the tables").waitFor();
+  await staff.getByText("No orders right now").waitFor();
   await staff.setViewportSize(desk);
 
   // New sale: packing by itself, then three friends
@@ -459,13 +459,13 @@ try {
   await screen.waitForFunction(() => window.said.length >= 6);
   check((await screen.evaluate(() => window.said)).slice(3), Array(3).fill(`Token ${thrice.tokenNumber} is ready`), "Said three times when chosen");
   await shot("screen", "service-voice");
-  // Paid first, on the Tables page and the customer's phone
+  // Paid first, on the Orders page and the customer's phone
   await saveSettings({ qrMenu: qr({ payFirst: true }), kitchen: { ...kitchenOn, screen: false } });
   await place([k(2)], 160, one, await phone.evaluate(() => JSON.parse(localStorage.getItem("karikku:table-guest")).id));
   await phone.reload();
   await phone.getByText("Order here, then pay at the counter").waitFor();
   await staff.setViewportSize(hand);
-  await staff.goto(`${base}/tables`);
+  await staff.goto(`${base}/orders`);
   const table1 = staff.locator(".table-card", { hasText: "Table 1" });
   await table1.getByRole("button", { name: /^Accept/ }).click();
   await table1.getByText("Not paid").waitFor();

@@ -11,7 +11,8 @@ export const tableAddress = (origin, table) => `${origin}/t/${table.code}`;
 export const COUNTER = "Counter";
 const counterPrefix = "counter:";
 export const counterId = (requestId) => `${counterPrefix}${requestId}`;
-export const placeName = (order) => (order.tableId.startsWith(counterPrefix) && order.customerName ? `${order.tableName} · ${order.customerName}` : order.tableName);
+export const atCounter = (order) => order.tableId.startsWith(counterPrefix);
+export const placeName = (order) => (atCounter(order) && order.customerName ? `${order.tableName} · ${order.customerName}` : order.tableName);
 
 // "Table 5" after "Table 4", whatever else is in the list.
 export function nextTableName(tables) {

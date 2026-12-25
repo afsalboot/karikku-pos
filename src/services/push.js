@@ -72,7 +72,7 @@ export const notifyStaff = (message, hours = 4) => send(message, "table-orders",
 
 // To the admins' phones, if Settings asks for this kind of news ("refunds" or
 // "cash"). Not to the person who just did it. The tag starts with "owner-", so
-// opening the Tables page does not clear it.
+// opening the Orders page does not clear it.
 export function notifyOwners(kind, { tag, by, ...message }) {
   if (!pushReady()) return;
   after(async () => {

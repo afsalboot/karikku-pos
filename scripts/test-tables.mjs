@@ -91,7 +91,7 @@ try {
   const pushed = pushes.find((message) => message.token === phoneA);
   const { id: pushId, at, ...pushData } = pushed.data;
   check([typeof pushId, Math.abs(Date.now() - Number(at)) < 60000, pushed.android.ttl], ["string", true, "14400s"], "Says which order it is, and waits four hours for a phone without a connection");
-  check([pushes.length, pushed.notification, pushData, pushed.android.priority, pushed.url, pushed.bearer], [2, { title: "New order from Table 1", body: "2 × Karikku, 1 × Mango shake · ₹310" }, { path: "/tables" }, "HIGH", "/v1/projects/shop-test/messages:send", "Bearer test-access"], "One notification for each phone, though the order came twice");
+  check([pushes.length, pushed.notification, pushData, pushed.android.priority, pushed.url, pushed.bearer], [2, { title: "New order from Table 1", body: "2 × Karikku, 1 × Mango shake · ₹310" }, { path: "/orders" }, "HIGH", "/v1/projects/shop-test/messages:send", "Bearer test-access"], "One notification for each phone, though the order came twice");
   check((await sql`select token from pos.push_devices`).map((row) => row.token), [phoneA], "A phone without the app is forgotten");
   // Signed out: no more notifications there.
   await sql`update pos.push_devices set token_version = token_version - 1`;
@@ -182,10 +182,10 @@ try {
   // Settings: turn it on, add a table, print
   await saveSettings({ qrMenu: { enabled: false, ordering: true, tables: [] } });
   const admin = await open("admin", owner, "/settings?section=tables", desk);
-  // The phone's bottom bar: Tables while customers can order there, otherwise Products.
+  // The phone's bottom bar: Orders always has its place.
   const bar = (page) => page.locator(".bottom-bar a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
   const more = (page) => page.locator("#more-panel a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
-  check(await bar(admin), ["/dashboard", "/sales", "/pos", "/products"], "Products without table orders");
+  check(await bar(admin), ["/dashboard", "/sales", "/pos", "/orders"], "Orders in the bar, whatever is turned on");
   // Like an Android phone: no Arial, so the font's stand-in cannot load.
   const noArial = await admin.evaluate(async () => {
     const family = getComputedStyle(document.documentElement).getPropertyValue("--font-outfit"), style = document.createElement("style");
@@ -201,7 +201,7 @@ try {
   await admin.getByRole("button", { name: /^Save/ }).last().click();
   await admin.getByText("All changes saved").waitFor();
   await admin.getByLabel("Table 1 name").evaluate((field) => { window.field = field; field.scrollIntoView({ block: "center" }); });
-  await admin.getByRole("link", { name: "Tables" }).first().waitFor();
+  await admin.getByRole("link", { name: "Orders" }).first().waitFor();
   ok(await admin.evaluate(() => window.field.isConnected), "Turning it on does not rebuild the page");
   await shot("admin", "tables-settings");
   const { tables } = (await api(owner, "/settings")).qrMenu;
@@ -229,7 +229,7 @@ try {
 
   // Staff are told on any page
   const staff = await open("staff", anu, "/pos", desk);
-  await staff.getByRole("link", { name: "Tables" }).waitFor();
+  await staff.getByRole("link", { name: "Orders" }).waitFor();
   const phone = await open("phone", null, `/t/${tables[1].code}`, hand);
   await phone.locator(".table-name", { hasText: "Table 2" }).waitFor();
   await phone.waitForTimeout(400);
@@ -274,11 +274,11 @@ try {
   await staff.getByText("New order from Table 2").waitFor();
   await staff.locator(".tables-waiting").first().waitFor();
   await admin.setViewportSize(hand);
-  check(await bar(admin), ["/dashboard", "/sales", "/pos", "/tables"], "Tables with table orders");
-  await admin.locator(".bottom-bar a[href='/tables'] .tables-waiting", { hasText: "1" }).waitFor();
+  check(await bar(admin), ["/dashboard", "/sales", "/pos", "/orders"], "Orders with table orders");
+  await admin.locator(".bottom-bar a[href='/orders'] .tables-waiting", { hasText: "1" }).waitFor();
   await admin.locator(".bottom-bar").getByRole("button", { name: "More" }).click();
   const links = await more(admin);
-  check([links[0], links.includes("/tables")], ["/products", false], "Products moves to More");
+  check([links[0], links.includes("/orders")], ["/products", false], "Products is in More");
   await fits("admin", "the bottom bar and More");
   await shot("admin", "tables-more-phone");
   const panel = admin.locator("#more-panel"), backToMore = admin.getByRole("button", { name: "Back to More" });
@@ -312,7 +312,7 @@ try {
   await admin.goto(`${base}/dashboard`);
   await admin.addStyleTag({ content: "[data-sonner-toaster] { display: none; }" });
   const openMore = () => admin.locator(".bottom-bar").getByRole("button", { name: "More" }).click();
-  for (const [name, path] of [["Products", "products"], ["Advance orders", "orders"], ["Customers", "customers"], ["Cash register", "day-closing"], ["Expenses", "expenses"], ["Reports", "reports"], ["Settings", "settings"], ["Users and roles", "users"], ["Your account", "account"]]) {
+  for (const [name, path] of [["Products", "products"], ["Customers", "customers"], ["Cash register", "day-closing"], ["Expenses", "expenses"], ["Reports", "reports"], ["Settings", "settings"], ["Users and roles", "users"], ["Your account", "account"]]) {
     if (!(await panel.count())) await openMore();
     await panel.getByRole("link", { name }).click();
     await admin.waitForURL(`**/${path}`);
@@ -344,9 +344,9 @@ try {
   await openMore();
   await admin.locator("#more-panel").getByRole("link", { name: "Products" }).click();
   await admin.waitForURL("**/products");
-  await admin.locator(".bottom-bar a[href='/tables']").click();
-  await admin.waitForURL("**/tables");
-  await admin.locator(".bottom-bar a[href='/tables'][aria-current=page]").waitFor();
+  await admin.locator(".bottom-bar a[href='/orders']").click();
+  await admin.waitForURL("**/orders");
+  await admin.locator(".bottom-bar a[href='/orders'][aria-current=page]").waitFor();
   await shot("admin", "tables-bar-phone");
   await shot("staff", "tables-toast");
   await staff.getByRole("button", { name: "Open", exact: true }).click();
@@ -366,7 +366,7 @@ try {
   await staff.locator(".kitchen-ticket").getByText("Table 2").waitFor();
   await staff.getByRole("dialog", { name: "Kitchen ticket" }).getByRole("button", { name: "Close", exact: true }).click();
   await staff.setViewportSize(hand);
-  await fits("staff", "Tables on a phone");
+  await fits("staff", "Orders on a phone");
   await shot("staff", "tables-staff-phone");
   await staff.setViewportSize(desk);
   await card.getByRole("button", { name: /^Bill Table 2/ }).click();
@@ -376,7 +376,7 @@ try {
   await staff.getByText("Sale complete").first().waitFor();
   await staff.locator(".receipt-table", { hasText: "Table 2" }).first().waitFor({ state: "attached" });
   await staff.getByRole("button", { name: "Done" }).click();
-  await staff.getByText("Nothing from the tables").waitFor();
+  await staff.getByText("No orders right now").waitFor();
   await staff.goto(`${base}/sales`);
   await staff.getByText("Table 2").first().waitFor();
   await shot("staff", "tables-sales");
