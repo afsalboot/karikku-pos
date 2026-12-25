@@ -4,6 +4,7 @@ import { body, ok } from "../lib/http.js";
 import { counterDisplaySchema, id, kitchenActionSchema, kitchenStateSchema } from "../lib/validation.js";
 import { screensOn } from "../lib/settings-config.js";
 import { tokenOf } from "../lib/offline-sale.js";
+import { comboLine } from "../lib/combos.js";
 
 // The kitchen, "Order ready" and customer screens ask again every few seconds
 // all day, so these reads skip the full settings row (it holds the logo) and
@@ -34,9 +35,11 @@ const kitchenOrder = (sale) => ({
   createdAt: sale.createdAt,
   readyAt: sale.readyAt || null,
   customerName: sale.customerName || "",
+  orderType: sale.orderType || "",
   items: sale.items.map((item) => ({
     name: item.productName,
     size: item.variant?.name || "",
+    combo: (item.combo || []).map(comboLine),
     addons: (item.addons || []).map((addon) => addon.name),
     note: item.note || "",
     quantity: item.quantity,
@@ -49,7 +52,7 @@ export async function kitchen(request, recordId) {
   if (request.method === "GET") {
     if (!on.kitchen) return ok({ enabled: false, orders: [] });
     const orders = await sql`
-      select s._id, s.invoice_number, s.token_number, s.offline, s.created_at, s.ready_at, s.items, s.customer->>'name' as customer_name
+      select s._id, s.invoice_number, s.token_number, s.offline, s.created_at, s.ready_at, s.items, s.order_type, s.customer->>'name' as customer_name
       from pos.sales s where ${openOrders()} order by s.created_at, s._id limit 200`;
     return ok({ enabled: true, orderScreen: on.orders, now: Date.now(), orders: orders.map(kitchenOrder) });
   }

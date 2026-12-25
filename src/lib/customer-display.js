@@ -62,7 +62,7 @@ export function counterState({ items, totals, paying, paid }) {
     phase: paying ? "pay" : "cart",
     items: items.map((item) => ({
       name: item.name,
-      detail: [item.variantName, ...(item.addonNames || []).map((name) => `+ ${name}`)].filter(Boolean).join(" · ").slice(0, 600),
+      detail: [item.variantName, ...(item.comboNames || []), ...(item.addonNames || []).map((name) => `+ ${name}`)].filter(Boolean).join(" · ").slice(0, 600),
       quantity: item.quantity,
       total: Math.round(item.unitTotal * 100 * item.quantity) / 100,
     })),

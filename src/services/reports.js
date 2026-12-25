@@ -25,6 +25,10 @@ function reportSummary(sales, expenses, extras = {}) {
   return summary;
 }
 
+// Each time some items of a paid bill came back: `s` the sale, `r` the refund.
+const itemRefunds = (dates) => sql`(select * from pos.sales where refunds is not null and updated_at >= ${dates.$gte}) s
+  join lateral jsonb_array_elements(s.refunds) r on (r->>'at')::timestamptz >= ${dates.$gte} and (r->>'at')::timestamptz < ${dates.$lt}`;
+
 export async function reports(request) {
   const user = await requireUser();
   const url = new URL(request.url);
@@ -66,8 +70,11 @@ export async function reports(request) {
           count(*) filter (where s.loyalty_summary->'rewardsUnlocked' ? 'STAMP') as stamp_cards_completed,
           count(*) filter (where s.loyalty_summary->'rewardsRedeemed' ? 'STAMP') as free_drinks_redeemed
         from pos.sales s left join pos.customers c on c._id = s.customer_id ${salesWhere}`,
-      sql`select coalesce(sum(total), 0) as refunds, count(*) as refund_count from pos.sales
-          where status = 'REFUNDED' and status_changed_at >= ${dates.$gte} and status_changed_at < ${dates.$lt}`,
+      // Whole bills, and items returned from bills that stay paid.
+      sql`select coalesce(sum(amount), 0) as refunds, count(*) as refund_count from (
+            select total as amount from pos.sales
+            where status = 'REFUNDED' and status_changed_at >= ${dates.$gte} and status_changed_at < ${dates.$lt}
+            union all select (r->>'amount')::numeric from ${itemRefunds(dates)}) returned`,
       sql`select count(*) as new_customers from pos.customers where created_at >= ${dates.$gte} and created_at < ${dates.$lt}`,
     ]);
     return { ...items, ...loyalty, ...refunds, ...customers };
@@ -204,7 +211,7 @@ async function reportInsights(dates, salesWhere, expensesWhere, lineItems) {
     and coalesce(s.status_changed_at, s.created_at) < ${dates.$lt}`;
   const [
     heatmap, billSizes, [salesExtras], voidTotals, voids, variants, addons, unsold,
-    topCustomers, expensePayments, purchasedItems, largestExpenses, sessions, productProfit,
+    topCustomers, expensePayments, purchasedItems, largestExpenses, sessions, productProfit, orderTypes,
   ] = await Promise.all([
     sql`select extract(isodow from s.created_at at time zone ${IST})::int as day,
           extract(hour from s.created_at at time zone ${IST})::int as hour,
@@ -219,11 +226,15 @@ async function reportInsights(dates, salesWhere, expensesWhere, lineItems) {
           count(*) filter (where s.payment_method = 'Split') as split_bills,
           coalesce(max(s.total), 0) as largest_bill
         from pos.sales s ${salesWhere}`,
-    sql`select s.status as _id, count(*) as orders, sum(s.total) as amount from pos.sales s ${changedWhere} group by 1`,
+    sql`select s.status as _id, count(*) as orders, sum(s.total) as amount from pos.sales s ${changedWhere} group by 1
+        union all select 'PARTIAL', count(*), sum((r->>'amount')::numeric) from ${itemRefunds(dates)} having count(*) > 0`,
     sql`select s._id, s.invoice_number, s.status, s.status_reason, s.total, s.created_at,
           coalesce(s.status_changed_at, s.created_at) as changed_at,
           s.cashier->>'name' as cashier_name, s.customer->>'name' as customer_name
-        from pos.sales s ${changedWhere} order by changed_at desc limit 100`,
+        from pos.sales s ${changedWhere}
+        union all select s._id, s.invoice_number, 'PARTIAL', r->>'reason', (r->>'amount')::numeric, s.created_at,
+          (r->>'at')::timestamptz, s.cashier->>'name', s.customer->>'name'
+        from ${itemRefunds(dates)} order by changed_at desc limit 100`,
     sql`select i."productName" as product, i.variant->>'name' as variant,
           sum(i.quantity) as quantity, sum(i."lineTotal") as revenue
         from pos.sales s cross join lateral jsonb_to_recordset(s.items)
@@ -284,10 +295,12 @@ async function reportInsights(dates, salesWhere, expensesWhere, lineItems) {
           round(coalesce(sum(cost), 0), 2) as cost,
           round(coalesce(sum(net) filter (where cost is not null), 0), 2) - round(coalesce(sum(cost), 0), 2) as profit
         from lines group by 1 order by profit desc, quantity desc limit 500`,
+    sql`select coalesce(s.order_type, '') as _id, count(*) as orders, sum(s.total) as sales
+        from pos.sales s ${salesWhere} group by 1 order by sales desc`,
   ]);
   return {
     heatmap, billSizes, salesExtras, voidTotals, voids, variants, addons, unsold,
-    topCustomers, expensePayments, purchasedItems, largestExpenses, sessions, productProfit,
+    topCustomers, expensePayments, purchasedItems, largestExpenses, sessions, productProfit, orderTypes,
   };
 }
 

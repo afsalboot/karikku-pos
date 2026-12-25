@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { PauseCircle, ShoppingBag, UserRoundPlus, X } from "lucide-react";
+import { CalendarClock, PauseCircle, ShoppingBag, UserRoundPlus, X } from "lucide-react";
 import { formatCurrency, formatPrice } from "@/lib/client";
 import CartItem from "./cart-item";
 import CustomerPicker from "./customer-picker";
+import { OrderTypePills } from "./advance-order-modal";
 import { control, cx, iconBtn, label } from "@/components/ui/kit";
 
 function DiscountControl({ discount, setDiscount, settings }) {
@@ -125,6 +126,10 @@ export default function CartPanel({
   onProceed,
   onClear,
   onHold,
+  onLater,
+  orderTypes = [],
+  orderType,
+  setOrderType,
   onClose,
   customer,
   setCustomer,
@@ -192,6 +197,9 @@ export default function CartPanel({
           <div className={cx("shrink-0 px-4", sheet ? "pt-3" : "pt-1.5", "pb-2.5")}>
             <CartCustomer customer={customer} setCustomer={setCustomer} required={customerPrompt === "REQUIRED"} error={customerError} sheet={sheet} />
           </div>
+        )}
+        {orderTypes.length > 0 && (
+          <div className="shrink-0 px-4 pb-2.5"><OrderTypePills types={orderTypes} value={orderType} onChange={setOrderType} disabled={pending} /></div>
         )}
         <div className={cx("pos-cart-items min-h-0 flex-1 overflow-y-auto overscroll-contain", "px-4")}>
           {cart.items.length ? (
@@ -267,6 +275,12 @@ export default function CartPanel({
           >
             {cart.items.length && totals ? `Charge ${formatCurrency(totals.total)}` : "Charge"}
           </button>
+          {cart.items.length > 0 && (
+            <button type="button" className="-my-1.5 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-control text-[14px] font-semibold text-brand-fg hover:enabled:bg-surface-2 disabled:text-disabled" disabled={pending || !totals} onClick={onLater}>
+              <CalendarClock size={16} aria-hidden="true" />
+              Order for later
+            </button>
+          )}
         </div>
       </fieldset>
     </aside>

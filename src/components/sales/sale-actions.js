@@ -1,4 +1,4 @@
-import { CookingPot, Eye, Printer, Repeat2, Undo2, Ban } from "lucide-react";
+import { CookingPot, Eye, Printer, Repeat2, Undo2, Ban, PackageMinus } from "lucide-react";
 import ActionMenu from "../ui/action-menu";
 import { PayTile } from "./sale-bits";
 import { formatCurrency } from "@/lib/client";
@@ -28,7 +28,8 @@ export default function SaleActions({ menu, phone, onClose, onView, onPrint, onT
         ],
         admin && paid
           ? [
-              { label: "Refund", note: "Money went back to the customer", icon: Undo2, onSelect: () => onView(s, "REFUNDED"), danger: true },
+              { label: "Return items", note: "Some of the bill comes back", icon: PackageMinus, onSelect: () => onView(s, "ITEMS"), danger: true },
+              { label: "Refund", note: "The whole bill goes back", icon: Undo2, onSelect: () => onView(s, "REFUNDED"), danger: true },
               { label: "Cancel sale", note: "Void a bill made by mistake", icon: Ban, onSelect: () => onView(s, "CANCELLED"), danger: true },
             ]
           : [],

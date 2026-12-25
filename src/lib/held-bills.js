@@ -1,24 +1,26 @@
 import { cents, money, productPrice } from "./calculations.js";
 import { businessDate } from "./dates.js";
+import { comboLine } from "./combos.js";
 
 // An unfinished sale as it is stored on this device. The checkout request ID
 // goes with it: if a payment was saved but the reply got lost, trying again
 // returns that sale instead of billing twice.
-export function billSnapshot({ items, discount, customer, requestId, total }) {
+export function billSnapshot({ items, discount, customer, requestId, total, orderType }) {
   return {
     items: items.map((item) => ({ ...item })),
     discount: { ...discount },
     // Not the loyalty balance: it can change before the bill is opened again.
     customer: { name: customer.name, phone: customer.phone, ...(customer.customerId ? { customerId: customer.customerId } : {}) },
     requestId: requestId || null,
+    ...(orderType ? { orderType } : {}),
     total: total ?? null,
     savedAt: new Date().toISOString(),
   };
 }
 
 // Brings stored lines up to date with the menu: today's names and prices, and
-// without anything that can no longer be sold.
-export function refreshItems(items, products) {
+// without anything that can no longer be sold. `moment` is from priceMoment().
+export function refreshItems(items, products, { today, happy } = {}) {
   const byId = new Map(products.map((product) => [String(product._id), product]));
   const removed = [], current = [];
   let repriced = false;
@@ -30,9 +32,9 @@ export function refreshItems(items, products) {
       removed.push(item.name);
       continue;
     }
-    const unitTotal = money(cents(productPrice(product, variant?.price ?? product.basePrice)) + addons.reduce((sum, addon) => sum + cents(addon.price), 0));
+    const unitTotal = money(cents(productPrice(product, variant?.price ?? product.basePrice, today, happy)) + addons.reduce((sum, addon) => sum + cents(addon.price), 0));
     if (cents(unitTotal) !== cents(item.unitTotal)) repriced = true;
-    current.push({ ...item, name: product.name, variantName: variant?.name || "", addonNames: addons.map((addon) => addon.name), unitTotal });
+    current.push({ ...item, name: product.name, variantName: variant?.name || "", addonNames: addons.map((addon) => addon.name), comboNames: (product.comboItems || []).map(comboLine), unitTotal });
   }
   return { items: current, removed: [...new Set(removed)], repriced };
 }

@@ -2,7 +2,8 @@
 import { memo } from "react";
 import { Minus, PauseCircle, Search, Sparkles, X } from "lucide-react";
 import { formatPrice } from "@/lib/client";
-import { productDiscountCents, productPrice } from "@/lib/calculations";
+import { cents, money, productOffer } from "@/lib/calculations";
+import { comboLine, isCombo } from "@/lib/combos";
 import { Notice, EmptyState, Pagination } from "@/components/ui/shared";
 import { btn, cx } from "@/components/ui/kit";
 
@@ -22,6 +23,7 @@ function ProductBrowser({
   select,
   takeOne,
   items,
+  moment,
   heldCount = 0,
   onShowHeld,
 }) {
@@ -138,6 +140,7 @@ function ProductBrowser({
               <ProductCard
                 key={product._id}
                 product={product}
+                moment={moment}
                 pending={pending}
                 select={select}
                 takeOne={takeOne}
@@ -170,21 +173,17 @@ function ProductBrowser({
 }
 export default memo(ProductBrowser);
 
-// "20% off" / "₹10 off" while the product's own discount runs.
-const discountTag = (product) =>
-  productDiscountCents(product, 100000) > 0
-    ? product.discount.type === "percentage"
-      ? `${product.discount.value}% off`
-      : `${formatPrice(product.discount.value)} off`
-    : "";
+// "20% off" / "₹10 off" while the product's own discount or a happy hour runs.
+const offerTag = (offer) => (offer ? `${offer.type === "percentage" ? `${offer.value}%` : formatPrice(offer.value)} off` : "");
 
-function ProductCard({ product, pending, select, takeOne, count }) {
+function ProductCard({ product, moment, pending, select, takeOne, count }) {
   const soldOut = product.available === false;
   const list = product.variantsEnabled
     ? Math.min(...product.variants.map((variant) => variant.price))
     : product.basePrice;
-  const price = productPrice(product, list);
-  const tag = discountTag(product);
+  const offer = productOffer(product, cents(list), moment.today, moment.happy);
+  const price = money(cents(list) - (offer?.cents || 0));
+  const tag = offerTag(offer);
   const options = product.variantsEnabled || product.addonsEnabled;
   return (
     <div
@@ -216,7 +215,7 @@ function ProductCard({ product, pending, select, takeOne, count }) {
         <div className="pos-product-details flex w-full min-w-0 flex-1 flex-col gap-0.5 px-1 pb-0.5">
           <strong id={`pos-name-${product._id}`} className="line-clamp-2 text-[14.5px] font-semibold leading-[1.25] text-fg">{product.name}</strong>
           <small className="truncate text-[12px] text-fg-2">
-            {options ? (product.variantsEnabled ? `${product.variants.length} sizes` : "Add-ons available") : product.categoryId?.name}
+            {options ? (product.variantsEnabled ? `${product.variants.length} sizes` : "Add-ons available") : isCombo(product) && product.comboItems?.length ? product.comboItems.map(comboLine).join(" + ") : product.categoryId?.name}
           </small>
           <span className="mt-auto flex items-baseline gap-1 pt-1 font-display text-[17px] font-semibold leading-none text-fg">
             {product.variantsEnabled && <small className="font-sans text-[11px] font-medium text-fg-2">from</small>}

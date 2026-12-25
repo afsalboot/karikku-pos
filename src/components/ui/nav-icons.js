@@ -24,6 +24,7 @@ function makeIcon(d, displayName) {
 
 export const DashboardIcon = makeIcon("M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z", "DashboardIcon");
 export const SalesIcon = makeIcon("M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6", "SalesIcon");
+export const OrdersIcon = makeIcon("M5 5h14v15H5zM5 9h14M9 3v4M15 3v4M9 14l2 2 4-4", "OrdersIcon");
 export const ProductsIcon = makeIcon("M6 4h12l-1.5 16h-9zM6 9h12", "ProductsIcon");
 export const CustomersIcon = makeIcon(
   "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14c2 .8 3 2.8 3 6",

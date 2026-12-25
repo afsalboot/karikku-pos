@@ -85,6 +85,7 @@ export default function KitchenScreen() {
                   <strong className={cx("min-w-0 break-words font-display font-bold leading-none", order.token ? "text-[44px]" : "text-[22px]")}>{label(order)}</strong>
                   <span className="flex min-w-0 flex-col items-end gap-0.5 text-right">
                     <b className={cx("whitespace-nowrap text-[16px]", minutes >= LATE ? "text-danger-ink" : minutes >= SLOW ? "text-warning" : "text-fg-2")}>{ago(minutes)}</b>
+                    {order.orderType && <span className="line-clamp-1 text-[14px] font-semibold text-fg">{order.orderType}</span>}
                     {order.customerName && <span className="line-clamp-1 text-[13px] text-fg-2">{order.customerName}</span>}
                   </span>
                 </div>
@@ -94,6 +95,7 @@ export default function KitchenScreen() {
                       <b className="font-display text-[24px] font-bold leading-7 tabular-nums">{item.quantity}×</b>
                       <span className="min-w-0 [overflow-wrap:anywhere]">
                         <strong className="block text-[19px] font-semibold leading-7">{item.name}{item.size && ` (${item.size})`}</strong>
+                        {item.combo?.map((part, n) => <span key={`c${n}`} className="block text-[16px] text-fg-2">{part}</span>)}
                         {item.addons.map((addon, n) => <span key={n} className="block text-[16px] text-fg-2">+ {addon}</span>)}
                         {item.note && <span className="mt-1 block rounded-lg bg-warning-soft px-2.5 py-1 text-[16px] font-semibold text-warning">{item.note}</span>}
                       </span>

@@ -30,6 +30,7 @@ const blank = () => ({
   addonsEnabled: false,
   variants: [],
   addons: [],
+  combo: null,
 });
 const editable = (p) => ({
   ...p,

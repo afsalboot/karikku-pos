@@ -1,5 +1,6 @@
 import { buildSaleItems, calculateTotals, cents, money } from "./calculations.js";
 import { normalizePayment, saleMethods } from "./payments.js";
+import { priceMoment } from "./happy-hour.js";
 import { businessSnapshot, settingsWithDefaults, validateCheckoutSettings } from "./settings-config.js";
 
 // A bill taken without a connection. The device prices it from its saved menu
@@ -37,7 +38,8 @@ export function buildOfflineSale({ input, products, categories, settings, user, 
   const tax = { enabled: Boolean(settings.gstEnabled), rate: settings.gstEnabled ? settings.taxRate : 0 };
   // Same rules as the server applies to a normal sale.
   validateCheckoutSettings(input, settings);
-  const items = buildSaleItems(input.items, products, categories);
+  const { today, happy } = priceMoment(settings.happyHour, input.pricedAt ? new Date(input.pricedAt) : soldAt);
+  const items = buildSaleItems(input.items, products, categories, today, happy);
   const { total } = calculateTotals(items, input.discount, settings);
   normalizePayment(input, total, settings.paymentMethods);
   const payload = JSON.parse(JSON.stringify({
@@ -53,6 +55,7 @@ export function buildOfflineSale({ input, products, categories, settings, user, 
       unsent: true,
       status: "COMPLETED",
       createdAt: soldAt.toISOString(),
+      ...(input.orderType ? { orderType: input.orderType } : {}),
       offline: { number, token, soldAt: soldAt.toISOString() },
       items: lines,
       ...totals,
@@ -68,11 +71,12 @@ export function buildOfflineSale({ input, products, categories, settings, user, 
 export function offlineWarnings({ input, sale, products, categories, settings, day }) {
   const warnings = [];
   const { items, totals } = sale;
+  const { happy } = priceMoment(settings.happyHour, new Date(input.pricedAt || input.offline.soldAt));
   const rupees = (value) => `₹${value.toFixed(2)}`;
   items.forEach((item, i) => {
     let now;
     try {
-      [now] = buildSaleItems([input.items[i]], products, categories, day);
+      [now] = buildSaleItems([input.items[i]], products, categories, day, happy);
     } catch {
       warnings.push(`${item.productName} was sold out, changed or removed on the menu when this bill was sent.`);
       return;

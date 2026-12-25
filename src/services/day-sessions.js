@@ -36,11 +36,18 @@ export async function cashSummary(day, tx = sql) {
       (select coalesce(sum(p.amount), 0) from ${salePaymentRows(tx)}
         where s.status_changed_session_id = ${day._id} and s.day_session_id <> ${day._id}
           and s.status in ('REFUNDED', 'CANCELLED') and p.method = 'Cash') as cash_refunds`;
+  // Items returned today from an earlier day's bill: that day's sales already
+  // hold the smaller amount, but the cash left today's drawer.
+  const [returned] = await tx`
+    select coalesce(sum((p->>'amount')::numeric), 0) as cash
+    from pos.sales s cross join lateral jsonb_array_elements(s.refunds) r cross join lateral jsonb_array_elements(r->'payments') p
+    where s.refunds is not null and s.day_session_id <> ${day._id}
+      and r->>'daySessionId' = ${day._id} and p->>'method' = 'Cash'`;
   const cashIn = money(cents(totals.cashIn)),
     cashOut = money(cents(totals.cashOut)),
     cashSales = money(cents(totals.cashSales)),
     cashExpenses = money(cents(totals.cashExpenses)),
-    cashRefunds = money(cents(totals.cashRefunds));
+    cashRefunds = money(cents(totals.cashRefunds) + cents(returned.cash));
   return {
     cashSales,
     cashExpenses,

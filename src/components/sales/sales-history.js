@@ -19,7 +19,8 @@ import { tokenOf } from "@/lib/offline-sale";
 import SaleDetails from "./sale-details";
 import SaleActions from "./sale-actions";
 import { salesRange, saleDate, saleDay } from "./history-utils";
-import { PayTile, PayChip, StatusChip, payBar } from "./sale-bits";
+import { PartRefundChip, PayTile, PayChip, StatusChip, payBar } from "./sale-bits";
+import { orderTypesOf } from "@/lib/settings-config";
 import { paymentLabel } from "@/lib/payments";
 import { btn, cx, pageStack, pagerBar, pagerBtn, pill, searchInput, searchWrap, skeleton, table, tableScroll, td, th, tr, moreBtn } from "@/components/ui/kit";
 import { can } from "@/lib/permissions";
@@ -46,6 +47,8 @@ export default function SalesWorkspace() {
   const [payment, setPayment] = useState("");
   const [status, setStatus] = useState("");
   const [cashier, setCashier] = useState("");
+  const [orderType, setOrderType] = useState("");
+  const orderTypes = orderTypesOf(settings);
   const [receipt, setReceipt] = useState(null);
   const [details, setDetails] = useState(null);
   const [menu, setMenu] = useState(null);
@@ -59,7 +62,7 @@ export default function SalesWorkspace() {
   } catch (error) {
     dateError = error.message;
   }
-  const result = useData(dateError ? null : `/sales?${new URLSearchParams({ ...range, page, limit, q, payment, status, cashier, summary: "true" })}`);
+  const result = useData(dateError ? null : `/sales?${new URLSearchParams({ ...range, page, limit, q, payment, status, cashier, orderType, summary: "true" })}`);
   const closeMenu = useCallback(() => setMenu(null), []);
   function reset() {
     setRange(salesRange("today"));
@@ -68,6 +71,7 @@ export default function SalesWorkspace() {
     setPayment("");
     setStatus("");
     setCashier("");
+    setOrderType("");
     setPage(1);
   }
   const slow = useDelayed(result.loading);
@@ -82,7 +86,7 @@ export default function SalesWorkspace() {
   const view = (sale, action = "") => setDetails({ id: sale._id, action });
   const pageCount = Math.max(1, data?.pages || 1);
   const pages = [...new Set([1, page - 1, page, page + 1, pageCount])].filter((p) => p > 0 && p <= pageCount).sort((a, b) => a - b);
-  const activeFilters = [payment, cashier].filter(Boolean).length;
+  const activeFilters = [payment, cashier, orderType].filter(Boolean).length;
   const presetLabel = Object.fromEntries(presets)[preset];
   const choosePreset = (value) => {
     setPreset(value);
@@ -239,6 +243,18 @@ export default function SalesWorkspace() {
               ))}
             </div>
           </div>
+          {orderTypes.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <span id="sales-type-label" className="text-[12px] font-semibold text-fg-2">Order type</span>
+              <div className="flex flex-wrap gap-2" role="group" aria-labelledby="sales-type-label">
+                {["", ...orderTypes].map((type) => (
+                  <button key={type || "all"} type="button" className={pill} aria-pressed={orderType === type} onClick={() => filter(setOrderType, type)}>
+                    {type || "Any"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex min-w-[220px] flex-1 flex-col gap-1.5 text-[12px] font-semibold text-fg-2 sm:max-w-xs">
               Billed by
@@ -268,6 +284,7 @@ export default function SalesWorkspace() {
               ["", "All bills"],
               ["COMPLETED", "Paid"],
               ["REFUNDED", "Refunded"],
+              ["PARTIAL", "Part refunds"],
               ["CANCELLED", "Cancelled"],
             ]}
             value={status}
@@ -301,11 +318,12 @@ export default function SalesWorkspace() {
                               <span>{saleDate(s.createdAt, true)}</span>
                               <span>{s.invoiceNumber}</span>
                               {tokenOf(s) && <span className="sale-token-tag font-medium">Token {tokenOf(s)}</span>}
+                              {s.orderType && <span>{s.orderType}</span>}
                             </span>
                           </span>
                           <span className="flex shrink-0 flex-col items-end gap-1">
                             <strong className={cx("text-[15px] tabular-nums", s.status !== "COMPLETED" && "text-fg-3 line-through")}>{formatCurrency(s.total)}</strong>
-                            {s.status !== "COMPLETED" ? <StatusChip status={s.status} /> : <PayChip method={s.paymentMethod} />}
+                            {s.status !== "COMPLETED" ? <StatusChip status={s.status} /> : s.refunds?.length ? <PartRefundChip /> : <PayChip method={s.paymentMethod} />}
                           </span>
                         </button>
                         {moreButton(s)}
@@ -366,6 +384,7 @@ export default function SalesWorkspace() {
                               </td>
                               <td className={cx(td, "text-fg-2 max-xl:hidden")}>
                                 {count} {count === 1 ? "item" : "items"}
+                                {s.orderType && <small className="block text-[12px]">{s.orderType}</small>}
                               </td>
                               <td className={td}>
                                 <PayChip method={s.paymentMethod} />
@@ -374,7 +393,7 @@ export default function SalesWorkspace() {
                                 <strong className={cx("font-semibold", !done && "text-fg-3 line-through")}>{formatCurrency(s.total)}</strong>
                               </td>
                               <td className={td}>
-                                <StatusChip status={s.status} />
+                                {done && s.refunds?.length ? <PartRefundChip /> : <StatusChip status={s.status} />}
                               </td>
                               <td className={cx(td, "py-1.5")}>{moreButton(s)}</td>
                             </tr>

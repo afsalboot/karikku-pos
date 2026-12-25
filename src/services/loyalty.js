@@ -157,6 +157,30 @@ export async function reverseLoyaltyForSale({ sale, settings, actor, tx }) {
   await saveSaleLoyalty(tx, sale);
   await updateTiers(tx, config, customerId);
 }
+// Some items came back: wallet money and cashback go back in the same share as
+// the bill shrank. Stamps, visits and used rewards stay, the visit still
+// happened. Returns what to keep on the sale, so undoing the rest of the bill
+// later only undoes the rest. `bill` is from refundTotals().
+export async function reduceLoyaltyForSale({ sale, bill, settings, actor, tx }) {
+  const customerId = sale.customerId || sale.customer?.customerId, summary = sale.loyaltySummary;
+  if (!customerId) return null;
+  const config = loyaltyConfig(settings), updateTier = () => updateTiers(tx, config, customerId);
+  if (!sale.loyaltyProcessed || !summary || summary.reversed) return { summary, updateTier };
+  const share = (value) => (sale.subtotal ? round((value || 0) * bill.subtotal / sale.subtotal) : 0);
+  const walletRedeemed = Math.min(share(summary.walletRedeemed), bill.loyaltyDiscount), cashbackEarned = share(summary.cashbackEarned);
+  const returned = round((summary.walletRedeemed || 0) - walletRedeemed), owed = round((summary.cashbackEarned || 0) - cashbackEarned);
+  if (!returned && !owed) return { summary, updateTier };
+  const [customer] = await tx`select * from pos.customers where _id = ${customerId} for update`;
+  if (!customer) return { summary, updateTier };
+  const loyalty = customer.loyalty || {}, before = round(loyalty.walletBalance);
+  const expired = owed ? (await expiredSince(tx, customerId, sale, config)).wallet : false;
+  const middle = round(before + returned), taken = expired ? 0 : Math.min(middle, owed), short = expired ? 0 : round(owed - taken), after = round(middle - taken);
+  await saveLoyalty(tx, customerId, { ...loyalty, walletBalance: after, lifetimeRedeemed: Math.max(0, round((loyalty.lifetimeRedeemed || 0) - returned)), lifetimeEarned: Math.max(0, round((loyalty.lifetimeEarned || 0) - taken)) });
+  const entry = (fields) => record(tx, { customerId, saleId: sale._id, transactionType: "REFUND", programType: "WALLET", createdBy: actor._id, ...fields });
+  if (returned) await entry({ amount: returned, balanceBefore: before, balanceAfter: middle, status: "REVERSED", description: `Wallet money returned for items from ${sale.invoiceNumber}` });
+  if (taken || short) await entry({ amount: -taken, balanceBefore: middle, balanceAfter: after, status: short ? "PENDING" : "REVERSED", description: `Cashback taken back for items from ${sale.invoiceNumber}` });
+  return { summary: { ...summary, walletRedeemed, cashbackEarned, walletBalance: after }, undone: { walletReturned: returned, walletTaken: taken, walletShort: short }, updateTier };
+}
 export async function loyalty(request, action) {
   const user = await requireUser(); const url = new URL(request.url);
   if (action === "settings") { if (request.method === "GET") { const { getSettings } = await import("./settings.js"); return ok(loyaltyConfig(await getSettings())); } admin(user); const input = await body(request); const saved = await transaction(async (tx, current) => { const next = await saveSettingsData(tx, { loyalty: loyaltySettingsSchema.parse({ ...loyaltyConfig(current), ...input }) }); await updateTiers(tx, loyaltyConfig(next)); return next; }); return ok(loyaltyConfig(saved), "Loyalty settings saved"); }

@@ -1,8 +1,19 @@
+import { comboNames, comboParts, isCombo } from "./combos.js";
 // Build once per IndexedDB snapshot, not once per keystroke or page change.
 export function catalogSnapshot(products, categories) {
   const categoryMap = new Map(
     categories.map((item) => [item.mongoId, { ...item, _id: item.mongoId }]),
   );
+  const byId = new Map(products.map((product) => [product.mongoId, product]));
+  // A combo is sold out when anything in it is.
+  const inside = (product) => {
+    if (!isCombo(product)) return {};
+    try {
+      return { comboItems: comboNames(comboParts(product, (id) => byId.get(String(id)))) };
+    } catch {
+      return { comboItems: [], available: false };
+    }
+  };
   return {
     categories: [...categoryMap.values()],
     products: products
@@ -10,6 +21,7 @@ export function catalogSnapshot(products, categories) {
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((product) => ({
         ...product,
+        ...inside(product),
         _id: product.mongoId,
         searchText: `${product.name} ${product.categoryName}`.toLowerCase(),
         categoryId: categoryMap.get(product.categoryId) || {

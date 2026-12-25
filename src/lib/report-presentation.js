@@ -114,6 +114,7 @@ export function reportCsv(data, range) {
       r.sales,
       r.averageBill,
     ]),
+    ...section(["Order type", "Bills", "Sales"], data.orderTypes, (r) => [r._id || "Not set", r.orders, r.sales]),
     ...section(["Refunded / cancelled bill", "Status", "Reason", "Cashier", "Amount"], data.voids, (r) => [r.invoiceNumber, r.status, r.statusReason, r.cashierName, r.total]),
     ...section(
       ["Product profit", "Category", "Quantity with a cost", "Sales after discounts, before tax", "Cost", "Profit", "Margin %", "Quantity without a cost", "Sales without a cost"],

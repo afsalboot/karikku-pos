@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, formatCurrency } from "@/lib/client";
 import { duplicateItems } from "@/lib/duplicate-sale";
 import Modal from "@/components/modal";
 import { btn, modalBody, modalFooter } from "@/components/ui/kit";
-export default function DuplicateSaleModal({ id, onClose, onUse }) {
+export default function DuplicateSaleModal({ id, moment, onClose, onUse }) {
   const [state, setState] = useState({ data: null, error: "" });
+  const offers = useRef(moment);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -17,7 +18,7 @@ export default function DuplicateSaleModal({ id, onClose, onUse }) {
           ),
         );
         setState({
-          data: { sale, items: duplicateItems(sale, products) },
+          data: { sale, items: duplicateItems(sale, products, offers.current) },
           error: "",
         });
       } catch (error) {

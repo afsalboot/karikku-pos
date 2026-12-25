@@ -12,7 +12,7 @@ const line = (extra) => ({ key: "k", productId: "a", name: "Karikku", variantId:
 test("held lines come back unchanged when the menu has not changed", () => {
   const items = [line({ note: "No ice" }), line({ productId: "b", name: "Mango shake", variantId: "l", variantName: "Large", addonIds: ["n"], addonNames: ["Nuts"], unitTotal: 140 })];
   const result = refreshItems(items, products);
-  assert.deepEqual(result, { items, removed: [], repriced: false });
+  assert.deepEqual(result, { items: items.map((item) => ({ ...item, comboNames: [] })), removed: [], repriced: false });
   assert.equal(refreshMessage(result), "");
 });
 test("held lines take today's price", () => {

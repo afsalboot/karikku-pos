@@ -11,15 +11,16 @@ const tile =
 
 // Size and add-ons for one product: big tap tiles instead of a dropdown, the
 // number to add, and the price on the Add button so it can be read back.
-export default function ConfigureProduct({ product, defaultQuantity = 1, allowQuantity = true, onClose, onAdd }) {
+export default function ConfigureProduct({ product, moment, defaultQuantity = 1, allowQuantity = true, onClose, onAdd }) {
   const [variantId, setVariantId] = useState(product.variants.length === 1 ? product.variants[0]._id : "");
   const [addonIds, setAddonIds] = useState([]);
   const [quantity, setQuantity] = useState(Math.max(1, defaultQuantity || 1));
+  const priceOf = (list) => productPrice(product, list, moment.today, moment.happy);
   const variant = product.variants.find((v) => v._id === variantId);
   const addons = product.addons.filter((a) => addonIds.includes(a._id));
   const needsSize = product.variantsEnabled && !variant;
   const unit = money(
-    cents(productPrice(product, variant?.price ?? (product.variantsEnabled ? 0 : product.basePrice))) +
+    cents(priceOf(variant?.price ?? (product.variantsEnabled ? 0 : product.basePrice))) +
       addons.reduce((sum, a) => sum + cents(a.price), 0),
   );
   return (
@@ -53,10 +54,10 @@ export default function ConfigureProduct({ product, defaultQuantity = 1, allowQu
                       value={v._id}
                       checked={variantId === v._id}
                       onChange={() => setVariantId(v._id)}
-                      aria-label={`${v.name}, ${formatCurrency(productPrice(product, v.price))}`}
+                      aria-label={`${v.name}, ${formatCurrency(priceOf(v.price))}`}
                     />
                     <strong className="text-[15px] font-semibold leading-tight">{v.name}</strong>
-                    <span className="font-display text-[15px] font-semibold text-fg-2 tabular-nums">{formatPrice(productPrice(product, v.price))}</span>
+                    <span className="font-display text-[15px] font-semibold text-fg-2 tabular-nums">{formatPrice(priceOf(v.price))}</span>
                     {variantId === v._id && (
                       <span className="absolute right-2 top-2 grid size-5 place-items-center rounded-full bg-brand text-on-brand" aria-hidden="true">
                         <Check size={13} strokeWidth={3} />

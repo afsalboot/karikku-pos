@@ -6,6 +6,7 @@ import DayWorkspace from "@/components/day-workspace";
 import UsersManagement from "@/components/users-management";
 import SettingsWorkspace from "@/components/settings-workspace";
 import CustomersWorkspace from "@/components/customers-workspace";
+import OrdersWorkspace from "@/components/orders/orders-workspace";
 import { canAccessSection } from "@/lib/navigation";
 export default async function WorkspacePage({ params, searchParams }) {
   const { section } = await params;
@@ -17,6 +18,7 @@ export default async function WorkspacePage({ params, searchParams }) {
       "users",
       "settings",
       "customers",
+      "orders",
     ].includes(section)
   )
     notFound();
@@ -24,6 +26,7 @@ export default async function WorkspacePage({ params, searchParams }) {
   if (!canAccessSection(user, section)) redirect("/forbidden");
   const views = {
     customers: CustomersWorkspace,
+    orders: OrdersWorkspace,
     products: ProductsWorkspace,
     expenses: ExpensesWorkspace,
     "day-closing": DayWorkspace,

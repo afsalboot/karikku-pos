@@ -1,10 +1,12 @@
-import { checkoutDefaults, receiptDefaults, discountDefaults, kitchenDefaults } from "./settings-config.js";
+import { checkoutDefaults, receiptDefaults, discountDefaults, kitchenDefaults, orderTypeDefaults, happyHourDefaults } from "./settings-config.js";
 export const defaults = {
   businessName: "Juice POS",
   checkout: checkoutDefaults,
   receipt: receiptDefaults,
   discounts: discountDefaults,
   kitchen: kitchenDefaults,
+  orderTypes: orderTypeDefaults,
+  happyHour: happyHourDefaults,
   upiId: "",
   address: "",
   phone: "",

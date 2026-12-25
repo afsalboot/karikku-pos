@@ -8,7 +8,7 @@ import { cx } from "@/components/ui/kit";
 // quantity keys with note and remove as icon buttons. Remove offers Undo.
 export default function CartItem({ item, cart, settings = {} }) {
   const [noteOpen, setNoteOpen] = useState(false);
-  const details = [item.variantName, ...item.addonNames.map((name) => `+ ${name}`)].filter(Boolean).join(" · ");
+  const details = [item.variantName, ...(item.comboNames || []), ...item.addonNames.map((name) => `+ ${name}`)].filter(Boolean).join(" · ");
   const notes = settings.allowItemNotes !== false;
   const step =
     "grid size-11 place-items-center text-fg transition-colors hover:enabled:bg-surface-3 active:enabled:bg-line-soft disabled:text-disabled";

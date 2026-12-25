@@ -101,6 +101,8 @@ export function clientSettings(settings, user) {
     receiptFooter: value.receiptFooter,
     receiptSize: value.receiptSize,
     kitchen: value.kitchen,
+    orderTypes: value.orderTypes,
+    happyHour: value.happyHour,
     checkout: value.checkout,
     receipt: value.receipt,
     discounts: value.discounts,

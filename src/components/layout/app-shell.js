@@ -18,6 +18,7 @@ import {
   HomeIcon,
   LogOutIcon,
   MenuIcon,
+  OrdersIcon,
   ProductsIcon,
   ReportsIcon,
   SalesIcon,
@@ -47,6 +48,7 @@ const railGroups = [
   [
     ["Dashboard", "/dashboard", DashboardIcon],
     ["Sales", "/sales", SalesIcon],
+    ["Orders", "/orders", OrdersIcon],
     ["Products", "/products", ProductsIcon],
     ["Customers", "/customers", CustomersIcon],
   ],
@@ -57,6 +59,7 @@ const railGroups = [
 ];
 // Phone "More": the screens without a bottom-bar tab, then the account group.
 const moreLinks = [
+  ["Advance orders", "/orders", OrdersIcon, "Orders for a later day"],
   ["Customers", "/customers", CustomersIcon, "Buyers and their history"],
   ["Expenses", "/expenses", ExpensesIcon, "Money going out"],
   ["Reports", "/reports", ReportsIcon, "Sales, expenses and profit"],
@@ -79,7 +82,7 @@ function screenLinks(settings) {
 const profileLinks = [
   accountLinks[0],
   ["Settings", "/settings", SettingsIcon, "Billing, payments, rewards, users"],
-  moreLinks[3],
+  moreLinks.find(([, href]) => href === "/day-closing"),
 ];
 // Breadcrumb titles.
 const titles = [

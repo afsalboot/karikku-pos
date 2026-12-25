@@ -8,8 +8,9 @@ import {
   statusSchema,
   payment,
 } from "../lib/validation.js";
-import { buildSaleItems, calculateTotals, unitCost } from "../lib/calculations.js";
+import { buildSaleItems, calculateTotals, cents, unitCost } from "../lib/calculations.js";
 import { businessDate, dateBounds } from "../lib/dates.js";
+import { priceMoment, pricedTime } from "../lib/happy-hour.js";
 import { offlineTotals, offlineWarnings } from "../lib/offline-sale.js";
 import { businessSnapshot } from "../lib/settings-config.js";
 import { transaction } from "./settings.js";
@@ -18,9 +19,10 @@ import { normalizePayment } from "../lib/payments.js";
 import { paymentTotals } from "../lib/sale-payments-sql.js";
 import { processLoyaltySale, redemptionFor, reverseLoyaltyForSale } from "./loyalty.js";
 import { timed } from "../lib/request-timing.js";
+import { refundItems } from "./sale-refunds.js";
 
 // Costs stay out of bills, which every role can open; Reports shows profit.
-const publicSale = (sale) => ({ ...sale, items: sale.items.map(({ unitCost: _unitCost, ...item }) => item) });
+export const publicSale = (sale) => ({ ...sale, items: sale.items.map(({ unitCost: _unitCost, ...item }) => item) });
 const OFFLINE_DAYS = 31;
 
 export async function sales(request, recordId) {
@@ -41,6 +43,7 @@ export async function sales(request, recordId) {
     const cashier = url.searchParams.get("cashier") ? id.parse(url.searchParams.get("cashier")) : null;
     const product = url.searchParams.get("product");
     const status = url.searchParams.get("status");
+    const orderType = url.searchParams.get("orderType")?.slice(0, 30);
     const itemMatch = (value) =>
       sql`exists (select 1 from jsonb_array_elements(s.items) i where i->>'productName' ilike ${contains(value)})`;
     const where = sql`where s.created_at >= ${dates.$gte} and s.created_at < ${dates.$lt}
@@ -49,7 +52,8 @@ export async function sales(request, recordId) {
         ? sql`and (s.payment_method = ${method} or s.payments @> ${[{ method }]}::jsonb)` : sql``}
       ${cashier ? sql`and s.cashier->>'userId' = ${cashier}` : sql``}
       ${product ? sql`and ${itemMatch(product)}` : sql``}
-      ${["COMPLETED", "CANCELLED", "REFUNDED"].includes(status) ? sql`and s.status = ${status}` : sql``}`;
+      ${orderType ? sql`and s.order_type = ${orderType}` : sql``}
+      ${status === "PARTIAL" ? sql`and s.status = 'COMPLETED' and s.refunds is not null` : ["COMPLETED", "CANCELLED", "REFUNDED"].includes(status) ? sql`and s.status = ${status}` : sql``}`;
     const includeSummary = url.searchParams.get("summary") === "true";
     const [items, [{ total }], cashiers, summary, payments] = await Promise.all([
       timed("sales_page", () => sql`
@@ -87,7 +91,9 @@ export async function sales(request, recordId) {
   }
   if (request.method === "PATCH") {
     allow(user, "sales.refund", "Your role cannot refund or cancel bills");
-    const input = statusSchema.parse(await body(request));
+    const change = await body(request);
+    if (change?.items) return ok(publicSale(await refundItems(recordId, change, user)), "Items returned");
+    const input = statusSchema.parse(change);
     const sale = await transaction(async (tx, settings) => {
       const [sale] = await tx`select * from pos.sales where _id = ${recordId} for update`;
       if (!sale) fail(404, "Sale not found");
@@ -111,8 +117,9 @@ export async function sales(request, recordId) {
   }
   const input = checkoutSchema.parse(await body(request));
   // The offline part is left out: a payment whose reply was lost comes back as
-  // an offline bill and must match the sale already saved.
-  const { offline, ...bill } = input;
+  // an offline bill and must match the sale already saved. When it was priced
+  // can also differ between the two.
+  const { offline, pricedAt, shownTotal, ...bill } = input;
   const fingerprint = createHash("sha256")
     .update(JSON.stringify(bill))
     .digest("hex");
@@ -149,92 +156,119 @@ export async function sales(request, recordId) {
     const soldAt = offline ? new Date(Math.min(Date.parse(offline.soldAt), Date.now())) : new Date();
     if (Date.now() - soldAt.getTime() > OFFLINE_DAYS * 86400000)
       fail(400, `This offline bill is more than ${OFFLINE_DAYS} days old. Check the date on this device`);
-    const day = await daySessionFor(tx, offline ? soldAt : null);
-    if (!day) throw Object.assign(new Error("Open a business day before checkout"), { status: 409, reason: "DAY_CLOSED" });
-    const products = await tx`
-      select * from pos.products where _id = any(${input.items.map((item) => item.productId)}::text[])`;
-    const categories = products.length
-      ? await tx`select * from pos.categories where _id = any(${[...new Set(products.map((p) => p.categoryId))]}::text[])`
-      : [];
-    let items, totals, paymentData, customerRecord, loyaltyRedemption;
+    const day = await openDay(tx, offline ? soldAt : null);
+    const { products, categories } = await menuFor(tx, input.items);
+    let items, totals, paymentData, loyaltyRedemption;
     try {
       if (offline) ({ items, totals, payment: paymentData } = offlineTotals(input));
-      else items = buildSaleItems(input.items, products, categories);
+      else {
+        const { today, happy } = priceMoment(settings.happyHour, pricedTime(pricedAt));
+        items = buildSaleItems(input.items, products, categories, today, happy);
+      }
     } catch (error) {
       fail(400, error.message);
     }
-    // Kept on each line so a later cost change does not rewrite past profit.
-    items = items.map((item, i) => {
-      const product = products.find((p) => p._id === item.productId);
-      const cost = product && unitCost(product, input.items[i].variantId, input.items[i].addonIds);
-      return cost === undefined ? item : { ...item, unitCost: cost };
-    });
-    let customer;
-    if (input.customer) {
-      [customerRecord] = await tx`
-        insert into pos.customers (name, phone) values (${input.customer.name}, ${input.customer.phone})
-        on conflict (phone) do update set name = excluded.name
-        returning *`;
-      customer = {
-        customerId: customerRecord._id,
-        name: input.customer.name,
-        phone: input.customer.phone,
-      };
-    }
+    items = withCosts(items, input.items, products);
+    const customerRecord = await saveCustomer(tx, input.customer);
     if (!offline) try {
       const base = calculateTotals(items, input.discount, settings, liveUser);
       loyaltyRedemption = customerRecord ? redemptionFor({ customer: customerRecord, settings, subtotalAfterDiscount: base.subtotal - base.discount.amount, requested: input.loyalty || {} }) : { wallet: 0, promotional: 0, used: [] };
       if (!customerRecord && input.loyalty && (input.loyalty.walletAmount || input.loyalty.stampReward || input.loyalty.birthdayReward)) fail(400, "Loyalty rewards require a registered customer");
       totals = calculateTotals(items, input.discount, settings, liveUser, loyaltyRedemption.wallet + loyaltyRedemption.promotional);
-      paymentData = normalizePayment(input, totals.total, settings.paymentMethods);
+      if (shownTotal === undefined || cents(shownTotal) === cents(totals.total)) paymentData = normalizePayment(input, totals.total, settings.paymentMethods);
     } catch (error) { fail(400, error.message); }
-    const next = Math.max(
-      settings.invoiceSequence + 1,
-      settings.startingNumber,
-    );
-    const [{ token }] = settings.kitchen?.tokens && !offline
-      ? await tx`
-          select coalesce(max(s.token_number), 0) + 1 as token from pos.sales s
-          join pos.day_sessions d on d._id = s.day_session_id
-          where d.business_date = ${day.businessDate}`
-      : [{}];
-    await tx`update pos.settings set invoice_sequence = ${next} where _id = 'shop'`;
-    const [sale] = await tx`insert into pos.sales ${tx(defined({
-      invoiceNumber: formatInvoiceNumber({
-        prefix: settings.invoicePrefix,
-        format: settings.invoiceNumberFormat,
-        sequence: next,
-        sequencePadding: settings.invoiceSequencePadding,
-        date: soldAt,
-      }),
-      tokenNumber: token,
-      ...(offline
-        ? {
-            createdAt: soldAt,
-            offline: {
-              ...offlineRecord(offline, user),
-              warnings: [
-                ...offlineWarnings({ input, sale: { items, totals }, products, categories, settings, day: businessDate(soldAt) }),
-                ...(day.status === "CLOSED" ? ["The cash register was closed before this bill was sent, so that day's closing does not include it."] : []),
-              ],
-            },
-          }
-        : {}),
-      requestId: input.requestId,
-      requestFingerprint: fingerprint,
-      daySessionId: day._id,
-      items,
-      ...totals,
-      ...paymentData,
-      cashier: { userId: cashier._id, name: cashier.name },
-      customerId: customer?.customerId,
-      customer,
-      business: businessSnapshot(settings),
-    }))} returning *`;
-    if (customerRecord) await processLoyaltySale({ customerId: customerRecord._id, sale, settings, rewardsUsed: input.loyalty || {}, actor: liveUser, tx });
-    return sale;
+    if (!paymentData) pricesChanged();
+    return createSale({
+      tx, settings, day, actor: liveUser, cashier, customer: customerRecord, items, totals, payment: paymentData, soldAt, rewardsUsed: input.loyalty,
+      token: !offline,
+      fields: {
+        requestId: input.requestId,
+        requestFingerprint: fingerprint,
+        orderType: input.orderType,
+        ...(offline
+          ? {
+              createdAt: soldAt,
+              offline: {
+                ...offlineRecord(offline, user),
+                warnings: [
+                  ...offlineWarnings({ input, sale: { items, totals }, products, categories, settings, day: businessDate(soldAt) }),
+                  ...(day.status === "CLOSED" ? ["The cash register was closed before this bill was sent, so that day's closing does not include it."] : []),
+                ],
+              },
+            }
+          : {}),
+      },
+    });
   });
   return ok(publicSale(result), "Sale completed successfully", 201);
+}
+
+export const pricesChanged = () => {
+  throw Object.assign(new Error("Prices changed while this sale was open. Check the new total and try again"), { status: 409, reason: "PRICES_CHANGED" });
+};
+
+// The products on a bill, with everything inside its combos.
+export async function menuFor(tx, items) {
+  const ids = items.map((item) => item.productId);
+  const products = await tx`
+    select * from pos.products
+    where _id = any(${ids}::text[]) or _id in (
+      select part->>'productId' from pos.products p cross join lateral jsonb_array_elements(p.combo) part where p._id = any(${ids}::text[]))`;
+  const categories = products.length
+    ? await tx`select * from pos.categories where _id = any(${[...new Set(products.map((p) => p.categoryId))]}::text[])`
+    : [];
+  return { products, categories };
+}
+// Kept on each line so a later cost change does not rewrite past profit.
+export const withCosts = (items, cart, products) => items.map((item, i) => {
+  const product = products.find((p) => p._id === item.productId);
+  const cost = product && unitCost(product, cart[i].variantId, cart[i].addonIds, products);
+  return cost === undefined ? item : { ...item, unitCost: cost };
+});
+export async function saveCustomer(tx, customer) {
+  if (!customer) return undefined;
+  const [saved] = await tx`
+    insert into pos.customers (name, phone) values (${customer.name}, ${customer.phone})
+    on conflict (phone) do update set name = excluded.name
+    returning *`;
+  return saved;
+}
+
+// Writes a priced and paid bill: its number, its token and the customer's
+// rewards. Used by checkout and by an advance order that is handed over.
+export async function createSale({ tx, settings, day, actor, cashier, customer, items, totals, payment, fields, soldAt = new Date(), token: wantsToken = true, rewardsUsed }) {
+  const next = Math.max(
+    settings.invoiceSequence + 1,
+    settings.startingNumber,
+  );
+  const [{ token }] = settings.kitchen?.tokens && wantsToken
+    ? await tx`
+        select coalesce(max(s.token_number), 0) + 1 as token from pos.sales s
+        join pos.day_sessions d on d._id = s.day_session_id
+        where d.business_date = ${day.businessDate}`
+    : [{}];
+  await tx`update pos.settings set invoice_sequence = ${next} where _id = 'shop'`;
+  const [sale] = await tx`insert into pos.sales ${tx(defined({
+    invoiceNumber: formatInvoiceNumber({
+      prefix: settings.invoicePrefix,
+      format: settings.invoiceNumberFormat,
+      sequence: next,
+      sequencePadding: settings.invoiceSequencePadding,
+      date: soldAt,
+    }),
+    tokenNumber: token,
+    ...fields,
+    daySessionId: day._id,
+    items,
+    ...totals,
+    ...payment,
+    cashier: { userId: String(cashier._id), name: cashier.name },
+    customerId: customer?._id,
+    customer: customer && { customerId: customer._id, name: customer.name, phone: customer.phone },
+    business: businessSnapshot(settings),
+  }))} returning *`;
+  if (customer) await processLoyaltySale({ customerId: customer._id, sale, settings, rewardsUsed: rewardsUsed || {}, actor, tx });
+  return sale;
 }
 
 const offlineRecord = ({ number, token, soldAt }, user) => ({
@@ -247,7 +281,7 @@ const offlineRecord = ({ number, token, soldAt }, user) => ({
 
 // The open business day. An offline bill goes to the day it was sold in, even
 // if that has been closed since: its cash was in that drawer, not today's.
-async function daySessionFor(tx, soldAt) {
+export async function openDay(tx, soldAt) {
   if (soldAt) {
     const [then] = await tx`
       select * from pos.day_sessions
@@ -256,5 +290,6 @@ async function daySessionFor(tx, soldAt) {
     if (then) return then;
   }
   const [open] = await tx`select * from pos.day_sessions where status = 'OPEN'`;
+  if (!open) throw Object.assign(new Error("Open a business day before checkout"), { status: 409, reason: "DAY_CLOSED" });
   return open;
 }

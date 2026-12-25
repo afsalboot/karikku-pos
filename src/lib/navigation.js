@@ -3,6 +3,7 @@ const sections = new Set([
   "dashboard",
   "pos",
   "sales",
+  "orders",
   "products",
   "customers",
   "expenses",
@@ -45,7 +46,7 @@ export function safeReturnPath(value, fallback = "/pos") {
 // Billing, bills, the account page and the extra screens are open to every role. Staff and
 // settings belong to Admin; everything else follows the role's permissions.
 export function canAccessSection(user, section) {
-  if (isAdmin(user) || ["pos", "sales", "account", ...screens].includes(section)) return true;
+  if (isAdmin(user) || ["pos", "sales", "orders", "account", ...screens].includes(section)) return true;
   if (["users", "settings"].includes(section)) return false;
   return can(user, section);
 }

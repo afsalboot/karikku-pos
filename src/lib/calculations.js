@@ -1,4 +1,5 @@
 import { businessDate } from "./dates.js";
+import { comboNames, comboParts, isCombo } from "./combos.js";
 export const cents = (value) => Math.round(value * 100);
 export const money = (value) => Math.round(value) / 100;
 export function calculateTotals(items, discount, settings, _user, loyaltyDiscount = 0) {
@@ -52,19 +53,42 @@ export function calculateTotals(items, discount, settings, _user, loyaltyDiscoun
 // fixed amount off each unit's item price (its base price or size price, not
 // add-ons), through the end of `endsOn` (an IST business date) when set.
 // Shared by checkout on the server and the POS cart, so both price alike.
-export function productDiscountCents(product, priceCents, today = businessDate()) {
-  const d = product?.discount;
-  if (!d || !(d.value > 0) || (d.endsOn && today > d.endsOn)) return 0;
-  const off = d.type === "percentage" ? Math.round((priceCents * Math.min(d.value, 100)) / 100) : cents(d.value);
-  return Math.max(0, Math.min(off, priceCents));
+// `happy` holds the happy hours running now (see happy-hour.js). They are not
+// added up: the customer gets whichever takes the most off. Combos already have
+// their own price, so happy hour leaves them alone.
+export function productOffer(product, priceCents, today = businessDate(), happy = []) {
+  const own = product?.discount;
+  const category = String(product?.categoryId?._id || product?.categoryId || "");
+  const offers = [
+    ...(own && !(own.endsOn && today > own.endsOn) ? [{ type: own.type, value: own.value }] : []),
+    ...(product && !isCombo(product) ? happy.filter((rule) => !rule.categories?.length || rule.categories.includes(category)).map(({ type, value, name }) => ({ type, value, name })) : []),
+  ];
+  let best = null;
+  for (const offer of offers) {
+    if (!(offer.value > 0)) continue;
+    const off = offer.type === "percentage" ? Math.round((priceCents * Math.min(offer.value, 100)) / 100) : cents(offer.value);
+    const taken = Math.max(0, Math.min(off, priceCents));
+    if (taken > (best?.cents || 0)) best = { ...offer, cents: taken };
+  }
+  return best;
 }
-// The price after the product's discount, in rupees.
-export const productPrice = (product, price, today) =>
-  money(cents(price) - productDiscountCents(product, cents(price), today));
+export const productDiscountCents = (product, priceCents, today, happy) => productOffer(product, priceCents, today, happy)?.cents || 0;
+// The price after the best offer, in rupees.
+export const productPrice = (product, price, today, happy) =>
+  money(cents(price) - productDiscountCents(product, cents(price), today, happy));
 
 // What one unit costs the shop with its size and add-ons, or undefined when any
-// part has no cost yet: a guess would show up as profit.
-export function unitCost(product, variantId, addonIds = []) {
+// part has no cost yet: a guess would show up as profit. A combo costs what is
+// inside it, unless it has a cost of its own.
+export function unitCost(product, variantId, addonIds = [], products = []) {
+  if (isCombo(product) && !Number.isFinite(product.costPrice)) {
+    const parts = product.combo.map((part) => {
+      const inside = products.find((p) => String(p._id) === part.productId);
+      const cost = inside && !isCombo(inside) ? unitCost(inside, part.variantId) : undefined;
+      return cost === undefined ? undefined : cents(cost) * part.quantity;
+    });
+    return parts.every(Number.isFinite) ? money(parts.reduce((sum, cost) => sum + cost, 0)) : undefined;
+  }
   const parts = [
     product.variantsEnabled ? product.variants.find((v) => String(v._id) === variantId)?.cost : product.costPrice,
     ...addonIds.map((id) => product.addons.find((a) => String(a._id) === id)?.cost),
@@ -72,7 +96,7 @@ export function unitCost(product, variantId, addonIds = []) {
   return parts.every(Number.isFinite) ? money(parts.reduce((sum, cost) => sum + cents(cost), 0)) : undefined;
 }
 
-export function buildSaleItems(cart, products, categories, today = businessDate()) {
+export function buildSaleItems(cart, products, categories, today = businessDate(), happy = []) {
   return cart.map((row) => {
     const product = products.find((p) => String(p._id) === row.productId);
     if (!product || !product.active || product.available === false)
@@ -98,8 +122,10 @@ export function buildSaleItems(cart, products, categories, today = businessDate(
       if (!addon) throw new Error("Invalid add-on");
       return { name: addon.name, price: addon.price };
     });
+    const inside = isCombo(product) ? comboNames(comboParts(product, (id) => products.find((p) => String(p._id) === String(id)))) : null;
     const listPrice = variant ? variant.price : product.basePrice;
-    const offCents = productDiscountCents(product, cents(listPrice), today);
+    const offer = productOffer(product, cents(listPrice), today, happy);
+    const offCents = offer?.cents || 0;
     const unitPrice = money(cents(listPrice) - offCents);
     const addonCents = addons.reduce((sum, a) => sum + cents(a.price), 0);
     return {
@@ -110,6 +136,7 @@ export function buildSaleItems(cart, products, categories, today = businessDate(
       variant: variant
         ? { name: variant.name, price: variant.price }
         : undefined,
+      ...(inside ? { combo: inside } : {}),
       addons,
       note: row.note,
       quantity: row.quantity,
@@ -117,7 +144,7 @@ export function buildSaleItems(cart, products, categories, today = businessDate(
       ...(offCents
         ? {
             listPrice,
-            productDiscount: { type: product.discount.type, value: product.discount.value, amount: money(offCents) },
+            productDiscount: { ...(offer.name ? { name: offer.name } : {}), type: offer.type, value: offer.value, amount: money(offCents) },
           }
         : {}),
       addonTotal: money(addonCents),

@@ -17,7 +17,8 @@ export const listOfflineSales = () => offlineDb.sales.orderBy("createdAt").toArr
 export const canSend = (entry, user) => entry.userId === String(user._id) || user.role === "ADMIN";
 
 const deviceCode = () => [...crypto.getRandomValues(new Uint8Array(2))].map((n) => LETTERS[n % LETTERS.length]).join("");
-const sameBill = (a, b) => JSON.stringify({ ...a, offline: null }) === JSON.stringify({ ...JSON.parse(JSON.stringify(b)), offline: null });
+const billOnly = ({ offline: _offline, pricedAt: _pricedAt, shownTotal: _shownTotal, ...bill }) => JSON.stringify(bill);
+const sameBill = (a, b) => billOnly(a) === billOnly(JSON.parse(JSON.stringify(b)));
 
 export async function saveOfflineSale({ input, shownTotal, settings, user }) {
   const sale = await offlineDb.transaction("rw", offlineDb.sales, offlineDb.syncMetadata, offlineDb.products, offlineDb.categories, async () => {

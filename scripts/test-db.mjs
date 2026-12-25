@@ -63,6 +63,9 @@ export async function startTestDatabase() {
       await sql.end({ timeout: 5 }).catch(() => {});
       await pg.stop().catch(() => {});
       await rm(databaseDir, { recursive: true, force: true }).catch(() => {});
+      // On Windows a Postgres child sometimes outlives its parent and keeps the
+      // output pipe, and with it this process, open. The work is done: leave.
+      setTimeout(() => process.exit(), 5000).unref();
     },
   };
 }

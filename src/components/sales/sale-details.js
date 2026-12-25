@@ -11,6 +11,7 @@ import { Notice } from "@/components/ui/shared";
 import Modal from "@/components/modal";
 import { ReceiptModal } from "./receipt";
 import SaleDrawerContent from "./sale-drawer-content";
+import ItemRefundModal from "./item-refund-modal";
 import { alert, btn, cx, label as fieldLabel, modalBody, modalFooter, pill, textarea, textBtn } from "@/components/ui/kit";
 import { can } from "@/lib/permissions";
 import { undoneMessage } from "@/lib/loyalty-reversal";
@@ -80,7 +81,19 @@ export default function SaleDetails({ id, embedded = false, onUpdated, initialAc
         {embedded ? content : <div className="mx-auto w-full max-w-2xl overflow-hidden rounded-card border border-line bg-surface">{content}</div>}
       </Notice>
       {printing && s && <ReceiptModal sale={s} onClose={() => setPrinting(false)} />}
-      {action && s && (
+      {action === "ITEMS" && s && (
+        <ItemRefundModal
+          sale={s}
+          onClose={() => setAction("")}
+          onWholeBill={() => open("REFUNDED")}
+          onDone={() => {
+            setAction("");
+            result.refresh();
+            onUpdated?.();
+          }}
+        />
+      )}
+      {quickReasons[action] && s && (
         <Modal
           title={refund ? "Refund sale" : "Cancel sale"}
           description={`${s.invoiceNumber} · ${formatCurrency(s.total)}`}

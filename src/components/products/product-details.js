@@ -1,4 +1,4 @@
-import { Copy, Layers, PencilLine, Plus, Tag, Clock3, Star } from "lucide-react";
+import { Copy, PackagePlus, Layers, PencilLine, Plus, Tag, Clock3, Star } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/client";
 import { productDiscountCents, productPrice } from "@/lib/calculations";
 import ProductImage from "../pos/product-image";
@@ -39,6 +39,22 @@ function Block({ icon: Icon, title, count, children }) {
       </h3>
       {children}
     </section>
+  );
+}
+function ComboBlock({ combo }) {
+  const menu = useData("/products?view=pos&limit=500").data?.items;
+  return (
+    <Block icon={PackagePlus} title="In this combo" count={combo.length}>
+      {combo.map((part, i) => {
+        const product = menu?.find((item) => item._id === part.productId), size = product?.variants.find((variant) => variant._id === part.variantId);
+        return (
+          <div key={i} className="flex justify-between gap-3 border-b border-line-soft py-2 text-[14px] last:border-0">
+            <span>{menu ? product ? `${product.name}${size ? ` (${size.name})` : ""}` : "Removed product" : "…"}</span>
+            <strong className="tabular-nums">{part.quantity}×</strong>
+          </div>
+        );
+      })}
+    </Block>
   );
 }
 const endDate = (d) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date(`${d}T12:00:00+05:30`));
@@ -96,6 +112,7 @@ export default function ProductDetails({ id, version, onEdit, onDuplicate, onTog
                 </div>
               </Block>
             )}
+            {p.combo && <ComboBlock combo={p.combo} />}
             <Block icon={Layers} title="Sizes" count={p.variantsEnabled ? p.variants?.length : 0}>
               {p.variantsEnabled && p.variants?.length ? (
                 p.variants.map((v) => (

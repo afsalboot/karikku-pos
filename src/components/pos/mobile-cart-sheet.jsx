@@ -84,7 +84,8 @@ export default function MobileCartSheet({ cartProps, onClose }) {
       <CartPanel {...cartProps} onClose={() => requestClose()}
         onProceed={() => requestClose(cartProps.onProceed)}
         onClear={() => requestClose(cartProps.onClear)}
-        onHold={() => requestClose(cartProps.onHold)} />
+        onHold={() => requestClose(cartProps.onHold)}
+        onLater={() => requestClose(cartProps.onLater)} />
     </dialog>, document.body,
   );
 }

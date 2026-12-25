@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { checkoutSettingsSchema, receiptSettingsSchema, discountSettingsSchema, kitchenSettingsSchema, loyaltySettingsSchema } from "./settings-validation.js";
+import { checkoutSettingsSchema, receiptSettingsSchema, discountSettingsSchema, kitchenSettingsSchema, loyaltySettingsSchema, orderTypeSettingsSchema, happyHourSettingsSchema } from "./settings-validation.js";
 import { normalizePhone } from "./customer.js";
 import { businessDate } from "./dates.js";
 import { PERMISSION_KEYS } from "./permissions.js";
@@ -62,6 +62,13 @@ export const productSchema = z
     addonsEnabled: z.boolean(),
     variants: z.array(option).max(30),
     addons: z.array(option).max(30),
+    // The products inside a combo; null for a normal product.
+    combo: z
+      .array(z.object({ productId: id, variantId: id.nullable().default(null), quantity: z.number().int().min(1).max(20) }).strict())
+      .min(1)
+      .max(10)
+      .nullable()
+      .optional(),
     // Off each unit's item price; null removes it.
     discount: z
       .object({
@@ -75,6 +82,11 @@ export const productSchema = z
   })
   .strict()
   .superRefine((p, ctx) => {
+    if (p.combo) {
+      if (p.combo.reduce((sum, part) => sum + part.quantity, 0) < 2) ctx.addIssue({ code: "custom", path: ["combo"], message: "Put at least two items in the combo" });
+      if (new Set(p.combo.map((part) => `${part.productId}:${part.variantId}`)).size !== p.combo.length) ctx.addIssue({ code: "custom", path: ["combo"], message: "Each product can be in the combo once. Change its quantity instead" });
+      if (p.variantsEnabled || p.addonsEnabled) ctx.addIssue({ code: "custom", path: ["combo"], message: "A combo has no sizes or add-ons of its own" });
+    }
     if (p.discount?.type === "percentage" && p.discount.value > 100)
       ctx.addIssue({ code: "custom", path: ["discount", "value"], message: "A percentage discount cannot exceed 100%" });
     if (p.discount?.type === "fixed" && !p.variantsEnabled && p.discount.value > p.basePrice)
@@ -158,10 +170,11 @@ const offlineSaleSchema = z
             categoryId: id,
             categoryName: text(60),
             variant: sold.optional(),
+            combo: z.array(z.object({ name: text(), variant: text(60).optional(), quantity: z.number().int().min(1).max(20) }).strict()).max(10).optional(),
             addons: z.array(sold).max(30),
             unitPrice: amount,
             listPrice: amount.optional(),
-            productDiscount: z.object({ type: z.enum(["percentage", "fixed"]), value: z.number().positive().max(1000000), amount }).strict().optional(),
+            productDiscount: z.object({ name: text(30).optional(), type: z.enum(["percentage", "fixed"]), value: z.number().positive().max(1000000), amount }).strict().optional(),
           })
           .strict(),
       )
@@ -169,27 +182,36 @@ const offlineSaleSchema = z
       .max(100),
   })
   .strict();
+const cartItems = z
+  .array(
+    z
+      .object({
+        productId: id,
+        variantId: id.nullish(),
+        addonIds: z.array(id).max(30).default([]),
+        quantity: z.number().int().min(1).max(999),
+        note: z.string().trim().max(200).default(""),
+      })
+      .strict(),
+  )
+  .min(1)
+  .max(100);
+const billDiscount = z
+  .object({ type: z.enum(["fixed", "percentage"]), value: amount, reason: z.string().trim().max(200).optional() })
+  .strict();
+const billAmount = z.number().finite().min(0).max(100000000);
+const orderType = text(30).optional();
+// When the cart was priced and what the counter showed: a sale is never saved
+// at a different amount from the one the customer was told.
+const shown = { pricedAt: z.iso.datetime().optional(), shownTotal: billAmount.optional() };
 export const checkoutSchema = z
   .object({
     requestId: z.string().uuid(),
+    ...shown,
+    orderType,
     customer: customerSchema.optional(),
-    items: z
-      .array(
-        z
-          .object({
-            productId: id,
-            variantId: id.nullish(),
-            addonIds: z.array(id).max(30).default([]),
-            quantity: z.number().int().min(1).max(999),
-            note: z.string().trim().max(200).default(""),
-          })
-          .strict(),
-      )
-      .min(1)
-      .max(100),
-    discount: z
-      .object({ type: z.enum(["fixed", "percentage"]), value: amount, reason: z.string().trim().max(200).optional() })
-      .strict(),
+    items: cartItems,
+    discount: billDiscount,
     paymentMethod: z.enum(["Cash", "UPI", "Card", "Split"]),
     payments: z
       .array(
@@ -278,6 +300,8 @@ export const settingSchema = z
     receipt: receiptSettingsSchema.optional(),
     discounts: discountSettingsSchema.optional(),
     kitchen: kitchenSettingsSchema.optional(),
+    orderTypes: orderTypeSettingsSchema.optional(),
+    happyHour: happyHourSettingsSchema.optional(),
     loyalty: loyaltySettingsSchema.optional(),
     upiId: z.string().trim().max(100).refine(v=>!v||/^[\w.\-]+@[\w.\-]+$/.test(v), "Enter a valid UPI ID").optional(),
     dailyTarget: z.number().int().min(0).max(100000000).optional(),
@@ -359,6 +383,39 @@ export const counterDisplaySchema = z
     method: z.enum(["Cash", "UPI", "Card", "Split", ""]).optional(),
     change: shownAmount.optional(),
     token: z.string().max(20).optional(),
+  })
+  .strict();
+const advanceMoney = z.object({ method: z.enum(["Cash", "UPI", "Card"]), amount: amount.refine((n) => n > 0, "Enter the amount paid") }).strict();
+const orderDetails = {
+  dueAt: z.iso.datetime(),
+  customer: customerSchema.transform(({ name, phone }) => ({ name, phone })),
+  orderType,
+  note: z.string().trim().max(500).default(""),
+};
+export const advanceOrderSchema = z
+  .object({ requestId: z.string().uuid(), ...shown, ...orderDetails, items: cartItems, discount: billDiscount, advance: advanceMoney.optional() })
+  .strict();
+export const advanceOrderActionSchema = z.discriminatedUnion("action", [
+  // Quantities follow the order's lines; 0 takes one off the order.
+  z.object({ action: z.literal("update"), ...orderDetails, quantities: z.array(z.number().int().min(0).max(999)).min(1).max(100) }).strict(),
+  z.object({ action: z.literal("pay"), requestId: z.string().uuid(), ...advanceMoney.shape }).strict(),
+  z.object({
+    action: z.literal("bill"),
+    balance: billAmount,
+    paymentMethod: z.enum(["Cash", "UPI", "Card", "Split"]).optional(),
+    payments: z.array(z.object({ method: z.enum(["Cash", "UPI", "Card"]), amount: billAmount }).strict()).min(2).max(3).optional(),
+    cashReceived: billAmount.optional(),
+  }).strict(),
+  z.object({ action: z.literal("cancel"), reason: text(300), keepAdvance: z.boolean() }).strict(),
+]);
+export const itemRefundSchema = z
+  .object({
+    requestId: z.string().uuid(),
+    items: z.array(z.object({ line: z.number().int().min(0).max(99), quantity: z.number().int().min(1).max(999) }).strict()).min(1).max(100),
+    reason: text(300),
+    method: z.enum(["Cash", "UPI", "Card", "Other"]).optional(),
+    // The bill as the person saw it, in case someone else changed it.
+    billTotal: billAmount,
   })
   .strict();
 export const statusSchema = z

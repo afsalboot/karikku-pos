@@ -1,6 +1,6 @@
 # Karikku POS: features
 
-What the app does today and what could come next. Checked against the source code on 24 December 2026.
+What the app does today and what could come next. Checked against the source code on 25 December 2026.
 
 | Mark | Meaning |
 |---|---|
@@ -18,6 +18,10 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Sizes, add-ons and item notes ("less ice")
 - ✅ Bill discounts, fixed or percentage, with limits and an optional reason
 - ✅ Product discounts with an end date
+- ✅ Happy hour prices: lower prices on chosen days and times, for everything or some categories (off until turned on in Settings, Discounts)
+- ✅ Combos: several products sold together at one price
+- ✅ Order type, from names the shop types itself, like Counter, Takeaway or Swiggy (off until turned on in Settings, Checkout)
+- ✅ Advance orders for a later day: customer, note, advance payments, a printed slip, a list of what is due, and billing the rest on collection
 - ✅ Cash (with quick note buttons and change to return), UPI, card and split payments
 - ✅ UPI QR code at checkout, with tap to enlarge
 - ✅ Customer lookup in the cart
@@ -32,6 +36,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 
 - ✅ Sales history with search and filters
 - ✅ Full refund and cancel, controlled by role
+- ✅ Partial refund: return some items; the bill keeps the rest with its share of the discount and GST
 - ✅ 58 mm and 80 mm receipts, reprint, optional auto-print
 - ✅ Kitchen ticket with sizes, add-ons and notes and no prices, printed by itself or on request (off until turned on in Settings, Checkout)
 - ✅ Kitchen screen: new orders on a second tablet, with a sound, waiting time and a Ready button (off until turned on in Settings, Checkout)
@@ -64,7 +69,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 ### Dashboard and reports
 
 - ✅ Live dashboard: insights, daily target, cash drawer, busy hours and staff
-- ✅ Reports on sales, products, money and people, with comparisons
+- ✅ Reports on sales, products, money and people, with comparisons, and sales by order type
 - ✅ Profit by product, after discounts and cost; sales without a saved cost are listed apart
 - ✅ Sales forecast for the next seven days, with the products likely to sell
 - ✅ Print reports and export them as CSV
@@ -79,6 +84,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 
 ### Android app
 
+- ✅ Direct Bluetooth printing to a 58 mm or 80 mm receipt printer, chosen on each device (needs app version 1.1; not yet tried on a real printer)
 - ✅ Animated karikku splash, Back button, printing, file sharing and an offline page
 
 ## 2. Partly there: finish these first
@@ -100,12 +106,7 @@ Effort is relative: **S** small, **M** medium, **L** large.
 
 | | # | Feature | Why it helps the shop | Effort |
 |---|---|---|---|---|
-| 💡 | 7 | Partial refund | Return one drink instead of the whole bill | M |
-| 💡 | 8 | Order type: counter, takeaway, delivery | See where sales come from, including Swiggy and Zomato orders | S |
-| 💡 | 9 | Combos | Sell a juice and a snack at one price | M |
-| 💡 | 10 | Happy hour prices | Lower prices at quiet times; product discounts have an end date but no hours | M |
 | 💡 | 11 | Pay later (credit book) | Track what regulars and nearby offices owe | M |
-| 💡 | 12 | Direct Bluetooth printing | Print without the Android print screen; needs testing with your printer | M |
 | 💡 | 13 | Automatic UPI confirmation | The cashier confirms by eye today; needs a payment gateway, which charges fees | L |
 
 ### Customers

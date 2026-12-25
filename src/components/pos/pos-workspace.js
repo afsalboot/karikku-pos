@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import ProductBrowser from "./product-browser";
 import CartPanel from "./cart-panel";
 import MobileCartSheet from "./mobile-cart-sheet";
@@ -13,13 +13,22 @@ import { useOfflineProducts } from "@/hooks/useOfflineProducts";
 import { api, formatCurrency, isUnreachable } from "@/lib/client";
 import { saveOfflineSale } from "@/lib/offline/offline-sales";
 import OfflineBar from "@/components/offline/offline-bills";
+import AdvanceOrderModal from "./advance-order-modal";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { CalendarClock, Clock } from "lucide-react";
+import { useData } from "@/hooks/useData";
+import { usePriceMoment } from "@/hooks/usePriceMoment";
+import { clock12 } from "@/lib/happy-hour";
+import { comboLine } from "@/lib/combos";
 import { calculateTotals, cents, money, productPrice } from "@/lib/calculations";
 import { ConfirmModal } from "@/components/ui/shared";
 import { ReceiptModal, AutomaticReceiptPrint } from "@/components/sales/receipt";
-import { screensOn, settingsWithDefaults } from "@/lib/settings-config";
+import { orderTypesOf, screensOn, settingsWithDefaults } from "@/lib/settings-config";
 import { clearCustomer, counterState, showCustomer } from "@/lib/customer-display";
 import { tokenOf } from "@/lib/offline-sale";
 import { customerSchema } from "@/lib/validation";
+import { cx } from "@/components/ui/kit";
 import HeldBillsModal, { billName } from "./held-bills-modal";
 import { useHeldBills } from "@/hooks/useHeldBills";
 import { billSnapshot, readDraft, refreshItems, refreshMessage, saveDraft } from "@/lib/held-bills";
@@ -35,7 +44,13 @@ export default function PosWorkspace({ duplicateId }) {
 }
 function Pos({ duplicateId }) {
   const { user, settings } = useAuth();
-  const { checkout: preferences, kitchen } = settingsWithDefaults(settings);
+  const { checkout: preferences, kitchen, happyHour } = useMemo(() => settingsWithDefaults(settings), [settings]);
+  const router = useRouter();
+  const orderTypes = orderTypesOf(settings);
+  const [chosenType, setOrderType] = useState("");
+  const orderType = orderTypes.includes(chosenType) ? chosenType : orderTypes[0] || "";
+  const [laterOpen, setLaterOpen] = useState(false);
+  const dueOrders = useData("/advance-orders?view=due").data;
   const autoTicket = kitchen.ticket && kitchen.autoPrint;
   const customerScreen = screensOn(kitchen).customer;
   const [printSale, setPrintSale] = useState(null);
@@ -51,8 +66,9 @@ function Pos({ duplicateId }) {
   const [customerError, setCustomerError] = useState("");
   const changeCustomer = (value) => { setCustomerError(""); setCustomer(value); };
   // Customer details are typed in the cart, so check them before payment opens.
-  function proceed() {
+  async function proceed() {
     setPaymentError("");
+    if (await pricesMoved()) return;
     const filled = Boolean(customer.name.trim() || customer.phone.trim());
     if (preferences.customerPrompt === "REQUIRED" && !filled) { setCustomerError("Add the customer's name and phone"); return; }
     if (preferences.customerPrompt !== "NEVER" && filled) {
@@ -107,6 +123,36 @@ function Pos({ duplicateId }) {
     if (customerScreen) return clearCustomer;
   }, [customerScreen]);
   const addItem = cart.addItem;
+  const { moment, at: pricedAt, checkNow } = usePriceMoment(happyHour, paymentOpen || laterOpen);
+  // Prices the cart again: an offer started or ended, or the menu changed.
+  const pricing = useRef(moment);
+  async function reprice(at) {
+    pricing.current = at;
+    if (!cart.items.length) return;
+    const menu = await menuProducts().catch(() => []);
+    if (!menu.length) return;
+    const { items, ...changes } = refreshItems(cart.items, menu, at);
+    if (!changes.repriced && !changes.removed.length) return;
+    cart.loadCart({ items, discount: cart.discount });
+    toast.info(refreshMessage(changes));
+  }
+  // An offer may have ended seconds ago: the customer is told before paying.
+  async function pricesMoved() {
+    const next = checkNow();
+    if (!next || !cart.items.length) return false;
+    await reprice(next);
+    return true;
+  }
+  // The server priced this sale differently: fetch the menu and settings again.
+  async function pricesRefused() {
+    setPaymentOpen(false);
+    setLaterOpen(false);
+    router.refresh();
+    await products.refresh();
+    await reprice(checkNow() || moment);
+  }
+  const onMoment = useEffectEvent((next) => { if (JSON.stringify(pricing.current) !== JSON.stringify(next)) reprice(next); });
+  useEffect(() => { onMoment(moment); }, [moment]);
   // Keep the cart through a refresh. Wait until the stored one is back before
   // saving, so an empty first render does not wipe it.
   const { items: draftItems, discount: draftDiscount, setDiscount: restoreDiscount } = cart;
@@ -118,7 +164,7 @@ function Pos({ duplicateId }) {
       const draft = readDraft(userId);
       if (draft) {
         const fresh = await menuProducts()
-          .then((menu) => (menu.length ? refreshItems(draft.items, menu) : null))
+          .then((menu) => (menu.length ? refreshItems(draft.items, menu, pricing.current) : null))
           .catch(() => null);
         if (!active) return;
         const { items, ...changes } = fresh || { items: draft.items, removed: [], repriced: false };
@@ -127,6 +173,7 @@ function Pos({ duplicateId }) {
           restoreDiscount(draft.discount);
           setCustomer((now) => (now.name || now.phone ? now : draft.customer));
           requestId.current = draft.requestId;
+          setOrderType((now) => now || draft.orderType || "");
         }
         const message = refreshMessage(changes);
         if (message) toast.info(message);
@@ -139,8 +186,8 @@ function Pos({ duplicateId }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
   useEffect(() => {
-    if (restored) saveDraft(userId, billSnapshot({ items: draftItems, discount: draftDiscount, customer, requestId: requestId.current }));
-  }, [restored, userId, draftItems, draftDiscount, customer]);
+    if (restored) saveDraft(userId, billSnapshot({ items: draftItems, discount: draftDiscount, customer, requestId: requestId.current, orderType }));
+  }, [restored, userId, draftItems, draftDiscount, customer, orderType]);
 
   const held = useHeldBills();
   const [heldOpen, setHeldOpen] = useState(false);
@@ -148,7 +195,7 @@ function Pos({ duplicateId }) {
   const currentBill = () => ({
     id: crypto.randomUUID(),
     heldBy: user.name,
-    ...billSnapshot({ items: cart.items, discount: cart.discount, customer, requestId: requestId.current, total: totals?.total ?? cart.calculateSubtotal() }),
+    ...billSnapshot({ items: cart.items, discount: cart.discount, customer, requestId: requestId.current, orderType, total: totals?.total ?? cart.calculateSubtotal() }),
   });
   async function hold() {
     if (holding || !cart.items.length) return;
@@ -168,7 +215,7 @@ function Pos({ duplicateId }) {
     if (holding) return;
     setHolding(true);
     try {
-      const { items, ...changes } = refreshItems(bill.items, await menuProducts());
+      const { items, ...changes } = refreshItems(bill.items, await menuProducts(), moment);
       if (!items.length) {
         toast.error("Nothing on this bill can be sold right now", { description: "It stays on hold. Check the menu, or remove the bill." });
         return;
@@ -183,6 +230,7 @@ function Pos({ duplicateId }) {
       setPaymentError("");
       setCustomer(bill.customer);
       requestId.current = bill.requestId;
+      setOrderType(bill.orderType || "");
       setHeldOpen(false);
       const message = [parked && "The other sale is now on hold.", refreshMessage(changes)].filter(Boolean).join(" ");
       if (message) toast.info(message);
@@ -211,13 +259,14 @@ function Pos({ duplicateId }) {
       variantName: variant?.name || "",
       addonIds: addons.map((a) => a._id),
       addonNames: addons.map((a) => a.name),
+      comboNames: (product.comboItems || []).map(comboLine),
       unitTotal: money(
-        cents(productPrice(product, variant?.price ?? product.basePrice)) +
+        cents(productPrice(product, variant?.price ?? product.basePrice, moment.today, moment.happy)) +
           addons.reduce((sum, a) => sum + cents(a.price), 0),
       ),
     });
     setConfigure(null);
-  }, [addItem, preferences.defaultQuantity]);
+  }, [addItem, preferences.defaultQuantity, moment]);
   const select = useCallback((product) => {
     if (product.variantsEnabled || product.addonsEnabled) setConfigure(product);
     else add(product);
@@ -230,8 +279,18 @@ function Pos({ duplicateId }) {
     if (line.quantity > 1) decreaseQuantity(line.key);
     else removeItem(line.key);
   }, [cartItems, decreaseQuantity, removeItem]);
-  async function checkout(paymentData) {
-    if (lock.current || !cart.items.length || !paymentData || !totals) return;
+  const billLines = () => ({
+    items: cart.items.map(({ productId, variantId, addonIds, quantity, note }) => ({ productId, variantId, addonIds, quantity, note })),
+    discount: cart.discount,
+    ...(orderType ? { orderType } : {}),
+    pricedAt: new Date(pricedAt).toISOString(),
+  });
+  async function orderForLater() {
+    if (!cart.items.length || !totals || (await pricesMoved())) return;
+    setLaterOpen(true);
+  }
+  async function checkout({ shownTotal, ...paymentData }) {
+    if (lock.current || !cart.items.length || !totals) return;
     const hasCustomer = preferences.customerPrompt !== "NEVER" && Boolean(customer.name.trim() || customer.phone.trim());
     if (preferences.customerPrompt === "REQUIRED" && !hasCustomer) {setPaymentError("Customer details are required at checkout");return;}
     const parsedCustomer = hasCustomer
@@ -245,19 +304,11 @@ function Pos({ duplicateId }) {
     setPending(true);
     setPaymentError("");
     requestId.current ||= crypto.randomUUID();
-    saveDraft(userId, billSnapshot({ items: cart.items, discount: cart.discount, customer, requestId: requestId.current }));
+    saveDraft(userId, billSnapshot({ items: cart.items, discount: cart.discount, customer, requestId: requestId.current, orderType }));
     const input = {
       requestId: requestId.current,
-      items: cart.items.map(
-        ({ productId, variantId, addonIds, quantity, note }) => ({
-          productId,
-          variantId,
-          addonIds,
-          quantity,
-          note,
-        }),
-      ),
-      discount: cart.discount,
+      ...billLines(),
+      shownTotal,
       ...paymentData,
       ...(parsedCustomer ? { customer: parsedCustomer.data } : {}),
     };
@@ -272,7 +323,7 @@ function Pos({ duplicateId }) {
       if (!sale) {
         // Reward balances live on the server, so they cannot be checked here.
         if (input.loyalty) throw new Error("Rewards need a connection. Remove the reward to save this bill offline, or try again when you're back online.");
-        sale = await saveOfflineSale({ input, shownTotal: totals.total, settings, user });
+        sale = await saveOfflineSale({ input, shownTotal, settings, user });
       }
       setPaymentOpen(false);
       setPaid({ phase: "paid", total: sale.total, change: Number(sale.changeGiven) || 0, token: tokenOf(sale) });
@@ -284,11 +335,13 @@ function Pos({ duplicateId }) {
         if(preferences.returnToNewSale) reset();
         else setCustomer({name:"",phone:""});
       }
+      setOrderType("");
       cart.clearCart();
       requestId.current = null;
     } catch (error) {
       setPaymentError(error.message);
       toast.error(error.message);
+      if (error.reason === "PRICES_CHANGED") await pricesRefused();
     } finally {
       setPending(false);
       lock.current = false;
@@ -302,6 +355,7 @@ function Pos({ duplicateId }) {
     setPage(1);
 
     setCustomer({ name: "", phone: "" });
+    setOrderType("");
     setPaymentOpen(false);
     setPaymentError("");
     requestId.current = null;
@@ -311,6 +365,18 @@ function Pos({ duplicateId }) {
     <div className="pos-workspace w-full min-w-0 max-w-full pb-[calc(88px+env(safe-area-inset-bottom))] lg:pb-0">
       <h1 className="mb-3 font-display text-[24px] font-semibold leading-tight md:sr-only">New sale</h1>
       <OfflineBar />
+      {dueOrders?.today > 0 && (
+        <Link href="/orders" className={cx("due-orders mb-3 flex min-h-11 items-center gap-2.5 rounded-control px-3.5 text-[14px] font-semibold", dueOrders.late ? "bg-warning-soft text-warning hover:text-warning" : "bg-info-soft text-info hover:text-info")}>
+          <CalendarClock size={17} aria-hidden="true" />
+          {dueOrders.today} advance {dueOrders.today === 1 ? "order" : "orders"} due today{dueOrders.late > 0 && `, ${dueOrders.late} late`}
+        </Link>
+      )}
+      {moment.happy.length > 0 && (
+        <p className="happy-hour mb-3 flex min-h-11 flex-wrap items-center gap-x-2.5 rounded-control bg-accent px-3.5 py-2 text-[14px] font-semibold text-on-accent" role="status">
+          <Clock size={17} aria-hidden="true" />
+          {moment.happy.map((rule) => `${rule.name} until ${clock12(rule.to)}`).join(" · ")}
+        </p>
+      )}
       <div className="pos-layout grid w-full min-w-0 grid-cols-1 items-start gap-6">
         <ProductBrowser
           products={products}
@@ -325,6 +391,7 @@ function Pos({ duplicateId }) {
           select={select}
           takeOne={takeOne}
           items={cart.items}
+          moment={moment}
           heldCount={held.length}
           onShowHeld={() => setHeldOpen(true)}
         />
@@ -338,6 +405,10 @@ function Pos({ duplicateId }) {
           onProceed={proceed}
           onClear={() => setClearing(true)}
           onHold={hold}
+          onLater={orderForLater}
+          orderTypes={orderTypes}
+          orderType={orderType}
+          setOrderType={setOrderType}
           customer={customer}
           setCustomer={changeCustomer}
           customerPrompt={preferences.customerPrompt}
@@ -363,6 +434,8 @@ function Pos({ duplicateId }) {
         onProceed: proceed,
         onClear: () => setClearing(true),
         onHold: hold,
+        onLater: orderForLater,
+        orderTypes, orderType, setOrderType,
         customer, setCustomer: changeCustomer, customerPrompt: preferences.customerPrompt, customerError,
       }} />}
       {heldOpen && (
@@ -378,6 +451,7 @@ function Pos({ duplicateId }) {
       {configure && (
         <ConfigureProduct
           product={configure}
+          moment={moment}
           defaultQuantity={preferences.defaultQuantity}
           allowQuantity={preferences.allowCustomQuantity !== false}
           onClose={() => setConfigure(null)}
@@ -387,6 +461,7 @@ function Pos({ duplicateId }) {
       {duplicateOpen && (
         <DuplicateSaleModal
           id={duplicateId}
+          moment={moment}
           onClose={() => setDuplicateOpen(false)}
           onUse={({ sale, items }) => {
             cart.clearCart();
@@ -420,6 +495,30 @@ function Pos({ duplicateId }) {
           }}
         />
       )}
+      {laterOpen && totals && (
+        <AdvanceOrderModal
+          bill={{ ...billLines(), shownTotal: totals.total }}
+          total={totals.total}
+          count={itemCount}
+          methods={settings.paymentMethods}
+          orderTypes={orderTypes}
+          orderType={orderType}
+          setOrderType={setOrderType}
+          customer={customer}
+          setCustomer={setCustomer}
+          onClose={() => setLaterOpen(false)}
+          onError={(error) => {
+            if (error.reason !== "PRICES_CHANGED") return;
+            toast.error(error.message);
+            pricesRefused();
+          }}
+          onSaved={(order) => {
+            reset();
+            setLaterOpen(false);
+            toast.success(`Order #${order.orderNumber} saved`, { action: { label: "Open", onClick: () => router.push(`/orders?open=${order._id}`) } });
+          }}
+        />
+      )}
       {success && <ReceiptModal success sale={success} autoPrint={preferences.autoPrint} autoTicket={autoTicket} onClose={()=>{if(preferences.returnToNewSale)reset();else {setSuccess(null);setCustomer({name:"",phone:""});}}} />}
       {printSale && <AutomaticReceiptPrint sale={printSale} receipt={preferences.autoPrint} ticket={autoTicket} onDone={()=>setPrintSale(null)}/>}
       {clearing && (
@@ -430,6 +529,7 @@ function Pos({ duplicateId }) {
           onClose={() => setClearing(false)}
           onConfirm={() => {
             cart.clearCart();
+            setOrderType("");
             requestId.current = null;
             setClearing(false);
           }}

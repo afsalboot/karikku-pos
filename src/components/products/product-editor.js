@@ -10,6 +10,7 @@ import { formatCurrency } from "@/lib/client";
 import { toast } from "sonner";
 import Modal from "../modal";
 import ProductImageInput from "../product-image-input";
+import ComboEditor from "./combo-editor";
 import { api } from "@/lib/client";
 import {
   alert,
@@ -113,6 +114,7 @@ export default function ProductEditor({
       active: form.active,
       available: form.available !== false,
       special: form.special === true,
+      combo: form.combo?.map(({ productId, variantId, quantity }) => ({ productId, variantId: variantId || null, quantity: Number(quantity) })) || null,
       variantsEnabled: form.variantsEnabled,
       addonsEnabled: form.addonsEnabled,
       variants: form.variantsEnabled ? clean("variants") : [],
@@ -285,9 +287,15 @@ export default function ProductEditor({
                 )}
               </div>
               <small className="-mt-1 text-[12.5px] text-fg-3">
-                {form.variantsEnabled ? "Set the cost of each size below." : "Fruit, milk, cup and straw for one item."} Costs show profit in Reports; cashiers don’t see them.
+                {form.combo ? "Leave the cost empty to add up what is inside." : form.variantsEnabled ? "Set the cost of each size below." : "Fruit, milk, cup and straw for one item."} Costs show profit in Reports; cashiers don’t see them.
               </small>
             </Section>
+            <ComboEditor
+              productId={initial._id}
+              combo={form.combo}
+              price={form.basePrice}
+              onChange={(combo) => setForm((current) => ({ ...current, combo, ...(combo ? { variantsEnabled: false, addonsEnabled: false } : {}) }))}
+            />
             <DiscountEditor form={form} onChange={(value) => set("discount", value)} />
             <Section icon={Eye} title="On the menu">
               <div className={toggleCard}>
@@ -343,7 +351,7 @@ export default function ProductEditor({
                 </label>
               </div>
             </Section>
-            <Section icon={Layers} title="Sizes and add-ons" hint="Optional choices the cashier picks when adding the item">
+            {!form.combo && <Section icon={Layers} title="Sizes and add-ons" hint="Optional choices the cashier picks when adding the item">
               {["variants", "addons"].map((key) => (
                 <OptionEditor
                   key={key}
@@ -354,7 +362,7 @@ export default function ProductEditor({
                   onChange={(value) => set(key, value)}
                 />
               ))}
-            </Section>
+            </Section>}
             {error && (
               <p className={alert("danger")} role="alert">
                 {error}

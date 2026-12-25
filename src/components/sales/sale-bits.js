@@ -21,6 +21,9 @@ export function PayTile({ method, size = "md", className = "" }) {
     </span>
   );
 }
+export function PartRefundChip() {
+  return <span className={badge("warning")}>Part refund</span>;
+}
 export function StatusChip({ status }) {
   return <span className={badge(statusTone[status] || "neutral")}>{statusLabel(status)}</span>;
 }

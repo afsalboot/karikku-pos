@@ -1,5 +1,6 @@
 import { cents, money, productPrice } from "./calculations.js";
-export function duplicateItems(sale, products) {
+import { comboLine } from "./combos.js";
+export function duplicateItems(sale, products, { today, happy } = {}) {
   return sale.items.map((item) => {
     const product = products.find(
       (p) => String(p._id) === String(item.productId),
@@ -40,9 +41,10 @@ export function duplicateItems(sale, products) {
       addonIds: addons.map((a) => a._id),
       addonNames: addons.map((a) => a.name),
       unitTotal: money(
-        cents(productPrice(product, variant?.price ?? product.basePrice)) +
+        cents(productPrice(product, variant?.price ?? product.basePrice, today, happy)) +
           addons.reduce((sum, a) => sum + cents(a.price), 0),
       ),
+      comboNames: (item.combo || []).map(comboLine),
       quantity: item.quantity,
       note: item.note || "",
     };

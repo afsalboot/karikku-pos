@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 export const SettingsContext = createContext(null);
 export const useSettingsDraft = () => useContext(SettingsContext);
 export const getPath = (obj,path) => path.split(".").reduce((v,k)=>v?.[k],obj);
-export function setPath(obj,path,value) {const [key,...rest]=path.split(".");return {...obj,[key]:rest.length?setPath(obj[key],rest.join("."),value):value};}
+export function setPath(obj,path,value) {const [key,...rest]=path.split(".");const next=rest.length?setPath(obj[key],rest.join("."),value):value;return Array.isArray(obj)?obj.map((item,i)=>i===Number(key)?next:item):{...obj,[key]:next};}
 export function SettingsCard({title,description,children}) {return <section className="sm-card"><header><h2>{title}</h2>{description&&<p>{description}</p>}</header>{children}</section>;}
 export function FormField({path,label,options,type="text",min,max,step,help,full=false,required=false}) {
  const {draft,set,errors}=useSettingsDraft(), error=errors[path], id="setting-"+path;

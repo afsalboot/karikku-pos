@@ -66,8 +66,8 @@ try {
   const two = await sell(anu, bill([[karikku, 1]]));
   let orders = (await api(tv, "/kitchen")).orders;
   check(orders.map((o) => [o.token, o.items, o.customerName, o.readyAt]), [
-    ["1", [{ name: "Mango", size: "Large", addons: ["Nuts"], note: "Less ice", quantity: 2 }], "Fathima", null],
-    ["2", [{ name: "Karikku", size: "", addons: [], note: "", quantity: 1 }], "", null],
+    ["1", [{ name: "Mango", size: "Large", combo: [], addons: ["Nuts"], note: "Less ice", quantity: 2 }], "Fathima", null],
+    ["2", [{ name: "Karikku", size: "", combo: [], addons: [], note: "", quantity: 1 }], "", null],
   ]);
   ok(!/9876543210|total|price|payment/i.test(JSON.stringify(orders)), "No prices or phone numbers in the kitchen");
   const state = (sale, value) => send(tv, `/kitchen/${sale._id}`, "PATCH", { state: value });

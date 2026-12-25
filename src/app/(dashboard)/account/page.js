@@ -3,6 +3,7 @@ import { ChevronRight, KeyRound, LifeBuoy, ShieldCheck, UserRound, Users } from 
 import { requirePageUser } from "@/lib/page-auth";
 import { badge, card, cx, sectionTitle } from "@/components/ui/kit";
 import { PageHeading } from "@/components/ui/shared";
+import PrinterCard from "@/components/printer-card";
 
 const initials = (name) =>
   name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
@@ -55,6 +56,7 @@ export default async function AccountPage() {
           <ChevronRight size={18} className="text-fg-2" aria-hidden="true" />
         </Link>
       )}
+      <PrinterCard />
       <section className={cx(card, "flex gap-3 p-5")}>
         <LifeBuoy size={20} className="mt-0.5 shrink-0 text-fg-2" aria-hidden="true" />
         <div>

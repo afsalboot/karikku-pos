@@ -1,10 +1,12 @@
-import { CloudOff, Printer, RotateCcw, Ban, Repeat2, Phone, UserRound, ReceiptText, Wallet, AlertTriangle } from "lucide-react";
+import { CloudOff, Printer, RotateCcw, Ban, Repeat2, Phone, UserRound, ReceiptText, Wallet, AlertTriangle, PackageMinus, CalendarClock } from "lucide-react";
 import { tokenOf } from "@/lib/offline-sale";
 import { paymentLabel, salePayments } from "@/lib/payments";
+import { refundedTotal } from "@/lib/partial-refund";
 import { formatCurrency, formatPhone } from "@/lib/client";
 import { Initials } from "@/components/ui/action-menu";
 import { saleDate, saleDay } from "./history-utils";
-import { PayTile, StatusChip, payBar } from "./sale-bits";
+import { PartRefundChip, PayTile, StatusChip, payBar } from "./sale-bits";
+import { comboLine } from "@/lib/combos";
 import { btn, cx } from "@/components/ui/kit";
 
 const box = "rounded-card border border-line bg-surface";
@@ -34,10 +36,10 @@ export default function SaleDrawerContent({ sale: s, onPrint, onAction, onDuplic
               <p className="text-[12px] font-medium text-fg-2">{s.invoiceNumber}{token && ` · Token ${token}`}</p>
               <strong className={cx("figure block text-[32px] font-bold leading-tight tabular-nums text-fg", !paid && "line-through decoration-2 opacity-70")}>{formatCurrency(s.total)}</strong>
               <p className="text-[13px] text-fg-2">
-                {saleDay(s.createdAt)}, {saleDate(s.createdAt, true)} · {count} {count === 1 ? "item" : "items"}
+                {saleDay(s.createdAt)}, {saleDate(s.createdAt, true)} · {count} {count === 1 ? "item" : "items"}{s.orderType && ` · ${s.orderType}`}
               </p>
             </div>
-            <StatusChip status={s.status} />
+            {paid && s.refunds?.length ? <PartRefundChip /> : <StatusChip status={s.status} />}
           </div>
           {s.offline && (
             <div className="mt-3 flex items-start gap-2 rounded-control bg-surface/70 px-3 py-2 text-[13px] text-fg">
@@ -103,6 +105,7 @@ export default function SaleDrawerContent({ sale: s, onPrint, onAction, onDuplic
                     {formatCurrency(item.unitPrice + item.addonTotal)} each
                     {item.productDiscount?.amount > 0 && item.listPrice ? <s className="ml-1 text-fg-3">{formatCurrency(item.listPrice + item.addonTotal)}</s> : null}
                   </p>
+                  {item.combo?.length > 0 && <p className="text-[12px] text-fg-2">{item.combo.map(comboLine).join(", ")}</p>}
                   {item.addons.map((addon, j) => (
                     <p className="text-[12px] text-fg-2" key={j}>
                       + {addon.name} ({formatCurrency(addon.price)})
@@ -118,6 +121,7 @@ export default function SaleDrawerContent({ sale: s, onPrint, onAction, onDuplic
             {[
               ["Subtotal", s.subtotal],
               ...(s.discount?.amount ? [["Discount", -s.discount.amount]] : []),
+              ...(s.loyaltyDiscount ? [["Rewards discount", -s.loyaltyDiscount]] : []),
               ...(s.tax?.enabled ? [[`GST (${s.tax.rate}%)`, s.tax.amount]] : []),
             ].map(([label, value]) => (
               <div className="flex justify-between" key={label}>
@@ -149,6 +153,12 @@ export default function SaleDrawerContent({ sale: s, onPrint, onAction, onDuplic
                 <b className="tabular-nums">{formatCurrency(p.amount)}</b>
               </div>
             ))}
+            {s.advance && (
+              <p className="flex items-center gap-2 text-[13px] text-fg-2">
+                <CalendarClock size={15} aria-hidden="true" />
+                Includes {formatCurrency(s.advance.amount)} paid ahead for order #{s.advance.number}
+              </p>
+            )}
             {s.cashReceived !== undefined && s.cashReceived !== null && (
               <dl className="grid grid-cols-2 gap-2 border-t border-line-soft pt-3 text-[13px] [&_dd]:m-0 [&_dd]:font-semibold [&_dd]:tabular-nums [&_dd]:text-fg [&_dt]:text-fg-2">
                 <div>
@@ -164,8 +174,30 @@ export default function SaleDrawerContent({ sale: s, onPrint, onAction, onDuplic
           </div>
         </section>
 
+        {s.refunds?.length > 0 && (
+          <section className={cx(box, "sale-refunds")}>
+            <Heading icon={PackageMinus} aside={<b className="tabular-nums text-fg">{formatCurrency(refundedTotal(s))}</b>}>Returned</Heading>
+            <ul className="divide-y divide-line-soft">
+              {s.refunds.map((refund) => (
+                <li key={refund._id} className="flex gap-3 px-4 py-3 text-[14px]">
+                  <div className="min-w-0 flex-1">
+                    <strong className="block font-semibold">{refund.items.map((item) => `${item.quantity} × ${item.productName}${item.variant ? ` (${item.variant.name})` : ""}`).join(", ")}</strong>
+                    <p className="text-[12.5px] text-fg-2">{refund.reason}</p>
+                    <p className="text-[12.5px] text-fg-2">{saleDay(refund.at)}, {saleDate(refund.at, true)} · {refund.by.name}{refund.payments.length > 0 && ` · ${refund.payments.map((row) => paymentLabel(row.method)).join(", ")}`}</p>
+                  </div>
+                  <b className="tabular-nums">{formatCurrency(refund.amount)}</b>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {admin && paid && (
           <section className="flex flex-col gap-1 rounded-card border border-dashed border-line p-2">
+            <button className={cx(btn("dangerText"), "justify-start")} onClick={() => onAction("ITEMS")}>
+              <PackageMinus size={16} aria-hidden="true" />
+              Return some items
+            </button>
             <button className={cx(btn("dangerText"), "justify-start")} onClick={() => onAction("REFUNDED")}>
               <RotateCcw size={16} aria-hidden="true" />
               Refund this sale

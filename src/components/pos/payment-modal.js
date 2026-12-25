@@ -84,7 +84,7 @@ export default function PaymentModal({
           if (!draft.payload || !customerValid || pending || loyaltyBlocked || submitLock.current || !cart.items.length || !checkoutTotals) return;
           submitLock.current = true;
           rememberPaymentMethod(draft.payload.paymentMethod);
-          try { await onPay({ ...draft.payload, ...(hasLoyaltySelection ? { loyalty } : {}) }); }
+          try { await onPay({ ...draft.payload, shownTotal: checkoutTotals.total, ...(hasLoyaltySelection ? { loyalty } : {}) }); }
           finally { submitLock.current = false; }
         }}
       >

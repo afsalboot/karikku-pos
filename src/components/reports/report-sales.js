@@ -1,22 +1,26 @@
 "use client";
 import Link from "next/link";
 import { ResponsiveContainer, BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip } from "recharts";
-import { BarChart3, CalendarClock, Flame, ReceiptText, Undo2 } from "lucide-react";
+import { BarChart3, CalendarClock, ShoppingBag, Flame, ReceiptText, Undo2 } from "lucide-react";
 import { chartAxis, chartTooltip, cx, statGrid } from "@/components/ui/kit";
 import { useChartMotion } from "@/components/ui/use-media";
-import { StatusChip } from "@/components/sales/sale-bits";
+import { PartRefundChip, StatusChip } from "@/components/sales/sale-bits";
 import { Card, DataTable, Empty, Mini, ShareList, count, plural, dayText, hourLabel, money, rows, timeText, twoUp, wideLeft } from "./report-ui";
 
 const sizeLabels = ["Under ₹100", "₹100 – ₹199", "₹200 – ₹299", "₹300 – ₹499", "₹500 – ₹999", "₹1,000 and above"];
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const heat = ["bg-heat-1", "bg-heat-2", "bg-heat-3", "bg-heat-4", "bg-heat-5"];
 
+const Chip = ({ status }) => (status === "PARTIAL" ? <PartRefundChip /> : <StatusChip status={status} />);
+const voidKey = (r) => r._id + r.changedAt;
+
 export default function ReportSales({ data, before, previousLoaded, compareText, compareName, days, today, trend }) {
   const s = data.summary;
   const motion = useChartMotion();
   const extras = data.salesExtras || {};
   const voidTotal = (status) => rows(data.voidTotals).find((v) => v._id === status) || { orders: 0, amount: 0 };
-  const refunded = voidTotal("REFUNDED");
+  const refunded = voidTotal("REFUNDED"), partly = voidTotal("PARTIAL");
+  const types = rows(data.orderTypes);
   const cancelled = voidTotal("CANCELLED");
   const sizes = sizeLabels.map((label, i) => {
     const row = rows(data.billSizes).find((b) => b._id === i);
@@ -74,6 +78,11 @@ export default function ReportSales({ data, before, previousLoaded, compareText,
           <ShareList className="bill-sizes" items={sizes} total={s.orders} empty="No bills in this period." />
         </Card>
       </section>
+      {types.some((type) => type._id) && (
+        <Card icon={ShoppingBag} title="Order types" sub="How orders left the shop" className="order-types">
+          <ShareList items={types.map((type) => ({ key: type._id || "none", label: type._id || "Not set", amount: type.sales, value: money(type.sales), note: plural(type.orders, "bill") }))} total={s.sales} empty="No bills in this period." />
+        </Card>
+      )}
       <BusyTimes cells={rows(data.heatmap)} days={days} />
       <Card
         icon={Undo2}
@@ -81,16 +90,17 @@ export default function ReportSales({ data, before, previousLoaded, compareText,
         sub="Money given back or taken off bills in this period"
         className="report-voids"
       >
-        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-5">
           <Mini label="Discounts given" value={money(s.discount)} current={s.discount} before={before?.discount} inverse />
           <Mini label="Loyalty discounts" value={money(extras.loyaltyDiscount)} />
           <Mini label={`Refunded · ${count(refunded.orders)}`} value={money(refunded.amount)} />
+          <Mini label={`Items returned · ${count(partly.orders)}`} value={money(partly.amount)} />
           <Mini label={`Cancelled · ${count(cancelled.orders)}`} value={money(cancelled.amount)} />
         </div>
         {rows(data.voids).length > 0 && (
           <ul className="m-0 flex list-none flex-col divide-y divide-line-soft p-0 md:hidden">
             {rows(data.voids).map((r) => (
-              <li key={r._id}>
+              <li key={voidKey(r)}>
                 <Link href={`/sales/${r._id}`} className="flex min-h-14 items-center gap-3 py-2">
                   <span className="min-w-0 flex-1">
                     <b className="block text-[14px] font-semibold">{r.invoiceNumber}</b>
@@ -101,7 +111,7 @@ export default function ReportSales({ data, before, previousLoaded, compareText,
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1">
                     <b className="text-[14px] font-semibold tabular-nums">{money(r.total)}</b>
-                    <StatusChip status={r.status} />
+                    <Chip status={r.status} />
                   </span>
                 </Link>
               </li>
@@ -112,6 +122,7 @@ export default function ReportSales({ data, before, previousLoaded, compareText,
         <DataTable
           label="Refunded and cancelled bills"
           items={rows(data.voids)}
+          rowKey={voidKey}
           empty="No bills were refunded or cancelled in this period."
           numeric={["total"]}
           cols={[
@@ -132,7 +143,7 @@ export default function ReportSales({ data, before, previousLoaded, compareText,
                 {dayText(r.changedAt)}, {timeText(r.changedAt)}
               </span>
             ) : k === "status" ? (
-              <StatusChip status={r.status} />
+              <Chip status={r.status} />
             ) : k === "statusReason" ? (
               <span className="block max-w-64 truncate text-fg-2">{r.statusReason || "—"}</span>
             ) : k === "total" ? (

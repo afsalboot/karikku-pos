@@ -62,6 +62,20 @@ export async function categories(request, recordId, expense = false) {
   );
 }
 
+async function checkCombo(tx, combo, recordId) {
+  const parts = await tx`select _id, name, combo, variants_enabled, variants from pos.products where _id = any(${combo.map((part) => part.productId)}::text[])`;
+  for (const { productId, variantId } of combo) {
+    const part = parts.find((product) => product._id === productId);
+    if (!part) fail(400, "A product in this combo no longer exists");
+    if (part.combo || productId === recordId) fail(400, "A combo cannot have another combo inside it");
+    if (part.variantsEnabled ? !part.variants.some((variant) => variant._id === variantId) : variantId)
+      fail(400, `Choose a size for ${part.name}`);
+  }
+  if (!recordId) return;
+  const [inside] = await tx`select name from pos.products where combo @> ${[{ productId: recordId }]}::jsonb limit 1`;
+  if (inside) fail(400, `This product is in the combo ${inside.name}, so it cannot be a combo itself`);
+}
+
 export async function products(request, recordId) {
   const user = await requireUser();
   if (recordId === "bulk") {
@@ -73,6 +87,10 @@ export async function products(request, recordId) {
       if (count !== input.ids.length)
         fail(409, "Some selected products no longer exist. Refresh and select again.");
       if (input.action === "delete") {
+        const [combo] = await tx`
+          select p.name, i.name as part from pos.products p cross join lateral jsonb_array_elements(p.combo) c join pos.products i on i._id = c->>'productId'
+          where i._id = any(${input.ids}::text[]) and p._id <> all(${input.ids}::text[]) limit 1`;
+        if (combo) fail(409, `${combo.part} is in the combo ${combo.name}. Take it out of the combo first`);
         const deleted = await tx`delete from pos.products where _id = any(${input.ids}::text[])`;
         return { count: deleted.count };
       }
@@ -118,7 +136,7 @@ export async function products(request, recordId) {
     const [items, [{ total }], counts] = await Promise.all([
       timed("products_page", () => sql`
         select ${posCatalog
-          ? sql`p._id, p.name, p.category_id, p.base_price, p.image_url, p.active, p.available, p.special, p.variants_enabled, p.addons_enabled, p.variants, p.addons, p.discount`
+          ? sql`p._id, p.name, p.category_id, p.base_price, p.image_url, p.active, p.available, p.special, p.variants_enabled, p.addons_enabled, p.variants, p.addons, p.discount, p.combo`
           : sql`p.*`},
           json_build_object('_id', c._id, 'name', c.name, 'active', c.active) as category
         from pos.products p left join pos.categories c on c._id = p.category_id
@@ -178,6 +196,7 @@ export async function products(request, recordId) {
   const result = await transaction(async (tx) => {
     const [category] = await tx`select 1 from pos.categories where _id = ${input.categoryId} and active`;
     if (!category) fail(400, "Choose an active category");
+    if (input.combo) await checkCombo(tx, input.combo, recordId);
     const value = {
       ...input,
       variants: input.variantsEnabled ? withOptionIds(input.variants) : [],
