@@ -10,11 +10,9 @@ export const useTableAlerts = () => useContext(TableAlerts);
 // Watches for orders sent from the tables on every page, so nobody has to
 // keep the Tables page open. Only runs while table ordering is on.
 export function TableAlertsProvider({ on, children }) {
-  return on ? <Watcher>{children}</Watcher> : children;
-}
-function Watcher({ children }) {
-  const live = useLive("/table-orders?view=waiting", { fast: 8000, slow: 15000 });
-  const sound = useChime("tables", true);
+  // One shape on or off: switching it in Settings must not rebuild the page.
+  const live = useLive(on ? "/table-orders?view=waiting" : null, { fast: 8000, slow: 15000 });
+  const sound = useChime("tables", on);
   const router = useRouter(), pathname = usePathname();
   const seen = useRef(null);
   const { ring } = sound;

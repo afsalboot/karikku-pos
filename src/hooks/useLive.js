@@ -6,11 +6,12 @@ const BUSY_FOR = 120000;
 
 // Keeps asking the server for a screen's data: every `fast` ms while things
 // change, every `slow` ms once nothing has for two minutes, and hardly ever
-// while the page is hidden. What was on the screen stays when a try fails.
+// while the page is hidden. Without a path it does nothing. What was on the screen stays when a try fails.
 export function useLive(path, { fast = 5000, slow = 10000 } = {}) {
   const [state, setState] = useState({ path: null, data: null, error: "" });
   const again = useRef(() => {});
   useEffect(() => {
+    if (!path) return;
     let stopped = false, timer, turn = 0, last = "", changed = Date.now();
     async function load() {
       clearTimeout(timer);

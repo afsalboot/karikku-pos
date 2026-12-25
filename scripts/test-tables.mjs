@@ -149,16 +149,23 @@ try {
   // Settings: turn it on, add a table, print
   await saveSettings({ qrMenu: { enabled: false, ordering: true, tables: [] } });
   const admin = await open("admin", owner, "/settings?section=checkout", desk);
-  await admin.evaluate(() => { window.printed = 0; const add = Node.prototype.appendChild; Node.prototype.appendChild = function (node) { const result = add.call(this, node); if (node.tagName === "IFRAME" && node.contentWindow) node.contentWindow.print = () => { window.printed += 1; window.cards = node.contentDocument.querySelectorAll(".qr-card").length; }; return result; }; });
+  // Like an Android phone: no Arial, so the font's stand-in cannot load.
+  const noArial = await admin.evaluate(async () => {
+    const family = getComputedStyle(document.documentElement).getPropertyValue("--font-outfit"), style = document.createElement("style");
+    style.textContent = `@font-face { font-family: ${family.split(",").pop()}; src: local("No Such Font"); }`;
+    document.head.append(style);
+    return document.fonts.load(`700 80px ${family}`).then(() => "", (error) => error.message);
+  });
+  ok(noArial, "The font check fails here as it does on Android");
   await admin.getByRole("switch", { name: "QR menu" }).click();
   for (let i = 0; i < 3; i++) await admin.getByRole("button", { name: "Add a table" }).click();
   await admin.getByLabel("Table 3 name").fill("Garden");
-  ok(await admin.getByRole("button", { name: "Print QR codes" }).isDisabled(), "Unsaved codes are not printed");
+  ok(await admin.getByRole("button", { name: "Download all" }).isDisabled(), "Unsaved codes are not given out");
   await admin.getByRole("button", { name: /^Save/ }).last().click();
   await admin.getByText("All changes saved").waitFor();
-  // The page redraws its fields once after a save.
-  const bring = () => admin.getByLabel("Table 1 name").scrollIntoViewIfNeeded();
-  await bring().catch(bring);
+  await admin.getByLabel("Table 1 name").evaluate((field) => { window.field = field; field.scrollIntoView({ block: "center" }); });
+  await admin.getByRole("link", { name: "Tables" }).waitFor();
+  ok(await admin.evaluate(() => window.field.isConnected), "Turning it on does not rebuild the page");
   await shot("admin", "tables-settings");
   const { tables } = (await api(owner, "/settings")).qrMenu;
   check(tables.map((t) => t.name), ["Table 1", "Table 2", "Garden"]);
@@ -179,13 +186,7 @@ try {
   const bundle = await save(() => admin.getByRole("button", { name: "Download all" }).click(), "Table QR codes.zip", "tables-qr-codes.zip");
   check(bundle.readUInt16LE(bundle.length - 12), 3, "Three pictures");
   await writeFile("test-results/tables-qr-link.txt", `${base}/t/${tables[1].code}`);
-  await admin.getByRole("button", { name: "Print QR codes" }).click();
-  await admin.locator(".qr-card").first().waitFor({ state: "attached" });
-  await admin.evaluate(() => { const box = document.querySelector(".qr-sheet").cloneNode(true); box.id = "copy"; box.style.cssText += ";position:fixed;inset:0;z-index:999"; document.body.append(box); });
-  await admin.locator("#copy").screenshot({ path: "test-results/tables-qr-sheet.png" });
-  await admin.evaluate(() => document.querySelector("#copy").remove());
-  await admin.waitForFunction(() => window.printed > 0);
-  check(await admin.evaluate(() => window.cards), 3);
+
   await admin.setViewportSize(hand);
   await fits("admin", "settings on a phone");
 

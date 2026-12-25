@@ -24,7 +24,10 @@ export async function drawTableCard({ table, shop, ordering, origin }) {
   canvas.height = height;
   const pen = canvas.getContext("2d");
   const family = `${getComputedStyle(document.documentElement).getPropertyValue("--font-outfit") || "Arial"}, Arial, sans-serif`;
-  const [mark] = await Promise.all([loadLogo(), document.fonts.load(`700 80px ${family}`), document.fonts.load(`500 40px ${family}`)]);
+  // The font's stand-in is the device's Arial, which Android does not have, and
+  // then this fails although the font itself is there. A card never waits on it.
+  const font = (style) => document.fonts.load(`${style} ${family}`).catch(() => {});
+  const [mark] = await Promise.all([loadLogo(), font("700 80px"), font("500 40px")]);
   // Centred text that shrinks, then ends in "…", instead of leaving the card.
   const write = (text, y, { size, weight = 500, colour = "#ffffff", room = width - 160, least = size * 0.5 }) => {
     let words = text;
