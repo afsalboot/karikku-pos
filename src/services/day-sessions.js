@@ -6,7 +6,9 @@ import { body, ok, pagination } from "../lib/http.js";
 import { sessionSchema } from "../lib/validation.js";
 import { businessDate } from "../lib/dates.js";
 import { cents, money } from "../lib/calculations.js";
-import { transaction } from "./settings.js";
+import { getSettings, transaction } from "./settings.js";
+import { settingsWithDefaults } from "../lib/settings-config.js";
+import { closingDueAt } from "../lib/closing-time.js";
 import { paymentTotals, salePaymentRows } from "../lib/sale-payments-sql.js";
 import { historyFilter, denominationTotal, movementCategories, differenceReasons, reconciliationState } from "../lib/day-closing.js";
 import { loyaltyConfig } from "./loyalty.js";
@@ -92,6 +94,12 @@ export async function daySessions(request) {
   if (!can(user, "day-closing")) fail(403, "Your role cannot open or close the cash register");
   if (request.method === "GET") {
     const url = new URL(request.url);
+    // Asked by every staff screen, all day: when to remind, and nothing heavier.
+    if (url.searchParams.get("view") === "closing") {
+      const [settings, [day]] = await Promise.all([getSettings(), sql`select business_date, opened_at from pos.day_sessions where status = 'OPEN'`]);
+      const { remind, time } = settingsWithDefaults(settings).closing;
+      return ok({ now: Date.now(), ...(remind && day ? { time, openedOn: day.businessDate, dueAt: closingDueAt(day.openedAt, time) } : {}) });
+    }
     const detailId = url.searchParams.get("sessionId");
     if (detailId) {
       if (!/^[a-f0-9]{24}$/i.test(detailId)) fail(400, "Invalid session identifier");

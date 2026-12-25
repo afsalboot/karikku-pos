@@ -3,20 +3,25 @@ import { useEffect, useState } from "react";
 import { Download, ExternalLink, Plus, QrCode, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import Modal from "@/components/modal";
-import { ChoiceCards, SettingsCard as Card, ToggleRow, useSettingsDraft } from "./settings-ui";
+import { ChoiceCards, FormField, SettingsCard as Card, ToggleRow, useSettingsDraft } from "./settings-ui";
 import { ConfirmModal } from "@/components/ui/shared";
 import { alert, btn, control, cx, fieldError, iconBtn, modalBody, modalFooter } from "@/components/ui/kit";
 import { cardPicture, saveFile } from "@/lib/table-card";
 import { newCode, nextTableName } from "@/lib/table-orders";
 import { fileNames, zip } from "@/lib/zip";
 
-export function OwnerAlertSettings() {
-  return (
+export function NotificationSettings() {
+  const { draft } = useSettingsDraft();
+  return <>
+    <Card title="Closing time" description="So nobody goes home with the cash register still open.">
+      <ToggleRow path="closing.remind" label="Remind to close the cash register" description="From closing time, a yellow button stays on every staff screen until the register is closed. A tap opens the Cash register page. Shown to everyone whose role can use the cash register." />
+      {draft.closing.remind && <div className="sm-grid pt-3"><FormField path="closing.time" label="Closing time" type="time" /></div>}
+    </Card>
     <Card title="Notifications for the owner" description="Admins get these in the Android app, even when it is closed. You are not told about what you did yourself.">
       <ToggleRow path="ownerAlerts.refunds" label="Refunds and cancelled bills" description="Shows the amount, the reason and who did it. Also when only some items are returned." />
       <ToggleRow path="ownerAlerts.cash" label="Cash difference" description="When the register is closed with more or less cash than there should be." />
     </Card>
-  );
+  </>;
 }
 
 export function QrMenuSettings() {

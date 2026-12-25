@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { checkoutSettingsSchema, receiptSettingsSchema, discountSettingsSchema, kitchenSettingsSchema, loyaltySettingsSchema, orderTypeSettingsSchema, happyHourSettingsSchema, qrMenuSettingsSchema, ownerAlertsSchema } from "./settings-validation.js";
+import { closingSettingsSchema, checkoutSettingsSchema, receiptSettingsSchema, discountSettingsSchema, kitchenSettingsSchema, loyaltySettingsSchema, orderTypeSettingsSchema, happyHourSettingsSchema, qrMenuSettingsSchema, ownerAlertsSchema } from "./settings-validation.js";
 import { normalizePhone } from "./customer.js";
 import { businessDate } from "./dates.js";
 import { PERMISSION_KEYS } from "./permissions.js";
@@ -312,6 +312,7 @@ export const settingSchema = z
     happyHour: happyHourSettingsSchema.optional(),
     qrMenu: qrMenuSettingsSchema.optional(),
     ownerAlerts: ownerAlertsSchema.optional(),
+    closing: closingSettingsSchema.optional(),
     loyalty: loyaltySettingsSchema.optional(),
     upiId: z.string().trim().max(100).refine(v=>!v||/^[\w.\-]+@[\w.\-]+$/.test(v), "Enter a valid UPI ID").optional(),
     dailyTarget: z.number().int().min(0).max(100000000).optional(),

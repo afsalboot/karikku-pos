@@ -30,6 +30,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Move a table's orders to another table, or join two tables for one bill
 - ✅ Split a bill between friends: each pays for their own items, in New sale and on a table's bill
 - ✅ Packing and delivery charge, for each bill or each item, added by itself for the order types you choose; the cashier can take it off (Settings, Order type and charges)
+- ✅ Closing time reminder: from the time the owner sets, a button stays on every staff screen until the cash register is closed, and opens the Cash register page. Also for a day left open from before (off until turned on in Settings, Notifications)
 - ✅ Phone notification for a new table order in the Android app, also when it is closed; a tap opens the Orders page (needs Firebase set up, and app version 1.2). A phone without a connection gets it when it is back, up to four hours later, and it also shows with the app open
 - ✅ Cash (with quick note buttons and change to return), UPI, card and split payments
 - ✅ UPI QR code at checkout, with tap to enlarge

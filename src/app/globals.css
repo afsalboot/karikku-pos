@@ -378,9 +378,38 @@
    aside while the on-screen keyboard is up (keyboard-watch.js). */
 [data-keyboard="open"] .pos-mobile-summary,
 [data-keyboard="open"] .bottom-bar,
+[data-keyboard="open"] .closing-floating,
 [data-keyboard="open"] .settings-modern .sm-savebar {
   display: none;
 }
+
+/* The closing-time button: above the phone's bottom bar, and above the cart or
+ * save bar while one is there. On wide screens at the left, clear of the cart. */
+.closing-floating {
+  --lift: 88px;
+  right: 12px;
+  bottom: calc(var(--lift) + env(safe-area-inset-bottom));
+}
+@media (width >= 48rem) {
+  .closing-floating { --lift: 20px; right: auto; left: calc(6rem + 20px + env(safe-area-inset-left)); }
+}
+@media (width < 64rem) {
+  .pos-app:has(.pos-mobile-summary) .closing-floating { --lift: 84px; }
+}
+@media (width < 48rem) {
+  .pos-app:has(.pos-mobile-summary) .closing-floating { --lift: 156px; }
+}
+.pos-app:has(.sm-savebar:not(.sm-savebar-wide)) .closing-floating { --lift: 92px; }
+@media (width < 48rem) {
+  .pos-app:has(.sm-savebar) .closing-floating { --lift: 164px; }
+}
+/* Over the More menu it goes to the top, off Log out. */
+.pos-app:has(#more-panel) .closing-floating { inset: calc(10px + env(safe-area-inset-top)) 12px auto; }
+.pos-app:has(.closing-floating) #more-panel { padding-top: calc(76px + env(safe-area-inset-top)); }
+/* The settings menu stays in view while its page scrolls, so it ends above. */
+.pos-app:has(.closing-floating) .settings-modern .sm-side-nav { max-height: calc(100dvh - 224px); }
+/* So the last row can be scrolled out from under it. */
+.pos-app:has(.closing-floating) .app-page::after { content: ""; display: block; height: 72px; }
 
 @layer base {
   html,

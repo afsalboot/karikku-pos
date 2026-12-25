@@ -13,6 +13,8 @@ export const qrMenuDefaults = { enabled: false, ordering: true, calls: false, pa
 // What an admin's phone is told about.
 export const ownerAlertDefaults = { refunds: false, cash: false };
 export const ownerAlertsOn = (settings) => Object.values({ ...ownerAlertDefaults, ...settings?.ownerAlerts }).some(Boolean);
+// From this time every staff screen shows a reminder while the register is open.
+export const closingDefaults = { remind: false, time: "22:00" };
 export const qrMenuOf = (settings) => ({ ...qrMenuDefaults, ...settings?.qrMenu });
 // Customers can choose in the menu book and send it to the same place.
 export const bookOrdersOn = (settings) => { const { menuBook, menuOrder } = { ...kitchenDefaults, ...settings?.kitchen }; return menuBook && menuOrder; };
@@ -40,7 +42,7 @@ export const businessSnapshot = (settings) => ({
   receipt: settings.receipt,
 });
 export function settingsWithDefaults(settings) {
-  return { ...settings, upiId: settings.upiId || "", dailyTarget: Number(settings.dailyTarget) || 0, checkout: { ...checkoutDefaults, ...settings.checkout }, receipt: { ...receiptDefaults, ...settings.receipt }, discounts: { ...discountDefaults, ...settings.discounts }, kitchen: { ...kitchenDefaults, ...settings.kitchen }, orderTypes: { ...orderTypeDefaults, ...settings.orderTypes }, happyHour: { ...happyHourDefaults, ...settings.happyHour }, qrMenu: qrMenuOf(settings), ownerAlerts: { ...ownerAlertDefaults, ...settings.ownerAlerts } };
+  return { ...settings, upiId: settings.upiId || "", dailyTarget: Number(settings.dailyTarget) || 0, checkout: { ...checkoutDefaults, ...settings.checkout }, receipt: { ...receiptDefaults, ...settings.receipt }, discounts: { ...discountDefaults, ...settings.discounts }, kitchen: { ...kitchenDefaults, ...settings.kitchen }, orderTypes: { ...orderTypeDefaults, ...settings.orderTypes }, happyHour: { ...happyHourDefaults, ...settings.happyHour }, qrMenu: qrMenuOf(settings), ownerAlerts: { ...ownerAlertDefaults, ...settings.ownerAlerts }, closing: { ...closingDefaults, ...settings.closing } };
 }
 export function validateCheckoutSettings(input, settings) {
   const { checkout } = settingsWithDefaults(settings);

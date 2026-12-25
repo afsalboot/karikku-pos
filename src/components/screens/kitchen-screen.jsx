@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, CookingPot, HandPlatter, Undo2 } from "lucide-react";
 import { api } from "@/lib/client";
 import { useAwake, useChime, useLive, useNow } from "@/hooks/useLive";
+import ClosingReminder from "@/components/closing-reminder";
 import { ConfirmModal } from "@/components/ui/shared";
 import { alert, btn, cx } from "@/components/ui/kit";
 import { Lost, ScreenOff, ScreenTools } from "./screen-bits";
@@ -12,7 +13,7 @@ const SLOW = 5, LATE = 10;
 const ago = (minutes) => (minutes < 1 ? "Just now" : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`);
 const label = (order) => order.token || order.invoiceNumber;
 
-export default function KitchenScreen() {
+export default function KitchenScreen({ register = false }) {
   useAwake();
   const live = useLive("/kitchen");
   const sound = useChime("kitchen");
@@ -60,6 +61,8 @@ export default function KitchenScreen() {
         <h1 className="flex items-center gap-2.5 font-display text-[22px] font-semibold"><CookingPot size={24} className="text-brand-fg" aria-hidden="true" />Kitchen</h1>
         <p className="text-[15px] text-fg-2" aria-live="polite">{live.data ? `${waiting.length} ${waiting.length === 1 ? "order" : "orders"} to make` : ""}</p>
         <Lost show={Boolean(live.error)} />
+        {/* In the header: orders fill the rest of the screen. */}
+        {register && <ClosingReminder floating={false} />}
         <div className="ml-auto flex items-center gap-2">
           {waiting.length > 1 && <button type="button" className={btn("ghost")} onClick={() => setClearing(true)}>Clear all</button>}
           <ScreenTools tone="light" sound={sound} />

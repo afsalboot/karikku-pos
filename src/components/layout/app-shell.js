@@ -36,6 +36,7 @@ import { homePath } from "@/lib/permissions";
 import { ownerAlertsOn, screensOn, tablesOn as tablesAreOn } from "@/lib/settings-config";
 import { tidyCustomer } from "@/lib/customer-display";
 import { watchKeyboard } from "./keyboard-watch";
+import ClosingReminder from "@/components/closing-reminder";
 import NetworkStatus from "@/components/offline/network-status";
 import ThemeToggle, { setTheme, useTheme } from "@/components/ui/theme-toggle";
 import { TableAlertsProvider, WaitingBadge } from "@/components/tables/table-alerts";
@@ -392,6 +393,8 @@ export default function AppShell({ user, settings, push = false, children }) {
               onClose={() => setMoreOpen(false)}
             />
           )}
+          {/* The page itself needs no reminder, and leaving it checks again. */}
+          {permitted(["", "/day-closing"]) && !isActive(pathname, "/day-closing") && <ClosingReminder key={JSON.stringify(settings.closing)} />}
           <BottomBar
             pathname={pathname}
             permitted={permitted}
