@@ -22,7 +22,7 @@ When a suggestion is finished, move it to section 1 and mark it ✅.
 - ✅ Combos: several products sold together at one price
 - ✅ Order type, from names the shop types itself, like Counter, Takeaway or Swiggy (off until turned on in Settings, Checkout)
 - ✅ Advance orders for a later day: customer, note, advance payments, a printed slip, a list of what is due, and billing the rest on collection
-- ✅ QR menu: a QR code for each table. Customers scan it, see the menu and send an order with the table's name from their phone; staff accept it on the Tables page, the kitchen gets it, and one bill covers the table's orders, paid at the counter (off until turned on in Settings, Checkout). Bill discounts and rewards can't be used on these bills yet
+- ✅ QR menu: a QR code for each table. Customers scan it, see the menu and send an order with the table's name from their phone; the codes come as cards with the logo and table name, to download or print; staff accept it on the Tables page, the kitchen gets it, and one bill covers the table's orders, paid at the counter (off until turned on in Settings, Checkout). Bill discounts and rewards can't be used on these bills yet
 - ✅ Cash (with quick note buttons and change to return), UPI, card and split payments
 - ✅ UPI QR code at checkout, with tap to enlarge
 - ✅ Customer lookup in the cart

@@ -5,7 +5,7 @@ import { startTestDatabase, insertRows } from "./test-db.mjs";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 
@@ -162,6 +162,23 @@ try {
   await shot("admin", "tables-settings");
   const { tables } = (await api(owner, "/settings")).qrMenu;
   check(tables.map((t) => t.name), ["Table 1", "Table 2", "Garden"]);
+  // Download one card, and all of them
+  const save = async (press, name, file) => {
+    const [download] = await Promise.all([admin.waitForEvent("download"), press()]);
+    check(download.suggestedFilename(), name);
+    await download.saveAs(`test-results/${file}`);
+    return readFile(`test-results/${file}`);
+  };
+  await admin.getByRole("button", { name: "See and download the QR code of Table 2" }).click();
+  const picture = admin.getByRole("dialog", { name: "QR code for Table 2" });
+  await picture.locator(".qr-picture").waitFor();
+  await shot("admin", "tables-qr-modal");
+  const png = await save(() => picture.getByRole("button", { name: "Download" }).click(), "QR Table 2.png", "tables-qr-card.png");
+  check([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 1800]);
+  await picture.getByRole("button", { name: /^Close/ }).click();
+  const bundle = await save(() => admin.getByRole("button", { name: "Download all" }).click(), "Table QR codes.zip", "tables-qr-codes.zip");
+  check(bundle.readUInt16LE(bundle.length - 12), 3, "Three pictures");
+  await writeFile("test-results/tables-qr-link.txt", `${base}/t/${tables[1].code}`);
   await admin.getByRole("button", { name: "Print QR codes" }).click();
   await admin.locator(".qr-card").first().waitFor({ state: "attached" });
   await admin.evaluate(() => { const box = document.querySelector(".qr-sheet").cloneNode(true); box.id = "copy"; box.style.cssText += ";position:fixed;inset:0;z-index:999"; document.body.append(box); });
